@@ -4,7 +4,7 @@ Application Android écrite en Python avec [Kivy](https://kivy.org). Elle foncti
 entièrement hors ligne : toutes les données (séances, statistiques, planning) sont stockées
 dans une base SQLite locale sur le téléphone.
 
-**👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/)**
+**👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
 <p align="center">
   <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : objectif du jour et liste des exercices">

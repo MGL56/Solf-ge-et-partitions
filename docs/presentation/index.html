@@ -31,6 +31,9 @@ header{background:var(--blue-bg);color:#fff;overflow:hidden}
 header .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center}
 header p{font-size:19px;color:#e6ecf7}
 .lede{font-size:21px!important;color:#fff!important;margin-top:18px}
+.try{display:inline-flex;align-items:center;min-height:52px;margin-top:26px;padding:0 26px;border-radius:12px;background:#fff;color:#2F5DA8;font-weight:700;font-size:18px;text-decoration:none}
+.try:hover{background:#E3EAF6}
+footer .try{margin-top:0}
 .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 20px;margin-top:26px;padding:0;list-style:none}
 .facts b{display:block;font-size:34px;font-weight:900;line-height:1}
 .facts span{font-size:14px;color:#c9d6ee}
@@ -93,6 +96,7 @@ footer p{margin:0}
       <h1>Lecture de notes</h1>
       <p class="lede">Une application Android pour apprendre à lire et à écrire les notes au piano, en clé de sol, en clé de fa ou sur le grand système.</p>
       <p>On voit une note, on la trouve sur un clavier d'une octave. Ou l'inverse : on lit un nom de note et on la pose sur la portée. Les notes souvent ratées reviennent plus souvent.</p>
+      <a class="try" href="../demo/">Essayer la démo dans le navigateur</a>
       <ul class="facts">
         <li><b>4</b><span>exercices</span></li>
         <li><b>2</b><span>sens : lire et écrire</span></li>
@@ -222,6 +226,7 @@ footer p{margin:0}
   <div class="wrap">
     <h2>Lecture de notes</h2>
     <p>Application Android, version 0.2.0 · captures d'écran de l'application réelle</p>
+    <a class="try" href="../demo/">Essayer la démo</a>
   </div>
 </footer>
 
