@@ -1,0 +1,280 @@
+import random
+from datetime import date, datetime
+
+import pytest
+
+from solfege.core.exercise import (
+    COUNT, CORRECT, CURRENT, MISSED, SCROLL, TEMPO, TIMED, Exercise, ExerciseConfig,
+)
+from solfege.core.notes import (
+    BASS, TREBLE, Note, NoteGenerator, adaptive_weights, ledger_positions, note_range,
+    staff_position, stem_up,
+)
+from solfege.core.planning import (
+    DONE, EXTRA, MISSED as P_MISSED, PENDING, REST, PracticePlan, compliance, streak,
+    week_statuses,
+)
+from solfege.core.storage import Storage
+
+
+# ------------------------------------------------------------------ notes
+def test_note_basics():
+    c4 = Note.parse("C4")
+    assert c4.midi == 60 and c4.name() == "Do" and c4.name("english") == "C"
+    assert Note.parse("A4").frequency == pytest.approx(440.0)
+    assert Note.parse("B3").label() == "Si3"
+
+
+def test_staff_positions():
+    assert staff_position(Note.parse("E4"), TREBLE) == 0
+    assert staff_position(Note.parse("F5"), TREBLE) == 8
+    assert staff_position(Note.parse("C4"), TREBLE) == -2  # do central : 1 ligne sup.
+    assert staff_position(Note.parse("G2"), BASS) == 0
+    assert staff_position(Note.parse("C4"), BASS) == 10
+
+
+def test_ranges_and_ledgers():
+    treble1 = note_range(TREBLE, 1)
+    assert treble1[0] == Note.parse("E4") and treble1[-1] == Note.parse("F5")
+    assert len(note_range(BASS, 2)) == 15 and len(note_range(TREBLE, 3)) == 23
+    assert ledger_positions(-2) == [-2]
+    assert ledger_positions(-3) == [-2]
+    assert ledger_positions(13) == [10, 12]
+    assert ledger_positions(5) == []
+    assert stem_up(3) and not stem_up(4)
+
+
+def test_generator_no_immediate_repeat_and_weights():
+    gen = NoteGenerator([TREBLE, BASS], 1, rng=random.Random(1))
+    notes = gen.take(200)
+    assert all(a != b for a, b in zip(notes, notes[1:]))
+    assert {c for c, _ in notes} == {TREBLE, BASS}
+    weights = {(TREBLE, Note.parse("G4").step): 50.0}
+    gen = NoteGenerator([TREBLE], 1, rng=random.Random(2), weights=weights)
+    picks = gen.take(300)
+    assert sum(n == Note.parse("G4") for _, n in picks) > 100
+
+
+def test_adaptive_weights_order():
+    w = adaptive_weights([(TREBLE, 30, 20, 1.0), (TREBLE, 31, 20, 0.3)])
+    assert w[(TREBLE, 31)] > 1 > w[(TREBLE, 30)]
+
+
+# --------------------------------------------------------------- exercices
+def make(mode, **kw):
+    cfg = ExerciseConfig(mode=mode, **kw)
+    ex = Exercise(cfg, NoteGenerator(cfg.clefs, cfg.octaves, rng=random.Random(0)))
+    ex.start(now=0.0)
+    return ex
+
+
+def test_timed_pages_and_end():
+    ex = make(TIMED, duration_s=60, page_size=4)
+    first_page = list(ex.page)
+    assert ex.current is first_page[0] and ex.current.status == CURRENT
+    for i in range(4):
+        ex.answer(ex.current.note.letter, now=1.0 + i)
+    assert ex.page is not first_page and len(ex.page) == 4
+    # une erreur ne fait pas avancer
+    q = ex.current
+    ex.answer((q.note.letter + 1) % 7, now=6.0)
+    assert ex.current is q and ex.error_count == 1
+    ex.answer(q.note.letter, now=7.0)
+    assert q.status == CORRECT and not q.first_try_correct
+    ex.update(now=61.0)
+    assert ex.finished and ex.end_reason == "time"
+    s = ex.summary()
+    assert s.answered == 5 and s.correct == 4 and s.errors == 1 and s.duration_s == 60
+    assert s.avg_response_ms == pytest.approx(1400.0)  # 4 × 1 s + 3 s
+
+
+def test_count_mode_ends_after_n_notes():
+    ex = make(COUNT, note_count=5, page_size=3)
+    t = 0.0
+    while not ex.finished:
+        t += 0.5
+        ex.answer(ex.current.note.letter, now=t)
+    assert ex.end_reason == "count" and ex.found_count == 5
+    assert ex.summary().duration_s == pytest.approx(2.5)
+
+
+def test_tempo_timeouts_and_game_over():
+    ex = make(TEMPO, bpm=60, beats_per_note=2, max_errors=2, page_size=4)
+    assert ex.note_time_limit == 2.0
+    ex.answer(ex.current.note.letter, now=1.0)
+    assert ex.current is None  # on attend la pulsation suivante
+    ex.update(now=2.0)
+    assert ex.current is ex.page[1] and ex.slot_start == 2.0
+    events = ex.update(now=4.1)  # note 2 présentée à t=2, limite 2 s
+    assert [e.kind for e in events] == ["timeout"] and ex.lives == 1
+    assert ex.current is ex.page[2] and ex.current.shown_at == 4.0
+    ex.answer((ex.current.note.letter + 3) % 7, now=4.5)
+    assert ex.finished and ex.end_reason == "gameover"
+
+
+def test_tempo_acceleration():
+    ex = make(TEMPO, bpm=60, page_size=2, accelerate=True, max_errors=5)
+    ex.answer(ex.current.note.letter, now=0.5)
+    ex.update(now=2.0)
+    ex.answer(ex.current.note.letter, now=2.5)
+    ex.update(now=4.0)
+    assert ex.bpm == 64 and ex.current is ex.page[0] and len(ex.questions) == 4
+
+
+def test_scroll_spawn_and_miss():
+    ex = make(SCROLL, scroll_npm=60, duration_s=30)  # 1 note / s, trajet 5 s
+    assert len(ex.questions) == 3
+    first = ex.current
+    assert ex.scroll_progress(first, now=0.0) == pytest.approx(0.6)
+    events = ex.update(now=2.7)  # progression 1,14 > 1 + marge
+    assert first.status == MISSED and events[0].kind == "missed"
+    assert len(ex.questions) == 6  # spawns à t=0, 1, 2
+    assert ex.current is ex.questions[1]
+
+
+def test_pause_excludes_time():
+    ex = make(TIMED, duration_s=10)
+    ex.pause(now=2.0)
+    assert ex.answer(0, now=3.0) is None
+    ex.resume(now=12.0)
+    assert ex.t(now=13.0) == pytest.approx(3.0)
+    ex.update(now=15.0)
+    assert not ex.finished
+
+
+# ---------------------------------------------------------------- stockage
+def test_storage_roundtrip():
+    st = Storage()
+    ex = make(COUNT, note_count=4, page_size=4)
+    for i in range(4):
+        q = ex.current
+        if i == 0:
+            ex.answer((q.note.letter + 1) % 7, now=0.2)
+        ex.answer(q.note.letter, now=1.0 + i)
+    st.save_session(ex.summary(), started_at=datetime(2026, 12, 20, 18, 0))
+    tot = st.totals()
+    assert tot["sessions"] == 1 and tot["answered"] == 4 and tot["correct"] == 3
+    series = st.daily_series(days=None)
+    assert series[0]["day"] == "2026-12-20" and series[0]["accuracy"] == 0.75
+    stats = st.note_stats()
+    assert sum(n for _, _, n, _, _ in stats) == 4
+    st.set("naming", "english")
+    assert st.get("naming") == "english" and st.get("missing", 3) == 3
+    assert st.best_score(COUNT) == 4
+    st.reset()
+    assert st.totals()["sessions"] == 0
+
+
+# ---------------------------------------------------------------- planning
+def test_planning_statuses_and_streak():
+    plan = PracticePlan(days=[True, False, True, False, True, False, False], goal_minutes=10)
+    # semaine du lundi 14/12/2026 ; aujourd'hui mercredi 16/12
+    minutes = {"2026-12-07": 12, "2026-12-09": 15, "2026-12-11": 10, "2026-12-14": 11,
+               "2026-12-15": 3}
+    today = date(2026, 12, 16)
+    assert week_statuses(plan, minutes, today) == [DONE, EXTRA, PENDING, REST, PENDING, REST, REST]
+    assert streak(plan, minutes, today) == 4
+    minutes["2026-12-16"] = 10
+    assert streak(plan, minutes, today) == 5
+    del minutes["2026-12-09"]
+    assert streak(plan, minutes, today) == 3
+    assert week_statuses(plan, {}, date(2026, 12, 18))[0] == P_MISSED
+    assert compliance(plan, minutes, today, weeks=2) == pytest.approx(4 / 6)
+
+
+def test_next_reminder():
+    plan = PracticePlan(enabled=True, days=[False] * 6 + [True], hour=9, minute=0)
+    assert plan.next_reminder(datetime(2026, 12, 21, 10, 0)) == datetime(2026, 12, 27, 9, 0)
+    assert plan.days_mask == 64
+
+
+# ------------------------------------------------------------- packaging
+def test_p4a_hook_adds_receiver_once(tmp_path):
+    import p4a_hook
+
+    manifest = tmp_path / "src" / "main" / "AndroidManifest.xml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("<manifest><application></application></manifest>")
+
+    class Dist:
+        dist_dir = str(tmp_path)
+
+    class Toolchain:
+        _dist = Dist()
+
+    p4a_hook.after_apk_build(Toolchain())
+    p4a_hook.after_apk_build(Toolchain())
+    text = manifest.read_text()
+    assert text.count("ReminderReceiver") == 1
+    assert text.index("ReminderReceiver") < text.index("</application>")
+
+
+# ---------------------------------------------------------------- écriture
+def test_write_any_octave_and_exact():
+    from solfege.core.exercise import WRITE
+
+    ex = make(COUNT, note_count=3, page_size=3, task=WRITE)
+    q = ex.current
+    other_octave = Note(q.note.step + 7)
+    assert ex.answer_note(other_octave, now=1.0).kind == "correct"
+
+    ex = make(COUNT, note_count=3, page_size=3, task=WRITE, exact_octave=True)
+    q = ex.current
+    assert ex.answer_note(Note(q.note.step + 7), now=1.0).kind == "wrong"
+    assert ex.current is q and q.first_wrong == q.note.letter
+    assert ex.answer_note(q.note, now=2.0).kind == "correct"
+
+
+def test_write_tempo_wrong_costs_a_life():
+    from solfege.core.exercise import WRITE
+
+    ex = make(TEMPO, task=WRITE, max_errors=2, page_size=4)
+    q = ex.current
+    ex.answer_note(Note(q.note.step + 1), now=0.5)
+    assert ex.lives == 1 and q.status == "wrong"
+
+
+def test_storage_task_column_and_migration(tmp_path):
+    import sqlite3
+    from solfege.core.exercise import WRITE
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)  # schéma d'avant l'écriture, sans colonne task
+    old.executescript(
+        "CREATE TABLE answers (id INTEGER PRIMARY KEY, session_id INTEGER, day TEXT, clef TEXT,"
+        " step INTEGER, correct INTEGER, response_ms REAL, wrong_given INTEGER);"
+        "INSERT INTO answers(session_id, day, clef, step, correct) VALUES (1,'2026-12-01','treble',30,1);"
+    )
+    old.commit()
+    old.close()
+    st = Storage(str(path))
+    assert st.note_stats(task="read")[0][2] == 1
+
+    ex = make(COUNT, note_count=2, page_size=2, task=WRITE)
+    for i in range(2):
+        ex.answer_note(ex.current.note, now=1.0 + i)
+    st.save_session(ex.summary(), started_at=datetime(2026, 12, 20, 18, 0))
+    assert sum(r[2] for r in st.note_stats(task=WRITE)) == 2
+    assert sum(r[2] for r in st.note_stats(task="read")) == 1
+
+
+def test_sound_cache_prefers_bundled(tmp_path):
+    from solfege.core.synth import SoundCache
+
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "note_60.wav").write_bytes(b"RIFF")
+    cache = SoundCache(str(tmp_path / "cache"), bundled=str(bundled))
+    assert cache.note(60) == str(bundled / "note_60.wav")
+    generated = cache.note(61)  # absent du dossier embarqué : généré en secours
+    assert generated.startswith(str(tmp_path / "cache")) and (tmp_path / "cache" / "note_61.wav").exists()
+
+
+def test_bundled_sounds_cover_all_notes():
+    import os
+    from solfege.core.notes import CLEFS, note_range
+
+    folder = os.path.join(os.path.dirname(__file__), "..", "assets", "sounds")
+    for clef in CLEFS:
+        for note in note_range(clef, 3):
+            assert os.path.exists(os.path.join(folder, f"note_{note.midi}.wav")), note.label()
