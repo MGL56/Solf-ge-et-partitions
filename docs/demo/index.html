@@ -32,6 +32,17 @@ section{flex:1;display:flex;flex-direction:column;padding:16px}
 .score .g{color:var(--good)}.score .r{color:var(--bad)}
 .bar{height:5px;background:var(--line);border-radius:3px;margin:8px 0 4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--blue);width:100%}
+.bar i.low{background:var(--bad)}
+.score.n div{color:var(--ink)}
+.lives{display:flex;gap:8px;padding:6px 2px 0}
+.lives i{width:20px;height:20px;border-radius:50%;border:2px solid var(--bad)}
+.lives i.on{background:var(--bad)}
+.stepper{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;gap:8px}
+.stepper button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;font-size:22px;font-weight:700}
+.stepper b{text-align:center;font-size:20px}
+.sub{font-size:14px;color:var(--muted);margin:14px 0 0}
+.rec{margin:10px 0 0;font-weight:700;color:var(--warn)}
+#timedOpts[hidden],#tempoOpts[hidden],.lives[hidden]{display:none}
 
 /* cartes de réglage */
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:12px}
@@ -86,7 +97,9 @@ section{flex:1;display:flex;flex-direction:column;padding:16px}
   <p class="intro">Une version web simplifiée de l'application Android, pour l'essayer sans rien installer.</p>
   <div class="card">
     <div class="lbl">Exercice</div>
-    <div class="seg" data-k="mode"><button data-v="lire">Lire</button><button data-v="ecrire">Écrire</button></div>
+    <div class="seg" data-k="ex"><button data-v="timed">Temps limité</button><button data-v="tempo">Contre-la-montre</button></div>
+    <div class="lbl">Sens</div>
+    <div class="seg" data-k="mode"><button data-v="lire">Lire la note</button><button data-v="ecrire">Écrire la note</button></div>
     <div class="lbl">Clé</div>
     <div class="seg" data-k="clef"><button data-v="treble">Sol</button><button data-v="bass">Fa</button><button data-v="both">Les deux</button></div>
     <div class="lbl">Étendue</div>
@@ -95,8 +108,21 @@ section{flex:1;display:flex;flex-direction:column;padding:16px}
     <p class="rangeTxt" id="rangeTxt"></p>
   </div>
   <div class="card">
-    <div class="lbl">Durée</div>
-    <div class="seg" data-k="dur"><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="300">5 min</button></div>
+    <div id="timedOpts">
+      <div class="lbl">Durée</div>
+      <div class="seg" data-k="dur"><button data-v="60">1 min</button><button data-v="120">2 min</button><button data-v="300">5 min</button></div>
+    </div>
+    <div id="tempoOpts" hidden>
+      <div class="lbl">Tempo</div>
+      <div class="stepper"><button id="bpmMinus" aria-label="Ralentir de 5 bpm">−</button><b id="bpmVal">60 bpm</b><button id="bpmPlus" aria-label="Accélérer de 5 bpm">+</button></div>
+      <div class="lbl">Temps par note</div>
+      <div class="seg" data-k="beats"><button data-v="1">1 temps</button><button data-v="2">2 temps</button><button data-v="4">4 temps</button></div>
+      <div class="lbl">Vies</div>
+      <div class="seg" data-k="lives"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="10">10</button></div>
+      <div class="lbl">Accélération</div>
+      <div class="seg" data-k="acc"><button data-v="off">Non</button><button data-v="on">+4 bpm par page</button></div>
+      <p class="sub" id="recordTxt"></p>
+    </div>
     <div class="lbl">Notation</div>
     <div class="seg" data-k="naming"><button data-v="latin">Do Ré Mi</button><button data-v="english">C D E</button></div>
     <div class="lbl">Noms sur le clavier</div>
@@ -109,9 +135,10 @@ section{flex:1;display:flex;flex-direction:column;padding:16px}
   <div class="top">
     <button class="icon" id="stop" aria-label="Arrêter l'exercice">✕</button>
     <div class="clock"><b id="time">1:00</b><span id="modeName">Lire</span></div>
-    <div class="score"><div class="g" id="okTxt">0 juste</div><div class="r" id="errTxt">0 erreur</div></div>
+    <div class="score" id="score"><div class="g" id="okTxt">0 juste</div><div class="r" id="errTxt">0 erreur</div></div>
   </div>
   <div class="bar"><i id="bar"></i></div>
+  <div class="lives" id="lives" role="img" hidden></div>
   <div class="stage">
     <svg id="staff" aria-label="Portée"></svg>
     <div class="ask" id="ask" hidden></div>
@@ -125,7 +152,7 @@ section{flex:1;display:flex;flex-direction:column;padding:16px}
 
 <section id="result" hidden>
   <div class="top"><h1>Résultats</h1></div>
-  <div class="card big"><small id="resMode"></small><b id="resPct"></b><small>de réponses justes du premier coup</small></div>
+  <div class="card big"><small id="resMode"></small><b id="resPct"></b><small>de réponses justes du premier coup</small><p class="rec" id="resRec" hidden></p></div>
   <div class="grid" id="resGrid"></div>
   <div class="card" id="missCard"><div class="lbl">Notes à revoir</div><div class="miss" id="miss"></div></div>
   <div class="row"><button class="ghost" id="again">Réglages</button><button class="primary" id="restart">Recommencer</button></div>
@@ -144,7 +171,7 @@ const GL={treble:'\uE050',bass:'\uE062',brace:'\uE000',head:'\uE0A4'};
 const PAGE=8,WRITE_MIN=-6,WRITE_MAX=14;
 const $=id=>document.getElementById(id);
 
-const S={mode:'lire',clef:'treble',oct:'1',dur:'60',naming:'latin',labels:'on'};
+const S={mode:'lire',ex:'timed',clef:'treble',oct:'1',dur:'60',bpm:'60',beats:'2',lives:'3',acc:'off',naming:'latin',labels:'on'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('ldn-demo')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('ldn-demo',JSON.stringify(S))}catch(e){}};
 
@@ -167,6 +194,12 @@ function piano(m){
     g.gain.exponentialRampToValueAtTime(.0005,t+d*(m<55?1.4:1));
     o.connect(g).connect(out);o.start(t);o.stop(t+2.4);
   });
+}
+function click(accent){
+  const c=audio();if(!c)return;
+  const t=c.currentTime,o=c.createOscillator(),g=c.createGain();
+  o.frequency.value=accent?1800:1300;g.gain.setValueAtTime(accent?.5:.32,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);
+  o.connect(g).connect(c.destination);o.start(t);o.stop(t+.06);
 }
 function buzz(){
   const c=audio();if(!c)return;
@@ -227,8 +260,19 @@ document.querySelectorAll('.seg').forEach(g=>{
   const k=g.dataset.k;
   g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[k]=b.dataset.v;save();sync()});
 });
+const stepBpm=d=>{S.bpm=String(Math.max(30,Math.min(200,+S.bpm+d)));save();sync()};
+$('bpmMinus').addEventListener('click',()=>stepBpm(-5));
+$('bpmPlus').addEventListener('click',()=>stepBpm(5));
+const tempo=()=>S.ex==='tempo';
+const recKey=()=>[S.mode,S.clef,S.oct,S.bpm,S.beats,S.lives,S.acc].join('|');
+let RECS={};try{RECS=JSON.parse(localStorage.getItem('ldn-demo-rec')||'{}')}catch(e){}
+const setRec=(k,v)=>{RECS[k]=v;try{localStorage.setItem('ldn-demo-rec',JSON.stringify(RECS))}catch(e){}};
 function sync(){
   document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(S[g.dataset.k]===b.dataset.v))));
+  $('bpmVal').textContent=S.bpm+' bpm';
+  $('timedOpts').hidden=tempo();$('tempoOpts').hidden=!tempo();
+  const r=RECS[recKey()];
+  $('recordTxt').textContent=r!=null?`Record avec ces réglages : ${r} note${r>1?'s':''}`:'Pas encore de record avec ces réglages.';
   drawRange();
 }
 function drawRange(){
@@ -242,14 +286,17 @@ function drawRange(){
 }
 
 /* ---------- partie ---------- */
+// Temps limité : une erreur est comptée mais la note reste à trouver.
+// Contre-la-montre : une note par pulsation (1, 2 ou 4 temps) ; une erreur ou un retard
+// coûte une vie et on passe à la note suivante sur la pulsation ; game over à 0 vie.
 let G=null,tick=null,last=null;
 function pick(clefs){
   const half=HALF[S.oct];let c,p,k=0;
   do{c=clefs[Math.floor(Math.random()*clefs.length)];p=4-half+Math.floor(Math.random()*(2*half+1));k++}
   while(last&&last.c===c&&last.p===p&&k<20);
-  last={c,p};return {clef:c,p,step:BOTTOM[c]+p,tries:0};
+  last={c,p};return {clef:c,p,step:BOTTOM[c]+p,tries:0,st:null};
 }
-function newPage(){
+function newPage(at){
   if(S.mode==='lire'){
     const clefs=S.clef==='both'?['treble','bass']:[S.clef];
     G.page=[...Array(PAGE)].map(()=>pick(clefs));
@@ -257,63 +304,105 @@ function newPage(){
     G.pageClef=S.clef==='both'?(G.pageClef==='treble'?'bass':'treble'):S.clef;
     G.page=[...Array(PAGE)].map(()=>pick([G.pageClef]));
   }
-  G.i=0;G.shown=performance.now();
+  G.i=0;G.shown=at;
 }
+const limit=()=>+S.beats*60000/G.bpm;
 function start(){
   audio();
-  G={ok:0,err:0,first:0,times:[],miss:{},t0:performance.now(),dur:+S.dur*1000,stopped:false,preview:null,pageClef:null};
-  last=null;newPage();
+  const now=performance.now();
+  G={ok:0,err:0,first:0,times:[],miss:{},t0:now,dur:+S.dur*1000,stopped:false,preview:null,pageClef:null,
+     bpm:+S.bpm,bpm0:+S.bpm,lives:+S.lives,beat:-1,next:null,reason:'',end:0};
+  last=null;newPage(now);
   $('setup').hidden=true;$('result').hidden=true;$('play').hidden=false;
-  $('modeName').textContent=S.mode==='lire'?'Lire · trouver la note sur le clavier':'Écrire · poser la note sur la portée';
+  $('modeName').textContent=(tempo()?'Contre-la-montre':'Temps limité')+' · '+(S.mode==='lire'?'trouver la note sur le clavier':'poser la note sur la portée');
   $('kbdWrap').hidden=S.mode!=='lire';$('ask').hidden=S.mode==='lire';
+  $('lives').hidden=!tempo();$('score').classList.toggle('n',tempo());
   $('staff').classList.toggle('write',S.mode==='ecrire');
   buildKbd();$('msg').textContent='';score();draw();
-  clearInterval(tick);tick=setInterval(clock,200);clock();
+  clearInterval(tick);tick=setInterval(loop,20);loop();
 }
-function clock(){
-  const left=Math.max(0,G.dur-(performance.now()-G.t0));
-  const s=Math.ceil(left/1000);$('time').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
-  $('bar').style.width=(left/G.dur*100)+'%';
-  if(left<=0)finish(false);
+function loop(){
+  if(!G||G.stopped)return;
+  const now=performance.now();
+  if(!tempo()){
+    const left=Math.max(0,G.dur-(now-G.t0)),s=Math.ceil(left/1000);
+    $('time').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+    $('bar').style.width=(left/G.dur*100)+'%';
+    if(left<=0)finish('time');
+    return;
+  }
+  if(G.next!==null&&now>=G.next){const at=G.next;G.next=null;advance(at)}
+  const cur=G.page[G.i];
+  if(G.next===null&&now-G.shown>=limit()){
+    const at=G.shown+limit();
+    cur.st='miss';G.err++;addMiss(cur);
+    $('msg').textContent=`Trop tard : c'était un ${nm(cur.step)}`;buzz();
+    loseLife();if(G.stopped)return;
+    advance(at);
+  }
+  const j=Math.floor((now-G.shown)/(60000/G.bpm));
+  if(j!==G.beat&&j<+S.beats){G.beat=j;click(j===0)}
+  const frac=G.next!==null?0:Math.max(0,1-(now-G.shown)/limit());
+  $('bar').style.width=(frac*100)+'%';$('bar').classList.toggle('low',frac<.3);
 }
+function advance(at){
+  G.i++;G.shown=at;G.beat=-1;G.preview=null;
+  if(G.i>=PAGE){if(tempo()&&S.acc==='on')G.bpm+=4;newPage(at)}
+  score();draw();
+}
+function addMiss(n){const k=full(n.step);G.miss[k]=(G.miss[k]||0)+1}
+function loseLife(){G.lives--;score();if(G.lives<=0)finish('gameover')}
 function score(){
-  $('okTxt').textContent=`${G.ok} juste${G.ok>1?'s':''}`;
-  $('errTxt').textContent=`${G.err} erreur${G.err>1?'s':''}`;
+  if(tempo()){
+    $('time').textContent=`${G.ok} note${G.ok>1?'s':''}`;
+    $('okTxt').textContent=`${G.bpm} bpm`;$('errTxt').textContent=`${S.beats} temps / note`;
+    $('lives').innerHTML=[...Array(+S.lives)].map((_,i)=>`<i class="${i<G.lives?'on':''}"></i>`).join('');
+    $('lives').setAttribute('aria-label',`${G.lives} vie${G.lives>1?'s':''} sur ${S.lives}`);
+  }else{
+    $('okTxt').textContent=`${G.ok} juste${G.ok>1?'s':''}`;
+    $('errTxt').textContent=`${G.err} erreur${G.err>1?'s':''}`;
+  }
 }
+const colorOf=n=>n.st==='ok'?'var(--good)':n.st?'var(--bad)':null;
 function draw(){
   if(!G)return;
   const cur=G.page[G.i];
   if(S.mode==='lire'){
     const notes=G.page.map((n,i)=>({clef:n.clef,p:n.p,slot:i,
-      color:i<G.i?'var(--good)':i===G.i?(n.tries?'var(--bad)':'var(--blue)'):'var(--ink)',
-      label:i<G.i?nm(n.step):''}));
+      color:colorOf(n)||(i===G.i?(n.tries?'var(--bad)':'var(--blue)'):'var(--ink)'),
+      label:n.st?nm(n.step):''}));
     G.geo=render($('staff'),{clef:S.clef,half:HALF[S.oct],slots:PAGE,notes,labels:true});
   }else{
-    const notes=G.page.slice(0,G.i).map((n,i)=>({clef:n.clef,p:n.placed,slot:i,color:'var(--good)',label:nm(n.step)}));
-    if(G.preview!=null)notes.push({clef:G.pageClef,p:G.preview,slot:G.i,color:'var(--blue)',op:.55,band:true});
-    else notes.push({clef:G.pageClef,p:-99,slot:G.i,color:'transparent',band:true});
-    G.geo=render($('staff'),{clef:G.pageClef,half:10,slots:PAGE,notes:notes.filter(n=>n.p>-99||n.band).map(n=>n.p===-99?{...n,p:4}:n),labels:true});
+    const notes=G.page.filter(n=>n.st).map((n,i)=>({clef:n.clef,p:n.st==='ok'?n.placed:n.p,slot:i,color:colorOf(n),label:nm(n.step)}));
+    if(!cur.st)notes.push({clef:G.pageClef,p:G.preview??4,slot:G.i,color:G.preview==null?'transparent':'var(--blue)',op:.55,band:true});
+    G.geo=render($('staff'),{clef:G.pageClef,half:10,slots:PAGE,notes,labels:true});
     $('ask').innerHTML='';const b=document.createElement('b');b.textContent=nm(cur.step);
-    $('ask').append('Placez la note',b);
+    $('ask').append(cur.st?'Note suivante sur la pulsation…':'Placez la note',b);
+    b.style.visibility=cur.st?'hidden':'';
   }
 }
-function wrong(cur,msg){
-  G.err++;cur.tries++;const k=full(cur.step);G.miss[k]=(G.miss[k]||0)+1;
-  $('msg').textContent=msg;buzz();score();draw();
-}
-function right(cur,m){
-  if(!cur.tries)G.first++;G.ok++;G.times.push(performance.now()-G.shown);
-  piano(m);$('msg').textContent='';
-  G.i++;G.shown=performance.now();G.preview=null;
-  if(G.i>=PAGE)newPage();
+// ok : réponse juste ; given : texte de l'erreur
+function judge(ok,m,errMsg,placed){
+  const cur=G.page[G.i],now=performance.now();
+  if(placed!=null)cur.placed=placed;
+  if(ok){
+    if(!cur.tries)G.first++;G.ok++;G.times.push(now-G.shown);
+    cur.st='ok';piano(m);$('msg').textContent='';
+    if(tempo()){G.next=G.shown+limit();score();draw()}else advance(now);
+    return;
+  }
+  G.err++;cur.tries++;addMiss(cur);$('msg').textContent=errMsg;buzz();
+  if(tempo()){cur.st='bad';G.next=G.shown+limit();loseLife()}
+  else cur.placed=undefined;
   score();draw();
 }
+const busy=()=>!G||G.stopped||G.next!==null;
 function answer(letter){
-  if(!G||G.stopped||S.mode!=='lire')return;
-  const cur=G.page[G.i],key=$('kbd').children[letter];
-  if(cur.step%7===letter){flash(key,'ok');right(cur,midi(cur.step))}
-  else{flash(key,'bad');$('kbd').classList.add('err');setTimeout(()=>$('kbd').classList.remove('err'),600);
-    wrong(cur,`Ce n'est pas un ${NAMES[S.naming][letter]}`)}
+  if(busy()||S.mode!=='lire')return;
+  const cur=G.page[G.i],key=$('kbd').children[letter],ok=cur.step%7===letter,given=NAMES[S.naming][letter];
+  flash(key,ok?'ok':'bad');
+  if(!ok){$('kbd').classList.add('err');setTimeout(()=>$('kbd').classList.remove('err'),600)}
+  judge(ok,midi(cur.step),tempo()?`C'était un ${nm(cur.step)}, pas un ${given}`:`Ce n'est pas un ${given}`);
 }
 function flash(el,c){el.classList.add(c);setTimeout(()=>el.classList.remove(c),350)}
 function buildKbd(){
@@ -336,29 +425,46 @@ function posFrom(e){
   return Math.max(WRITE_MIN,Math.min(WRITE_MAX,Math.round((base-y)/(G.geo.sp/2))));
 }
 let drag=false;
-$('staff').addEventListener('pointerdown',e=>{if(!G||S.mode!=='ecrire')return;drag=true;$('staff').setPointerCapture(e.pointerId);G.preview=posFrom(e);draw()});
-$('staff').addEventListener('pointermove',e=>{if(!drag)return;const p=posFrom(e);if(p!==G.preview){G.preview=p;draw()}});
+$('staff').addEventListener('pointerdown',e=>{if(busy()||S.mode!=='ecrire')return;drag=true;$('staff').setPointerCapture(e.pointerId);G.preview=posFrom(e);draw()});
+$('staff').addEventListener('pointermove',e=>{if(!drag||busy())return;const p=posFrom(e);if(p!==G.preview){G.preview=p;draw()}});
 $('staff').addEventListener('pointerup',e=>{
-  if(!drag)return;drag=false;const p=posFrom(e),cur=G.page[G.i],step=BOTTOM[G.pageClef]+p;
-  if(step%7===cur.step%7){cur.placed=p;right(cur,midi(step))}
-  else{G.preview=null;wrong(cur,`Ici, c'est un ${nm(step)}`)}
+  if(!drag)return;drag=false;if(busy())return;
+  const p=posFrom(e),cur=G.page[G.i],step=BOTTOM[G.pageClef]+p;G.preview=null;
+  judge(step%7===cur.step%7,midi(step),tempo()?`Vous avez écrit un ${nm(step)} : il fallait un ${nm(cur.step)}`:`Ici, c'est un ${nm(step)}`,p);
 });
 $('staff').addEventListener('pointercancel',()=>{drag=false;if(G){G.preview=null;draw()}});
 
-function finish(stopped){
-  if(!G||G.stopped)return;G.stopped=true;clearInterval(tick);
-  const el=Math.min(performance.now()-G.t0,G.dur);
+function finish(reason){
+  if(!G||G.stopped)return;
+  G.stopped=true;G.reason=reason;G.end=performance.now();clearInterval(tick);
+  setTimeout(results,reason==='quit'?0:700);
+}
+function results(){
+  const el=tempo()?G.end-G.t0:Math.min(G.end-G.t0,G.dur);
   $('play').hidden=true;$('result').hidden=false;
-  $('resMode').textContent=(S.mode==='lire'?'Lire':'Écrire')+(stopped?' · exercice arrêté':' · temps écoulé');
-  $('resPct').textContent=G.ok?Math.round(G.first/G.ok*100)+' %':'—';
+  const why={quit:'exercice arrêté',time:'temps écoulé',gameover:'plus de vies'}[G.reason];
+  $('resMode').textContent=`${tempo()?'Contre-la-montre':'Temps limité'} · ${S.mode==='lire'?'lire':'écrire'} · ${why}`;
+  const tot=tempo()?G.ok+G.err:G.ok;
+  $('resPct').textContent=tot?Math.round(G.first/tot*100)+' %':'—';
   const avg=G.times.length?G.times.reduce((a,b)=>a+b,0)/G.times.length/1000:0;
-  const stats=[[G.ok,'notes trouvées'],[G.err,'erreurs'],[(G.ok/(el/60000)||0).toFixed(1),'notes justes / min'],[G.times.length?avg.toFixed(2)+' s':'—','temps de réponse moyen'],[Math.round(el/1000)+' s','durée'],[`${G.first}/${G.ok}`,'justes du premier coup']];
+  const dur=Math.round(el/1000)+' s',avgT=G.times.length?avg.toFixed(2)+' s':'—';
+  const stats=tempo()
+    ?[[G.ok,'notes trouvées'],[G.err,'erreurs et retards'],[G.bpm0+' bpm','tempo de départ'],[G.bpm+' bpm','tempo final'],[avgT,'temps de réponse moyen'],[dur,'durée']]
+    :[[G.ok,'notes trouvées'],[G.err,'erreurs'],[(G.ok/(el/60000)||0).toFixed(1),'notes justes / min'],[avgT,'temps de réponse moyen'],[dur,'durée'],[`${G.first}/${G.ok}`,'justes du premier coup']];
   $('resGrid').innerHTML=stats.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('');
+  let rec='';
+  if(tempo()){
+    const k=recKey(),best=RECS[k];
+    if(best==null){rec=`Premier record : ${G.ok} note${G.ok>1?'s':''}`;setRec(k,G.ok)}
+    else if(G.ok>best){rec=`Nouveau record ! (précédent : ${best})`;setRec(k,G.ok)}
+    else rec=`Record avec ces réglages : ${best} note${best>1?'s':''}`;
+  }
+  $('resRec').textContent=rec;$('resRec').hidden=!rec;
   const m=Object.entries(G.miss).sort((a,b)=>b[1]-a[1]);
   $('missCard').hidden=!m.length;
   $('miss').innerHTML=m.map(([k,n])=>`<span>${k} ×${n}</span>`).join('');
 }
-$('stop').addEventListener('click',()=>finish(true));
+$('stop').addEventListener('click',()=>finish('quit'));
 $('start').addEventListener('click',start);
 $('restart').addEventListener('click',start);
 $('again').addEventListener('click',()=>{$('result').hidden=true;$('setup').hidden=false;G=null;sync()});
