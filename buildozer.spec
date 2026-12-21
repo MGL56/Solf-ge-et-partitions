@@ -2,15 +2,16 @@
 title = Lecture de notes
 package.name = pianonotes
 package.domain = org.solfege
-version = 0.2.0
+version = 0.4.0
 
 source.dir = .
-source.include_exts = py,png,otf,txt,wav
-source.include_patterns = assets/*,assets/fonts/*,assets/sounds/*
-source.exclude_dirs = tests,bin,.buildozer,.venv,android_src,recipes,docs,tools,__pycache__
+source.include_exts = py,png,otf,txt,wav,ogg,mxl,mscz,mpos,json
+source.include_patterns = assets/*,assets/fonts/*,assets/sounds/*,assets/examples/*/*
+source.exclude_dirs = tests,bin,.buildozer,.venv,android_src,recipes,docs,tools,omr_server,__pycache__
 source.exclude_patterns = p4a_hook.py
 
-requirements = python3,kivy==2.3.1,pyjnius,android
+# certifi : certificats racine pour HTTPS (serveur de conversion des PDF).
+requirements = python3,kivy==2.3.1,pyjnius,android,certifi
 
 icon.filename = %(source.dir)s/assets/icon.png
 presplash.filename = %(source.dir)s/assets/presplash.png
@@ -30,10 +31,13 @@ android.accept_sdk_license = True
 android.allow_backup = True
 
 # Notifications (Android 13+) et reprogrammation des rappels au démarrage.
-android.permissions = POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED
+# INTERNET : envoi des PDF au serveur de conversion (omr_server/).
+android.permissions = POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, INTERNET
 
 # Code Java du receiver de rappels, et hook qui le déclare dans le manifeste.
 android.add_src = android_src
+# Scanner de documents de Google (photos de partitions : recadrage, perspective)
+android.gradle_dependencies = com.google.android.gms:play-services-mlkit-document-scanner:16.0.0
 p4a.hook = p4a_hook.py
 # Recette Kivy sans requests (voir recipes/kivy/__init__.py).
 p4a.local_recipes = recipes

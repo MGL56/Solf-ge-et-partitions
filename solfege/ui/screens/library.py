@@ -1,0 +1,246 @@
+"""Bibliothèque de partitions : import de photos ou d'un PDF (convertis par le
+serveur) ou d'un MusicXML, suivi des conversions, ouverture d'une partition."""
+from __future__ import annotations
+
+import os
+import shutil
+
+from kivy.metrics import dp
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.label import Label
+
+from ...core import library as lib
+from ...core.musicxml import ScoreError
+from ...core.omr_client import OmrError
+from ...platform import files
+from .. import theme
+from ..server_dialog import open_server_settings
+from ..widgets import Card, GearButton, app, ask_text, confirm, primary, secondary
+from .base import ScrollScreen, label
+
+STATUS_TEXT = {
+    lib.UPLOADING: "Envoi au serveur…",
+    lib.QUEUED: "En attente sur le serveur",
+    lib.CONVERTING: "Reconnaissance en cours (de 30 s à quelques minutes par page)…",
+}
+
+
+class ScoreCard(ButtonBehavior, Card):
+    def __init__(self, row, on_open, **kw):
+        super().__init__(**kw)
+        self.row = row
+        self.on_open = on_open
+        self.spacing = dp(4)
+        head = BoxLayout(size_hint_y=None, height=dp(24))
+        head.add_widget(label(row["title"], size="16sp", bold=True, height=dp(24),
+                              shorten=True, shorten_from="right"))
+        head.add_widget(Label(text="\u203A", color=theme.FAINT, font_size="24sp",
+                              size_hint_x=None, width=dp(20)))
+        self.add_widget(head)
+        status = row["status"]
+        if status == lib.READY:
+            parts = [f"{row['measures']} mesures" if row.get("measures") else "Prête"]
+            if row.get("has_mscz"):
+                parts.append("fichier MuseScore")
+            if row.get("has_audio"):
+                parts.append("son MuseScore")
+            text, color = " · ".join(parts), theme.MUTED
+        elif status == lib.FAILED:
+            text, color = f"Échec : {row.get('error') or 'erreur inconnue'}", theme.BAD
+        else:
+            text = STATUS_TEXT.get(status, status)
+            if row.get("progress"):
+                text += f" ({row['progress']})"
+            color = theme.ACCENT
+        self.add_widget(label(text, size="13sp", color=color))
+
+    def on_press(self):
+        self.bg = theme.ACCENT_SOFT
+
+    def on_release(self):
+        self.bg = theme.CARD
+        self.on_open(self.row)
+
+    def on_touch_up(self, touch):
+        self.bg = theme.CARD
+        return super().on_touch_up(touch)
+
+
+class LibraryScreen(ScrollScreen):
+    title = "Partitions"
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        gear = GearButton()
+        gear.bind(on_release=lambda *_: open_server_settings(self.refresh))
+        self.topbar.add_widget(gear)
+        row = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(8))
+        row.add_widget(primary("Photographier", self.import_photos, height=dp(52),
+                               size_hint_x=1.3))
+        row.add_widget(secondary("PDF", self.import_pdf, height=dp(52), size_hint_x=0.6))
+        row.add_widget(secondary("MusicXML", self.import_musicxml, height=dp(52),
+                                 size_hint_x=0.9))
+        self.set_footer(row)
+
+    def on_pre_enter(self, *_):
+        self.refresh()
+
+    def refresh(self):
+        a = app()
+        c = self.content
+        c.clear_widgets()
+        rows = a.library.scores()
+        if not rows:
+            c.add_widget(label(
+                "Aucune partition pour l'instant. Photographiez une partition imprimée "
+                "(pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
+                "MuseScore que vous pouvez écouter ici. Le serveur de conversion se règle avec l'engrenage, en haut "
+                "à droite.", size="14sp", color=theme.MUTED))
+        for row in rows:
+            c.add_widget(ScoreCard(row, self._open))
+
+    # ------------------------------------------------------------ actions
+    def _open(self, row):
+        a = app()
+        if row["status"] == lib.READY:
+            a.open_score(row["id"])
+        elif row["status"] == lib.FAILED:
+            confirm(row["title"], row.get("error") or "La conversion a échoué.", [
+                ("Réessayer", lambda: self._retry(row), True),
+                ("Renommer", lambda: self._rename(row), False),
+                ("Supprimer", lambda: self._delete(row), False),
+                ("Fermer", None, False),
+            ])
+        else:
+            confirm(row["title"], "La conversion continue même si vous quittez cet écran.", [
+                ("Fermer", None, True),
+                ("Renommer", lambda: self._rename(row), False),
+                ("Supprimer", lambda: self._delete(row), False),
+            ])
+
+    def _retry(self, row):
+        a = app()
+        a.library.update(row["id"], status=lib.UPLOADING, error=None)
+        a.start_conversion(row["id"])
+        self.refresh()
+
+    def _delete(self, row):
+        confirm("Supprimer la partition ?", f"« {row['title']} » sera retirée de ce téléphone.", [
+            ("Supprimer", lambda: (app().library.delete(row["id"]), self.refresh()), True),
+            ("Annuler", None, False),
+        ])
+
+    def _tmp(self, ext):
+        return os.path.join(app().data_dir, "import" + ext)
+
+    def import_pdf(self):
+        a = app()
+        if not a.omr_configured():
+            open_server_settings()
+            return
+        files.pick(files.PDF, self._tmp(".pdf"), self._on_pdf)
+
+    def _on_pdf(self, path, name):
+        if not path:
+            return
+        a = app()
+        title = os.path.splitext(name or "")[0] or None
+        try:
+            score_id = a.library.add_pdf(path, title)
+        except (OmrError, OSError) as exc:
+            confirm("Import impossible", str(exc), [("OK", None, True)])
+            return
+        finally:
+            _remove(path)
+        a.start_conversion(score_id)
+        self.refresh()
+
+    def import_photos(self):
+        a = app()
+        if not a.omr_configured():
+            open_server_settings()
+            return
+        tips = ("Une photo par page, dans l'ordre. Posez la partition bien à plat, "
+                "avec une lumière franche et sans ombre, et cadrez toute la page. "
+                "Les partitions imprimées donnent de bons résultats ; les manuscrites, non.")
+        actions = []
+        if files.can_scan():
+            actions.append(("Scanner les pages", lambda: files.scan(self._photo_dir(),
+                                                                    self._on_scan), True))
+        actions.append(("Choisir des photos", lambda: files.pick_photos(self._photo_dir(),
+                                                                       self._on_photos),
+                        not files.can_scan()))
+        actions.append(("Annuler", None, False))
+        confirm("Photographier une partition", tips, actions)
+
+    def _photo_dir(self):
+        return os.path.join(app().data_dir, "import_photos")
+
+    def _on_scan(self, paths, message):
+        if paths is None and message:  # scanner indisponible : la galerie reste possible
+            confirm("Scanner indisponible", message + "\n\nVous pouvez choisir des photos "
+                    "prises avec l'appareil photo.",
+                    [("Choisir des photos",
+                      lambda: files.pick_photos(self._photo_dir(), self._on_photos), True),
+                     ("Annuler", None, False)])
+            return
+        self._on_photos(paths, message)
+
+    def _on_photos(self, paths, message):
+        if not paths:
+            if message:
+                confirm("Import impossible", message, [("OK", None, True)])
+            return
+        pages = f"{len(paths)} page{'s' if len(paths) > 1 else ''}"
+        ask_text("Nom de la partition", f"{pages} à convertir.", _photo_title(),
+                 lambda title: self._import_photos(paths, title), ok_label="Convertir",
+                 cancel_label="Annuler l'import",
+                 on_cancel=lambda: shutil.rmtree(self._photo_dir(), ignore_errors=True))
+
+    def _import_photos(self, paths, title):
+        a = app()
+        try:
+            score_id = a.library.add_photos(paths, title)
+        except (OmrError, OSError) as exc:
+            confirm("Import impossible", str(exc), [("OK", None, True)])
+            return
+        finally:
+            shutil.rmtree(self._photo_dir(), ignore_errors=True)
+        a.start_conversion(score_id)
+        self.refresh()
+
+    def _rename(self, row):
+        def done(title):
+            app().library.rename(row["id"], title)
+            self.refresh()
+        ask_text("Renommer", None, row["title"], done)
+
+    def import_musicxml(self):
+        files.pick(files.MUSICXML, self._tmp(".xml"), self._on_musicxml)
+
+    def _on_musicxml(self, path, name):
+        if not path:
+            return
+        a = app()
+        try:
+            score_id = a.library.import_musicxml(path)
+        except (ScoreError, OSError) as exc:
+            confirm("Import impossible", f"{name or 'Ce fichier'} : {exc}", [("OK", None, True)])
+            return
+        finally:
+            _remove(path)
+        self.refresh()
+        a.open_score(score_id)
+
+
+def _photo_title():
+    from datetime import datetime
+    return f"Partition photographiée le {datetime.now():%d/%m à %H:%M}"
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass

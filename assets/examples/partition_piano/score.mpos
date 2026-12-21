@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score>
+  <elements>
+    <element id="0" x="2068.52" y="6721.3" sx="10704.5" sy="4523.98" page="0"/>
+    <element id="1" x="12773" y="6721.3" sx="7786.72" sy="4523.98" page="0"/>
+    <element id="2" x="20559.7" y="6721.3" sx="7786.72" sy="4523.98" page="0"/>
+    <element id="3" x="2068.52" y="15331.5" sx="26277.9" sy="4523.98" page="0"/>
+    <element id="4" x="2068.52" y="23941.7" sx="10749.1" sy="4523.98" page="0"/>
+    <element id="5" x="12817.6" y="23941.7" sx="7757.66" sy="4523.98" page="0"/>
+    <element id="6" x="20575.3" y="23941.7" sx="7771.17" sy="4523.98" page="0"/>
+    <element id="7" x="2068.52" y="32551.9" sx="26277.9" sy="4523.98" page="0"/>
+    <element id="8" x="2068.52" y="3601.31" sx="10240.5" sy="4523.98" page="1"/>
+    <element id="9" x="12309" y="3601.31" sx="8018.7" sy="4523.98" page="1"/>
+    <element id="10" x="20327.8" y="3601.31" sx="8018.7" sy="4523.98" page="1"/>
+    <element id="11" x="2068.52" y="10839" sx="26277.9" sy="4523.98" page="1"/>
+    <element id="12" x="2068.52" y="18076.6" sx="10184.2" sy="4523.98" page="1"/>
+    <element id="13" x="12252.8" y="18076.6" sx="7962.43" sy="4523.98" page="1"/>
+    <element id="14" x="20215.2" y="18076.6" sx="8131.26" sy="4523.98" page="1"/>
+    <element id="15" x="2068.52" y="25314.2" sx="26277.9" sy="4523.98" page="1"/>
+    <element id="16" x="2068.52" y="32551.9" sx="14685.4" sy="4523.98" page="1"/>
+    <element id="17" x="16753.9" y="32551.9" sx="11592.6" sy="4523.98" page="1"/>
+    <element id="18" x="2068.52" y="3601.31" sx="15079.1" sy="4840.19" page="2"/>
+    <element id="19" x="17147.6" y="3601.31" sx="11198.9" sy="4840.19" page="2"/>
+    <element id="20" x="2068.52" y="3601.31" sx="14822.2" sy="4523.98" page="3"/>
+    <element id="21" x="16890.7" y="3601.31" sx="11455.7" sy="4523.98" page="3"/>
+    <element id="22" x="2068.52" y="10839" sx="14107.6" sy="4523.98" page="3"/>
+    <element id="23" x="16176.1" y="10839" sx="12170.3" sy="4523.98" page="3"/>
+    <element id="24" x="2068.52" y="18076.6" sx="10325" sy="4523.98" page="3"/>
+    <element id="25" x="12393.5" y="18076.6" sx="7976.48" sy="4523.98" page="3"/>
+    <element id="26" x="20370" y="18076.6" sx="7976.48" sy="4523.98" page="3"/>
+    <element id="27" x="2068.52" y="25314.2" sx="26277.9" sy="4523.98" page="3"/>
+    <element id="28" x="2068.52" y="32551.9" sx="9783.99" sy="4523.98" page="3"/>
+    <element id="29" x="11852.5" y="32551.9" sx="8246.97" sy="4523.98" page="3"/>
+    <element id="30" x="20099.5" y="32551.9" sx="8246.97" sy="4523.98" page="3"/>
+    <element id="31" x="2068.52" y="3601.31" sx="26277.9" sy="4523.98" page="4"/>
+    <element id="32" x="2068.52" y="12805.3" sx="11360.5" sy="4523.98" page="4"/>
+    <element id="33" x="13429.1" y="12805.3" sx="14917.4" sy="4523.98" page="4"/>
+    <element id="34" x="2068.52" y="22009.2" sx="13392.6" sy="4840.19" page="4"/>
+    <element id="35" x="15461.1" y="22009.2" sx="12885.3" sy="4840.19" page="4"/>
+    <element id="36" x="2068.52" y="31529.4" sx="13295.5" sy="4523.98" page="4"/>
+    <element id="37" x="15364" y="31529.4" sx="10706.9" sy="4523.98" page="4"/>
+    <element id="38" x="26070.9" y="31529.4" sx="2275.55" sy="4523.98" page="4"/>
+    </elements>
+  <events>
+    <event elid="0" position="0"/>
+    <event elid="1" position="2000"/>
+    <event elid="2" position="4000"/>
+    <event elid="3" position="6000"/>
+    <event elid="4" position="8000"/>
+    <event elid="5" position="10000"/>
+    <event elid="6" position="12000"/>
+    <event elid="7" position="14000"/>
+    <event elid="4" position="16000"/>
+    <event elid="5" position="18000"/>
+    <event elid="6" position="20000"/>
+    <event elid="7" position="22000"/>
+    <event elid="8" position="24000"/>
+    <event elid="9" position="26000"/>
+    <event elid="10" position="28000"/>
+    <event elid="11" position="30000"/>
+    <event elid="12" position="32000"/>
+    <event elid="13" position="34000"/>
+    <event elid="14" position="36000"/>
+    <event elid="15" position="38000"/>
+    <event elid="16" position="40000"/>
+    <event elid="17" position="42000"/>
+    <event elid="18" position="44000"/>
+    <event elid="19" position="46375"/>
+    <event elid="20" position="48375"/>
+    <event elid="21" position="50375"/>
+    <event elid="22" position="52375"/>
+    <event elid="23" position="54375"/>
+    <event elid="24" position="56375"/>
+    <event elid="21" position="58375"/>
+    <event elid="22" position="60375"/>
+    <event elid="23" position="62375"/>
+    <event elid="24" position="64375"/>
+    <event elid="25" position="66375"/>
+    <event elid="26" position="68375"/>
+    <event elid="27" position="70375"/>
+    <event elid="28" position="72375"/>
+    <event elid="29" position="74375"/>
+    <event elid="30" position="76375"/>
+    <event elid="31" position="78375"/>
+    <event elid="32" position="80375"/>
+    <event elid="33" position="82375"/>
+    <event elid="34" position="84500"/>
+    <event elid="35" position="86500"/>
+    <event elid="36" position="89000"/>
+    <event elid="33" position="91000"/>
+    <event elid="34" position="93125"/>
+    <event elid="35" position="95125"/>
+    <event elid="37" position="97625"/>
+    <event elid="38" position="99625"/>
+    </events>
+  </score>

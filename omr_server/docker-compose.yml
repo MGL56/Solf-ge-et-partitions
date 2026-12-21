@@ -1,0 +1,42 @@
+# Serveur de conversion PDF → partition, en HTTPS (Caddy obtient le certificat).
+#   cp .env.example .env   # puis renseigner OMR_DOMAIN et OMR_TOKEN
+#   docker compose up -d --build
+services:
+  omr:
+    build:
+      context: .
+      args:
+        JAVA_XMX: ${OMR_JAVA_XMX:-3g}
+    restart: unless-stopped
+    environment:
+      OMR_TOKEN: ${OMR_TOKEN:?Renseignez OMR_TOKEN dans .env}
+      OMR_MAX_UPLOAD_MB: ${OMR_MAX_UPLOAD_MB:-100}
+      OMR_KEEP_HOURS: ${OMR_KEEP_HOURS:-48}
+      OMR_TIMEOUT_S: ${OMR_TIMEOUT_S:-1200}
+      OMR_DEFAULT_TEMPO: ${OMR_DEFAULT_TEMPO:-90}
+    volumes:
+      - omr-data:/data
+    expose:
+      - "8000"
+    # Pas de port publié : seul Caddy est exposé sur Internet.
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - omr
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      OMR_DOMAIN: ${OMR_DOMAIN:?Renseignez OMR_DOMAIN dans .env}
+      OMR_MAX_UPLOAD_MB: ${OMR_MAX_UPLOAD_MB:-100}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  omr-data:
+  caddy-data:
+  caddy-config:

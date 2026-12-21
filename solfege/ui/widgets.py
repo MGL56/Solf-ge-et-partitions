@@ -1,6 +1,7 @@
 """Composants d'interface réutilisables (cartes, boutons, sélecteurs…)."""
 from kivy.animation import Animation
 from kivy.app import App
+from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, RoundedRectangle
 from kivy.lang import Builder
 from kivy.metrics import dp
@@ -400,5 +401,208 @@ def confirm(title, message, actions):
     return view
 
 
+def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="Annuler",
+             on_cancel=None):
+    """Fenêtre de saisie d'un texte (nom d'une partition…). ``on_ok(texte)`` reçoit
+    le texte sans espaces superflus ; tant qu'il est vide, la fenêtre reste ouverte.
+    ``on_cancel`` est appelé si l'on annule."""
+    from kivy.uix.textinput import TextInput
+
+    view = ModalView(size_hint=(0.9, None), auto_dismiss=False, overlay_color=(0, 0, 0, 0.45),
+                     background_color=(0, 0, 0, 0), pos_hint={"top": 0.92})
+    card = Card()
+    card.add_widget(Label(text=title, color=theme.INK, bold=True, font_size="18sp",
+                          size_hint_y=None, height=dp(30)))
+    if message:
+        msg = Label(text=message, color=theme.MUTED, font_size="14sp", size_hint_y=None,
+                    halign="center")
+        msg.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                 texture_size=lambda w, s: setattr(w, "height", s[1]))
+        card.add_widget(msg)
+    field = TextInput(text=initial, multiline=False, write_tab=False, size_hint_y=None,
+                      height=dp(46), font_size="16sp", padding=(dp(10), dp(12)),
+                      background_color=theme.PAPER, foreground_color=theme.INK,
+                      cursor_color=theme.ACCENT)
+    card.add_widget(field)
+
+    def ok(*_):
+        text = field.text.strip()
+        if not text:
+            field.focus = True
+            return
+        view.dismiss()
+        on_ok(text)
+
+    def cancel(*_):
+        view.dismiss()
+        if on_cancel:
+            on_cancel()
+
+    field.bind(on_text_validate=ok)
+    card.add_widget(primary(ok_label, ok))
+    if cancel_label:
+        card.add_widget(secondary(cancel_label, cancel))
+    view.add_widget(card)
+    card.bind(minimum_height=lambda w, h: setattr(view, "height", h))
+    view.open()
+
+    def focus(*_):
+        field.focus = True
+        field.select_all()
+
+    Clock.schedule_once(focus, 0.15)
+    return view
+
+
 def app():
     return App.get_running_app()
+
+
+class GearButton(ButtonBehavior, Widget):
+    """Petit engrenage dessiné (la police Roboto n'a pas le symbole ⚙)."""
+
+    color = ColorProperty(theme.INK)
+    teeth = 8
+
+    def __init__(self, **kw):
+        kw.setdefault("size_hint", (None, None))
+        kw.setdefault("size", (dp(44), dp(44)))
+        kw.setdefault("pos_hint", {"center_y": 0.5})
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, color=self._draw, state=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        import math
+        from kivy.graphics import Line
+        self.canvas.clear()
+        cx, cy = self.center
+        r = dp(6.5)
+        with self.canvas:
+            if self.state == "down":
+                Color(*theme.with_alpha(self.color, 0.08))
+                Ellipse(pos=(cx - dp(20), cy - dp(20)), size=(dp(40), dp(40)))
+            Color(*self.color)
+            Line(circle=(cx, cy, r), width=dp(2.2))
+            for i in range(self.teeth):
+                angle = 2 * math.pi * i / self.teeth
+                dx, dy = math.cos(angle), math.sin(angle)
+                Line(points=[cx + dx * (r + dp(1)), cy + dy * (r + dp(1)),
+                             cx + dx * (r + dp(4.5)), cy + dy * (r + dp(4.5))],
+                     width=dp(2.1), cap="square")
+
+
+class ChevronButton(ButtonBehavior, Widget):
+    """Chevron dessiné : vers le bas (``up=False``) ou vers le haut."""
+
+    up = BooleanProperty(False)
+    color = ColorProperty(theme.MUTED)
+
+    def __init__(self, **kw):
+        kw.setdefault("size_hint", (None, None))
+        kw.setdefault("size", (dp(44), dp(36)))
+        kw.setdefault("pos_hint", {"center_y": 0.5})
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, up=self._draw, color=self._draw,
+                  state=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        from kivy.graphics import Line
+        self.canvas.clear()
+        cx, cy = self.center
+        w, h = dp(8), dp(4.5)
+        tip, base = (cy + h, cy - h) if self.up else (cy - h, cy + h)
+        with self.canvas:
+            if self.state == "down":
+                Color(*theme.with_alpha(theme.INK, 0.08))
+                RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
+            Color(*self.color)
+            Line(points=[cx - w, base, cx, tip, cx + w, base], width=dp(2), joint="round",
+                 cap="round")
+
+
+class ModeIcon(Widget):
+    """Petite icône dessinée sur une pastille arrondie (types d'exercice, partitions, aide).
+
+    ``kind`` : ``timed`` (sablier), ``scroll`` (notes qui défilent), ``count`` (liste de
+    notes), ``tempo`` (métronome), ``score`` (partition) ou ``help`` (point d'interrogation).
+    """
+
+    kind = StringProperty("")
+    color = ColorProperty(theme.ACCENT)
+    tile = ColorProperty(theme.ACCENT_SOFT)
+
+    def __init__(self, **kw):
+        kw.setdefault("size_hint", (None, None))
+        kw.setdefault("size", (dp(44), dp(44)))
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, kind=self._draw, color=self._draw,
+                  tile=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        from kivy.graphics import Line
+
+        self.canvas.clear()
+        with self.canvas:
+            Color(*self.tile)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(12)])
+            Color(*self.color)
+            draw = getattr(self, f"_draw_{self.kind}", None)
+            if draw:
+                draw(Line, *self.center, dp(1.8))
+
+    def _head(self, x, y, r=dp(3.2)):
+        Ellipse(pos=(x - r * 1.2, y - r), size=(r * 2.4, r * 2))
+
+    def _draw_timed(self, Line, cx, cy, lw):  # sablier
+        from kivy.graphics import Triangle
+
+        w, h = dp(7), dp(10)
+        Line(points=[cx - w - dp(2), cy + h, cx + w + dp(2), cy + h], width=lw, cap="round")
+        Line(points=[cx - w - dp(2), cy - h, cx + w + dp(2), cy - h], width=lw, cap="round")
+        Line(points=[cx - w, cy + h, cx, cy, cx + w, cy + h], width=lw, joint="round")
+        Line(points=[cx - w, cy - h, cx, cy, cx + w, cy - h], width=lw, joint="round")
+        Triangle(points=[cx - w * 0.55, cy - h + dp(1.5), cx + w * 0.55, cy - h + dp(1.5),
+                         cx, cy - h * 0.35])
+
+    def _draw_scroll(self, Line, cx, cy, lw):  # notes qui défilent vers la gauche
+        for i, dy in enumerate((dp(-1), dp(5), dp(1))):
+            self._head(cx - dp(7) + i * dp(7), cy + dy)
+        y = cy - dp(8)
+        Line(points=[cx + dp(10), y, cx - dp(10), y], width=lw, cap="round")
+        Line(points=[cx - dp(6), y + dp(4), cx - dp(10), y, cx - dp(6), y - dp(4)],
+             width=lw, cap="round", joint="round")
+
+    def _draw_count(self, Line, cx, cy, lw):  # liste de notes à trouver
+        for i in range(3):
+            y = cy + dp(7) - i * dp(7)
+            self._head(cx - dp(6), y, dp(2.6))
+            Line(points=[cx - dp(1), y, cx + dp(10), y], width=lw, cap="round")
+
+    def _draw_tempo(self, Line, cx, cy, lw):  # métronome
+        w, h = dp(8), dp(10)
+        Line(points=[cx - w, cy - h, cx + w, cy - h, cx + w * 0.4, cy + h, cx - w * 0.4, cy + h],
+             width=lw, close=True, joint="round")
+        Line(points=[cx, cy - h * 0.55, cx + dp(7), cy + h * 0.9], width=lw, cap="round")
+        Ellipse(pos=(cx + dp(1.6), cy + dp(0.5)), size=(dp(4.5), dp(4.5)))
+
+    def _draw_score(self, Line, cx, cy, lw):  # page de partition
+        w, h, f = dp(8.5), dp(11), dp(4)
+        Line(points=[cx - w, cy - h, cx + w, cy - h, cx + w, cy + h - f, cx + w - f, cy + h,
+                     cx - w, cy + h], width=lw, close=True, joint="round")
+        for i in range(3):
+            y = cy + dp(4) - i * dp(4)
+            Line(points=[cx - w + dp(3.5), y, cx + w - dp(3.5), y], width=dp(1))
+        self._head(cx + dp(1), cy - dp(6), dp(2.4))
+
+    def _draw_help(self, Line, cx, cy, lw):  # point d'interrogation
+        from kivy.core.text import Label as CoreLabel
+        from kivy.graphics import Rectangle
+
+        Line(circle=(cx, cy, dp(11)), width=lw)
+        cl = CoreLabel(text="?", font_size=dp(15), bold=True)
+        cl.refresh()
+        tex = cl.texture
+        Rectangle(texture=tex, pos=(cx - tex.width / 2, cy - tex.height / 2), size=tex.size)

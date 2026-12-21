@@ -2,14 +2,17 @@
 
 Lecture : on lit la note sur la portée et on répond au clavier.
 Écriture : on lit le nom sous la portée et on touche la portée pour placer la
-note. Un aperçu suit le doigt ; au relâchement, la note reste en attente : on
-peut l'ajuster (glisser, ▲ ▼) puis la confirmer avec « Valider ». Le réglage
-``write_confirm`` désactivé, la note est jugée dès le relâchement.
+note. Un aperçu suit le doigt ; au relâchement, la note reste en attente le
+temps du réglage ``write_delay`` (un anneau se vide autour d'elle) puis est
+validée d'elle-même. Retoucher la portée suspend le délai pour l'ajuster
+(glisser, ▲ ▼) ; toucher la note sans glisser la valide aussitôt, comme
+« Valider ». Délai 0 : jugée dès le relâchement ; « manual » : seulement à la main.
 """
 import threading
 from datetime import datetime
 
 from kivy.clock import Clock
+from kivy.logger import Logger
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
@@ -23,7 +26,7 @@ from ...core.exercise import (
     Exercise,
 )
 from ...core.notes import (
-    NAMINGS, NoteGenerator, adaptive_weights, note_at, position_range, staff_position,
+    NAMINGS, Note, NoteGenerator, adaptive_weights, note_at, position_range, staff_position,
 )
 from .. import theme
 from ..keyboard import PianoKeyboard
@@ -38,6 +41,20 @@ WRITE_HYSTERESIS = 0.8
 # Un toucher à plus de ce nombre de positions de la note en attente la déplace
 # directement ; plus près, le glissement est relatif (le doigt ne cache pas la note).
 WRITE_JUMP_STEPS = 3
+# Un toucher sans glisser à moins de ce nombre de positions de la note en attente
+# la valide aussitôt.
+WRITE_TAP_STEPS = 1.0
+# Délai de validation automatique (secondes) ; MANUAL : seulement à la main.
+WRITE_DELAY_DEFAULT = 0.8
+MANUAL = "manual"
+
+
+def write_delay_setting(a):
+    """Délai de validation en écriture (secondes, 0 = immédiat, ou ``MANUAL``)."""
+    delay = a.settings_get("write_delay")
+    if delay is None:  # ancien réglage : interrupteur « bouton Valider »
+        return WRITE_DELAY_DEFAULT if a.settings_get("write_confirm", True) else 0
+    return delay
 
 
 class WriteSurface(Widget):
@@ -74,7 +91,11 @@ class ExerciseScreen(Screen):
         self.exercise = None
         self._event = None
         self.writing = False
-        self.confirm_write = False
+        self._step_range = (0, 0)  # degrés extrêmes des notes de l'exercice
+        self.confirm_write = False  # la note attend avant d'être jugée (délai ou manuel)
+        self.write_delay = WRITE_DELAY_DEFAULT
+        self._auto_left = None  # secondes avant la validation automatique
+        self._tap = None  # y du toucher qui validera la note s'il ne glisse pas
         self._ghost = None  # (id de question, clef, position) : note en cours d'écriture
         self._drag = None  # glissement relatif : (y de départ, clef, position de départ)
         self._placed = {}  # id de question → (clef, position) de la note écrite
@@ -168,7 +189,10 @@ class ExerciseScreen(Screen):
         self._ghost = None
         self._drag = None
         self._placed = {}
-        self.confirm_write = self.writing and bool(a.settings_get("write_confirm", True))
+        self.write_delay = write_delay_setting(a)
+        self.confirm_write = self.writing and self.write_delay != 0
+        self._cancel_auto()
+        self._tap = None
         self.write_bar.height = dp(64) if self.confirm_write else 0
         self.write_bar.opacity = 1 if self.confirm_write else 0
         self.write_bar.disabled = not self.confirm_write
@@ -183,6 +207,7 @@ class ExerciseScreen(Screen):
         self.kb_box.opacity = 0 if self.writing else 1
         self.kb_box.disabled = self.writing
 
+        self._step_range = (min(n.step for _, n in gen.pool), max(n.step for _, n in gen.pool))
         threading.Thread(target=a.prepare_sounds, args=([n.midi for _, n in gen.pool],),
                          daemon=True).start()
 
@@ -240,6 +265,8 @@ class ExerciseScreen(Screen):
         if ex is None or ex.finished:
             return
         ev = ex.answer(letter)
+        Logger.info(f"Clavier: réponse {letter} → {ev.kind if ev else 'ignorée'} "
+                    f"(courante={ex.current.note.letter if ex.current else None}, pause={ex.paused})")
         if ev is None:
             return
         a = app()
@@ -250,7 +277,8 @@ class ExerciseScreen(Screen):
             self.feedback.text = ""
         else:
             self.keyboard.flash(letter, theme.BAD)
-            a.play_error()
+            # Comme sur un vrai piano : on entend la touche appuyée ; l'erreur se voit en rouge.
+            a.play_note(self._pressed_note(letter, ev.question.note).midi)
             given = NAMINGS[naming][letter]
             if self.config.mode == TEMPO:
                 self._say(f"C'était un {ev.question.note.name(naming)}, pas un {given}", theme.BAD)
@@ -258,6 +286,14 @@ class ExerciseScreen(Screen):
                 self._say(f"Ce n'est pas un {given}", theme.BAD)
         self.render()
         self._check_end()
+
+    def _pressed_note(self, letter, target):
+        """Note de la touche appuyée, à la hauteur la plus proche de la note
+        attendue, sans sortir de l'étendue de l'exercice (sons préchargés)."""
+        low, high = self._step_range
+        candidates = [s for s in range(low, high + 1) if s % 7 == letter]
+        best = min(candidates, key=lambda s: abs(s - target.step), default=None)
+        return Note(best if best is not None else target.octave * 7 + letter)
 
     # ------------------------------------------------------------ écriture
     def _can_write(self):
@@ -287,9 +323,36 @@ class ExerciseScreen(Screen):
         self.staff.compute_layout()
         return self.staff.space / 2
 
+    def _start_auto(self):
+        """(Re)lance le délai de validation de la note en attente."""
+        if self.writing and self.write_delay not in (0, MANUAL) and self._current_ghost() is not None:
+            self._auto_left = float(self.write_delay)
+            self._update_ring()
+        else:
+            self._cancel_auto()
+
+    def _cancel_auto(self):
+        self._auto_left = None
+        self.staff.ring = None
+
+    def _update_ring(self):
+        ex = self.exercise
+        ghost = self._current_ghost()
+        if self._auto_left is None or ghost is None:
+            self.staff.ring = None
+            return
+        i = next((i for i, q in enumerate(ex.page) if q is ex.current), None)
+        if i is None:
+            self.staff.ring = None
+            return
+        x = self.staff.slot_x(i, self.config.page_size)
+        self.staff.ring = (ghost[0], ghost[1], x, self._auto_left / float(self.write_delay))
+
     def write_down(self, y):
+        self._tap = None
         if not self._can_write():
             return
+        self._cancel_auto()  # le doigt est sur la portée : on ajuste, on ne valide pas
         ghost = self._current_ghost()
         if ghost is not None and self.confirm_write:
             clef, pos = ghost
@@ -297,6 +360,8 @@ class ExerciseScreen(Screen):
             if abs(y - ghost_y) <= WRITE_JUMP_STEPS * self._step_px():
                 # Près de la note : on la fait glisser sans la cacher sous le doigt.
                 self._drag = (y, clef, pos)
+                if abs(y - ghost_y) <= WRITE_TAP_STEPS * self._step_px():
+                    self._tap = y  # sur la note : un simple toucher la valide
                 return
         self._drag = None
         self._set_ghost(*self.staff.position_at(y))
@@ -304,6 +369,8 @@ class ExerciseScreen(Screen):
     def write_move(self, y):
         if not self._can_write():
             return
+        if self._tap is not None and abs(y - self._tap) > 0.5 * self._step_px():
+            self._tap = None  # le doigt glisse : ce n'est plus un toucher
         if self._drag is not None:
             y0, clef, pos0 = self._drag
             self._set_ghost(clef, pos0 + int(round((y - y0) / self._step_px())))
@@ -320,17 +387,24 @@ class ExerciseScreen(Screen):
 
     def write_up(self):
         self._drag = None
-        if not self.confirm_write:
+        tap, self._tap = self._tap, None
+        if not self._can_write():
+            return
+        if not self.confirm_write or tap is not None:
             self.validate()
+        else:
+            self._start_auto()
 
     def nudge(self, delta):
         ghost = self._current_ghost()
         if ghost is None or not self._can_write():
             return
         self._set_ghost(ghost[0], ghost[1] + delta)
+        self._start_auto()
 
     def validate(self):
         ghost = self._current_ghost()
+        self._cancel_auto()
         self._ghost = None
         self._update_validate()
         if ghost is None or not self._can_write():
@@ -369,7 +443,7 @@ class ExerciseScreen(Screen):
         self.feedback.text = text
         self.feedback.color = color
 
-    def tick(self, _dt):
+    def tick(self, dt):
         ex = self.exercise
         if ex is None or ex.paused:
             return
@@ -382,6 +456,15 @@ class ExerciseScreen(Screen):
             self._metronome()
         if self.confirm_write:
             self._update_validate()  # la question a pu changer (temps écoulé)
+        if self._auto_left is not None:
+            if self._current_ghost() is None or not self._can_write():
+                self._cancel_auto()
+            else:
+                self._auto_left -= dt
+                if self._auto_left <= 0:
+                    self.validate()
+                else:
+                    self._update_ring()
         self._update_header()
         self.render()
         self._check_end()

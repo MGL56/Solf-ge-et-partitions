@@ -1,0 +1,9 @@
+# Certificat HTTPS Let's Encrypt automatique pour OMR_DOMAIN.
+{$OMR_DOMAIN} {
+	request_body {
+		max_size {$OMR_MAX_UPLOAD_MB}MB
+	}
+	reverse_proxy omr:8000
+	encode gzip
+	header -Server
+}

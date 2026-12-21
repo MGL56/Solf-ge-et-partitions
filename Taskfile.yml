@@ -1,0 +1,149 @@
+# Raccourcis de développement : `task --list` pour les voir tous.
+# https://taskfile.dev
+version: '3'
+
+vars:
+  PY: .venv/bin/python
+  ADB: '{{.HOME}}/.buildozer/android/platform/android-sdk/platform-tools/adb'
+  APP_ID: org.solfege.pianonotes
+  OMR_IMAGE: omr-server:dev
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  # --- Application (ordinateur) -------------------------------------------
+
+  setup:
+    desc: Crée le venv et installe Kivy et pytest
+    aliases: [init]
+    cmds:
+      - uv venv --python 3.12 .venv
+      - uv pip install --python {{.PY}} "kivy[base]==2.3.1" pytest
+    status:
+      - test -x {{.PY}}
+      - '{{.PY}} -c "import kivy, pytest"'
+
+  run:
+    desc: Lance l'appli dans une fenêtre
+    aliases: [r, start]
+    deps: [setup]
+    cmds:
+      - '{{.PY}} main.py'
+
+  test:
+    desc: Tests unitaires de l'appli (arguments pytest après --, ex. task t -- -k scores)
+    aliases: [t]
+    deps: [setup]
+    cmds:
+      - '{{.PY}} -m pytest -q tests {{.CLI_ARGS}}'
+
+  test:all:
+    desc: Tests de l'appli puis du serveur OMR
+    aliases: [ta]
+    cmds:
+      - task: test
+      - task: server:test
+
+  # --- Android ------------------------------------------------------------
+
+  apk:
+    desc: Compile l'APK de debug dans bin/ (Buildozer)
+    aliases: [build, b]
+    cmds:
+      - ./build_apk.sh {{.CLI_ARGS}}
+
+  install:
+    desc: Installe le dernier APK de bin/ sur le téléphone branché en USB
+    aliases: [i]
+    vars:
+      APK:
+        sh: ls -t bin/*.apk 2>/dev/null | head -n1
+    preconditions:
+      - sh: test -n "{{.APK}}"
+        msg: Aucun APK dans bin/ ; lancer `task apk` d'abord.
+    cmds:
+      - echo "Installation de {{.APK}}"
+      - '{{.ADB}} install -r "{{.APK}}"'
+
+  deploy:
+    desc: Compile, installe et lance l'appli sur le téléphone
+    aliases: [d]
+    cmds:
+      - task: apk
+      - task: install
+      - task: launch
+
+  launch:
+    desc: Lance l'appli sur le téléphone
+    cmds:
+      - '{{.ADB}} shell monkey -p {{.APP_ID}} -c android.intent.category.LAUNCHER 1 >/dev/null'
+
+  logcat:
+    desc: Journaux Python de l'appli sur le téléphone
+    aliases: [log, logs]
+    cmds:
+      - '{{.ADB}} logcat -s python:V'
+
+  # --- Serveur de conversion OMR ------------------------------------------
+
+  server:build:
+    desc: Construit l'image Docker du serveur OMR ({{.OMR_IMAGE}})
+    aliases: [sb]
+    dir: omr_server
+    cmds:
+      - docker build -t {{.OMR_IMAGE}} .
+
+  server:run:
+    desc: Lance le serveur OMR en local sur http://127.0.0.1:8000 (jeton OMR_TOKEN ou généré)
+    aliases: [sr, server]
+    deps: [server:build]
+    vars:
+      TOKEN:
+        sh: echo "${OMR_TOKEN:-$(openssl rand -hex 16)}"
+    cmds:
+      - 'echo "Adresse : http://127.0.0.1:8000   Jeton : {{.TOKEN}}"'
+      - docker run --rm -p 127.0.0.1:8000:8000 -e OMR_TOKEN={{.TOKEN}} {{.OMR_IMAGE}}
+
+  server:test:
+    desc: Tests de l'API du serveur OMR (dans l'image Docker)
+    aliases: [st]
+    deps: [server:build]
+    dir: omr_server
+    cmds:
+      - >-
+        docker run --rm --user root -v "$PWD":/srv/src -w /srv/src {{.OMR_IMAGE}}
+        sh -c "/srv/venv/bin/pip install -q pytest httpx && /srv/venv/bin/python -m pytest -q tests {{.CLI_ARGS}}"
+
+  # --- Ressources ---------------------------------------------------------
+
+  sounds:
+    desc: Régénère les effets sonores (et les notes absentes) de assets/sounds
+    deps: [setup]
+    cmds:
+      - '{{.PY}} tools/gen_sounds.py {{.CLI_ARGS}}'
+
+  samples:
+    desc: Rend les notes de piano de assets/sounds avec MuseScore (image du serveur)
+    deps: [server:build]
+    cmds:
+      - python3 tools/gen_piano_samples.py --image {{.OMR_IMAGE}} {{.CLI_ARGS}}
+
+  # --- Site (GitHub Pages) ------------------------------------------------
+
+  docs:
+    desc: Sert la présentation et la démo web sur http://127.0.0.1:8080
+    aliases: [demo, site]
+    cmds:
+      - 'echo "Présentation : http://127.0.0.1:8080/presentation/   Démo : http://127.0.0.1:8080/demo/"'
+      - python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
+
+  # --- Nettoyage ----------------------------------------------------------
+
+  clean:
+    desc: Supprime caches Python et pytest
+    cmds:
+      - find . -path ./.venv -prune -o -path ./.buildozer -prune -o -type d -name __pycache__ -exec rm -rf {} +
+      - rm -rf .pytest_cache omr_server/.pytest_cache

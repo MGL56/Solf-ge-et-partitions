@@ -1,0 +1,402 @@
+"""Bibliothèque de partitions : import (PDF ou MusicXML) et conversion.
+
+Chaque partition a son dossier ``<racine>/<id>/`` :
+``source.pdf`` (si importée depuis un PDF), ``score.mxl`` ou
+``score.musicxml`` (partition lue par l'appli), ``score.mscz`` (fichier
+MuseScore produit par le serveur) et ``audio/<tempo>.ogg`` + ``.mpos``
+(audio rendu par MuseScore à ce tempo et instants de début des mesures ; une
+version par tempo demandé). Les métadonnées sont dans SQLite.
+
+Les méthodes ``convert`` et ``resume`` sont bloquantes (réseau) : l'interface
+les appelle dans un fil d'exécution séparé.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sqlite3
+import threading
+import time
+from datetime import datetime
+from typing import Callable, Optional
+
+from . import musicxml
+from .omr_client import OmrClient, OmrError
+
+UPLOADING, QUEUED, CONVERTING, READY, FAILED = (
+    "uploading", "queued", "converting", "ready", "failed")
+AUDIO_PENDING = "pending"
+MAX_AUDIO_VERSIONS = 6  # tempos gardés par partition (environ 1 Mo par minute de musique)
+UNKNOWN_TEMPO = 0  # audio d'un ancien serveur, tempo non communiqué
+MAX_PHOTOS = 20  # comme le serveur
+PHOTO_TYPES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
+POLL_SECONDS = 4.0
+
+
+class Library:
+    def __init__(self, storage, root: str):
+        self.storage = storage
+        self.root = root
+        self._local = threading.local()
+        os.makedirs(root, exist_ok=True)
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        """Connexion du fil courant : SQLite interdit de partager la connexion
+        principale avec les fils de conversion."""
+        if threading.current_thread() is threading.main_thread() or self.storage.path == ":memory:":
+            return self.storage.db
+        conn = getattr(self._local, "db", None)
+        if conn is None:
+            conn = sqlite3.connect(self.storage.path, timeout=15)
+            conn.row_factory = sqlite3.Row
+            self._local.db = conn
+        return conn
+
+    def close_thread_connection(self):
+        conn = getattr(self._local, "db", None)
+        if conn is not None:
+            conn.close()
+            self._local.db = None
+
+    # ----------------------------------------------------------- lecture
+    def scores(self) -> list[dict]:
+        rows = self.db.execute("SELECT * FROM scores ORDER BY created_at DESC, id DESC")
+        return [dict(r) for r in rows]
+
+    def get(self, score_id: int) -> Optional[dict]:
+        row = self.db.execute("SELECT * FROM scores WHERE id = ?", (score_id,)).fetchone()
+        return dict(row) if row else None
+
+    def folder(self, score_id: int) -> str:
+        return os.path.join(self.root, str(score_id))
+
+    def score_path(self, row: dict) -> Optional[str]:
+        if not row.get("score_file"):
+            return None
+        return os.path.join(self.folder(row["id"]), row["score_file"])
+
+    def mscz_path(self, row: dict) -> Optional[str]:
+        path = os.path.join(self.folder(row["id"]), "score.mscz")
+        return path if row.get("has_mscz") and os.path.exists(path) else None
+
+    def audio_versions(self, row: dict) -> dict[int, tuple[str, str]]:
+        """{tempo: (audio .ogg, positions .mpos)} rendus par MuseScore."""
+        out = {}
+        folder = self.folder(row["id"])
+        legacy = os.path.join(folder, "score.ogg"), os.path.join(folder, "score.mpos")
+        if all(os.path.exists(p) for p in legacy):
+            out[UNKNOWN_TEMPO] = legacy
+        audio = os.path.join(folder, "audio")
+        if os.path.isdir(audio):
+            for name in os.listdir(audio):
+                stem, ext = os.path.splitext(name)
+                if ext == ".ogg" and stem.isdigit():
+                    mpos = os.path.join(audio, stem + ".mpos")
+                    if os.path.exists(mpos):
+                        out[int(stem)] = (os.path.join(audio, name), mpos)
+        return out
+
+    def _audio_target(self, score_id: int, tempo: Optional[float]) -> tuple[str, str]:
+        folder = os.path.join(self.folder(score_id), "audio")
+        os.makedirs(folder, exist_ok=True)
+        key = round(tempo) if tempo else UNKNOWN_TEMPO
+        return os.path.join(folder, f"{key}.ogg"), os.path.join(folder, f"{key}.mpos")
+
+    def _prune_audio(self, score_id: int, keep: str):
+        versions = sorted(self.audio_versions({"id": score_id}).values(),
+                          key=lambda paths: os.path.getmtime(paths[0]), reverse=True)
+        for ogg, mpos in versions[MAX_AUDIO_VERSIONS:]:
+            if ogg != keep:
+                for path in (ogg, mpos):
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+
+    def load(self, row: dict) -> musicxml.Score:
+        path = self.score_path(row)
+        if not path:
+            raise musicxml.ScoreError("Partition pas encore disponible")
+        return musicxml.load(path)
+
+    # ----------------------------------------------------------- écriture
+    def _insert(self, title: str, status: str, **fields) -> int:
+        with self.db:
+            cur = self.db.execute(
+                "INSERT INTO scores(title, created_at, status) VALUES (?,?,?)",
+                (title, datetime.now().isoformat(timespec="seconds"), status))
+        score_id = cur.lastrowid
+        os.makedirs(self.folder(score_id), exist_ok=True)
+        if fields:
+            self.update(score_id, **fields)
+        return score_id
+
+    def update(self, score_id: int, **fields):
+        allowed = {"title", "status", "job_id", "error", "score_file", "has_mscz", "tempo",
+                   "measures", "progress", "has_audio", "audio_status", "audio_job",
+                   "audio_error", "audio_tempo"}
+        keys = [k for k in fields if k in allowed]
+        if not keys:
+            return
+        with self.db:
+            self.db.execute(
+                f"UPDATE scores SET {', '.join(k + ' = ?' for k in keys)} WHERE id = ?",
+                [fields[k] for k in keys] + [score_id])
+
+    def rename(self, score_id: int, title: str):
+        title = title.strip()
+        if title:
+            self.update(score_id, title=title[:200])
+
+    def delete(self, score_id: int):
+        with self.db:
+            self.db.execute("DELETE FROM scores WHERE id = ?", (score_id,))
+        shutil.rmtree(self.folder(score_id), ignore_errors=True)
+
+    def import_musicxml(self, path: str, title: Optional[str] = None) -> int:
+        """Importe un .mxl/.musicxml ; lève ``ScoreError`` s'il est illisible."""
+        with open(path, "rb") as f:
+            data = f.read()
+        score = musicxml.parse(data)  # valide avant d'enregistrer
+        ext = ".mxl" if data[:2] == b"PK" else ".musicxml"
+        name = title or score.title or _stem(path)
+        score_id = self._insert(name, READY)
+        dest = os.path.join(self.folder(score_id), "score" + ext)
+        with open(dest, "wb") as f:
+            f.write(data)
+        self.update(score_id, score_file="score" + ext, measures=score.measure_count)
+        return score_id
+
+    def install_examples(self, examples_dir: str) -> list[int]:
+        """Copie dans la bibliothèque les partitions d'exemple livrées avec
+        l'appli (un dossier par exemple, décrit par ``example.json``). Chaque
+        exemple n'est installé qu'une fois : supprimé, il ne revient pas."""
+        if not os.path.isdir(examples_dir):
+            return []
+        done = set(self.storage.get("examples_installed") or [])
+        added = []
+        for name in sorted(os.listdir(examples_dir)):
+            src = os.path.join(examples_dir, name)
+            meta_path = os.path.join(src, "example.json")
+            if name in done or not os.path.isfile(meta_path):
+                continue
+            try:
+                with open(meta_path, encoding="utf-8") as f:
+                    meta = json.load(f)
+                score_file = meta["score_file"]
+                if not os.path.isfile(os.path.join(src, score_file)):
+                    continue
+            except (OSError, ValueError, KeyError):
+                continue
+            score_id = self._insert(meta.get("title") or name, READY)
+            dest = self.folder(score_id)
+            for item in os.listdir(src):
+                if item != "example.json" and os.path.isfile(os.path.join(src, item)):
+                    shutil.copyfile(os.path.join(src, item), os.path.join(dest, item))
+            has_audio = bool(self.audio_versions({"id": score_id}))
+            self.update(score_id, score_file=score_file,
+                        has_mscz=int(os.path.exists(os.path.join(dest, "score.mscz"))),
+                        measures=meta.get("measures"), tempo=meta.get("tempo"),
+                        has_audio=int(has_audio),
+                        audio_status=READY if has_audio else None)
+            done.add(name)
+            added.append(score_id)
+        if added:
+            self.storage.set("examples_installed", sorted(done))
+        return added
+
+    def add_pdf(self, path: str, title: Optional[str] = None) -> int:
+        with open(path, "rb") as f:
+            if f.read(5) != b"%PDF-":
+                raise OmrError("Ce fichier n'est pas un PDF")
+        score_id = self._insert(title or _stem(path), UPLOADING)
+        shutil.copyfile(path, os.path.join(self.folder(score_id), "source.pdf"))
+        return score_id
+
+    def add_photos(self, paths: list[str], title: Optional[str] = None) -> int:
+        """Photos d'une partition (une par page, dans l'ordre), converties par le serveur."""
+        if not paths:
+            raise OmrError("Aucune photo")
+        if len(paths) > MAX_PHOTOS:
+            raise OmrError(f"{MAX_PHOTOS} photos au plus par partition")
+        exts = []
+        for path in paths:
+            with open(path, "rb") as f:
+                head = f.read(8)
+            ext = next((e for magic, e in PHOTO_TYPES if head.startswith(magic)), None)
+            if ext is None:
+                raise OmrError(f"{os.path.basename(path)} : format non pris en charge "
+                               "(JPEG ou PNG seulement)")
+            exts.append(ext)
+        score_id = self._insert(title or "Partition photographiée", UPLOADING)
+        folder = os.path.join(self.folder(score_id), "photos")
+        os.makedirs(folder, exist_ok=True)
+        for number, (path, ext) in enumerate(zip(paths, exts), start=1):
+            shutil.copyfile(path, os.path.join(folder, f"{number:02d}{ext}"))
+        return score_id
+
+    def photos(self, score_id: int) -> list[str]:
+        folder = os.path.join(self.folder(score_id), "photos")
+        if not os.path.isdir(folder):
+            return []
+        return [os.path.join(folder, n) for n in sorted(os.listdir(folder))
+                if n.endswith((".jpg", ".png"))]
+
+    def pending(self) -> list[dict]:
+        """Conversions à (re)suivre, par exemple après un redémarrage de l'appli."""
+        rows = self.db.execute(
+            "SELECT * FROM scores WHERE status IN (?, ?, ?)", (UPLOADING, QUEUED, CONVERTING))
+        return [dict(r) for r in rows]
+
+    def pending_audio(self) -> list[dict]:
+        rows = self.db.execute("SELECT * FROM scores WHERE audio_status = ?", (AUDIO_PENDING,))
+        return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------ attente
+    def _wait(self, client: OmrClient, job_id: str, on_status, sleep, should_stop) -> Optional[dict]:
+        """Interroge le serveur jusqu'à la fin du travail (None si interrompu)."""
+        while not should_stop():
+            status = client.status(job_id)
+            state = status.get("status")
+            if state == "done":
+                return status
+            if state == "failed":
+                raise OmrError(status.get("error") or "Échec de la conversion")
+            on_status(status)
+            sleep(POLL_SECONDS)
+        return None
+
+    # --------------------------------------------------------- conversion
+    def convert(self, score_id: int, client: OmrClient,
+                on_change: Callable[[], None] = lambda: None,
+                sleep: Callable[[float], None] = time.sleep,
+                should_stop: Callable[[], bool] = lambda: False):
+        """Envoie le PDF (si besoin), attend la fin et récupère le résultat."""
+        row = self.get(score_id)
+        if row is None:
+            return
+        try:
+            job_id = row.get("job_id")
+            if not job_id:
+                self.update(score_id, status=UPLOADING, error=None)
+                on_change()
+                photos = self.photos(score_id)
+                if photos:
+                    job_id = client.submit_files([
+                        (p, os.path.basename(p), "image/png" if p.endswith(".png") else "image/jpeg")
+                        for p in photos])
+                else:
+                    pdf = os.path.join(self.folder(score_id), "source.pdf")
+                    job_id = client.submit(pdf, filename=f"{row['title']}.pdf")
+                self.update(score_id, job_id=job_id, status=QUEUED)
+                on_change()
+            state = {"row": row}
+
+            def on_status(status):
+                new = CONVERTING if status.get("status") == "running" else QUEUED
+                progress = (f"{status['position']}e dans la file" if status.get("position")
+                            else None)
+                current = state["row"]
+                if new != current["status"] or progress != current.get("progress"):
+                    self.update(score_id, status=new, progress=progress)
+                    state["row"] = self.get(score_id) or current
+                    on_change()
+
+            status = self._wait(client, job_id, on_status, sleep, should_stop)
+            if status is not None:
+                self._fetch(score_id, row["title"], job_id, status, client)
+                on_change()
+        except OmrError as exc:
+            if self.get(score_id) is not None:
+                self.update(score_id, status=FAILED, error=str(exc), progress=None)
+                if "introuvable" in str(exc):
+                    self.update(score_id, job_id=None)  # renvoyer le PDF au prochain essai
+            on_change()
+        except musicxml.ScoreError as exc:
+            self.update(score_id, status=FAILED, error=f"Résultat illisible : {exc}",
+                        progress=None)
+            on_change()
+
+    def _fetch(self, score_id: int, title: str, job_id: str, status: dict, client: OmrClient):
+        movements = status.get("movements") or []
+        if not movements:
+            raise OmrError("Aucune partition reconnue dans ce PDF")
+        targets = [score_id]
+        title = (self.get(score_id) or {}).get("title") or title  # renommée entre-temps ?
+        for k in range(2, len(movements) + 1):  # mouvements suivants : partitions séparées
+            targets.append(self._insert(f"{title} ({k})", CONVERTING))
+        for target, movement in zip(targets, movements):
+            folder = self.folder(target)
+            dest = os.path.join(folder, "score.mxl")
+            client.download(job_id, movement["mxl"], dest)
+            score = musicxml.load(dest)
+            extras = self._fetch_extras(client, job_id, movement, target)
+            self.update(target, status=READY, score_file="score.mxl",
+                        measures=score.measure_count, error=None, progress=None, **extras)
+        client.delete(job_id)
+
+    def _fetch_extras(self, client: OmrClient, job_id: str, movement: dict, score_id: int) -> dict:
+        """Fichier MuseScore et audio, facultatifs : un échec n'annule pas la partition."""
+        out = {}
+        if movement.get("mscz"):
+            try:
+                client.download(job_id, movement["mscz"],
+                                os.path.join(self.folder(score_id), "score.mscz"))
+                out["has_mscz"] = 1
+            except OmrError:
+                pass
+        if movement.get("ogg") and movement.get("mpos"):
+            ogg, mpos = self._audio_target(score_id, movement.get("tempo"))
+            try:
+                client.download(job_id, movement["mpos"], mpos)
+                client.download(job_id, movement["ogg"], ogg)
+                out.update(has_audio=1, audio_status=READY, audio_error=None, audio_tempo=None)
+                self._prune_audio(score_id, keep=ogg)
+            except OmrError:
+                pass
+        return out
+
+    def render_audio(self, score_id: int, client: OmrClient,
+                     on_change: Callable[[], None] = lambda: None,
+                     sleep: Callable[[float], None] = time.sleep,
+                     should_stop: Callable[[], bool] = lambda: False,
+                     tempo: Optional[int] = None):
+        """Fait rendre l'audio MuseScore d'une partition, au ``tempo`` voulu
+        (noires/minute au début ; None : celui de la partition)."""
+        row = self.get(score_id)
+        if row is None:
+            return
+        try:
+            job_id = row.get("audio_job")
+            if not job_id:
+                tempo = tempo or row.get("audio_tempo")
+                self.update(score_id, audio_status=AUDIO_PENDING, audio_error=None,
+                            audio_tempo=tempo)
+                on_change()
+                path = self.score_path(row)
+                mime = ("application/vnd.recordare.musicxml" if path.endswith(".mxl")
+                        else "application/vnd.recordare.musicxml+xml")
+                job_id = client.submit(path, filename=os.path.basename(path), content_type=mime,
+                                       fields={"tempo": tempo} if tempo else None)
+                self.update(score_id, audio_job=job_id)
+            status = self._wait(client, job_id, lambda _s: None, sleep, should_stop)
+            if status is None:
+                return
+            movement = dict((status.get("movements") or [{}])[0])
+            movement.setdefault("tempo", self.get(score_id).get("audio_tempo"))
+            extras = self._fetch_extras(client, job_id, movement, score_id)
+            if "has_audio" not in extras:
+                raise OmrError("Le serveur n'a pas pu produire l'audio MuseScore")
+            self.update(score_id, audio_job=None, **extras)
+            client.delete(job_id)
+        except (OmrError, OSError) as exc:
+            if self.get(score_id) is not None:
+                self.update(score_id, audio_status=FAILED, audio_error=str(exc), audio_job=None,
+                            audio_tempo=None)
+        on_change()
+
+
+def _stem(path: str) -> str:
+    return os.path.splitext(os.path.basename(path))[0] or "Partition"

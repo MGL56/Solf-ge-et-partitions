@@ -37,11 +37,30 @@ CREATE TABLE IF NOT EXISTS answers (
 );
 CREATE INDEX IF NOT EXISTS answers_note ON answers(clef, step);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS scores (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    job_id TEXT,
+    error TEXT,
+    progress TEXT,
+    score_file TEXT,
+    has_mscz INTEGER NOT NULL DEFAULT 0,
+    measures INTEGER,
+    tempo INTEGER,
+    has_audio INTEGER NOT NULL DEFAULT 0,
+    audio_status TEXT,
+    audio_job TEXT,
+    audio_error TEXT,
+    audio_tempo INTEGER
+);
 """
 
 
 class Storage:
     def __init__(self, path: str = ":memory:"):
+        self.path = path
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
@@ -53,6 +72,13 @@ class Storage:
         if "task" not in columns:  # bases créées avant l'exercice d'écriture
             with self.db:
                 self.db.execute("ALTER TABLE answers ADD COLUMN task TEXT NOT NULL DEFAULT 'read'")
+        columns = {r["name"] for r in self.db.execute("PRAGMA table_info(scores)")}
+        for name, decl in (("has_audio", "INTEGER NOT NULL DEFAULT 0"), ("audio_status", "TEXT"),
+                           ("audio_job", "TEXT"), ("audio_error", "TEXT"),
+                           ("audio_tempo", "INTEGER")):
+            if name not in columns:  # bases créées avant l'audio MuseScore
+                with self.db:
+                    self.db.execute(f"ALTER TABLE scores ADD COLUMN {name} {decl}")
 
     def close(self):
         self.db.close()

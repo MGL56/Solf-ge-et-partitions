@@ -1,7 +1,9 @@
+
 from ...core.notes import NAMINGS
 from .. import theme
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
+from .exercise import MANUAL, write_delay_setting
 
 
 class SettingsScreen(ScrollScreen):
@@ -24,8 +26,6 @@ class SettingsScreen(ScrollScreen):
             ("key_labels", "Noms sur le clavier", "Désactivez pour vous entraîner sans aide"),
             ("write_exact_octave", "Écriture : hauteur exacte",
              "Exige la bonne octave (ex. Sol4)"),
-            ("write_confirm", "Écriture : bouton Valider",
-             "Ajustez la note avant de la valider ; désactivé, elle compte dès qu'on lève le doigt"),
         ):
             row = SwitchRow(title, subtitle, active=a.settings_get(key, key != "write_exact_octave"))
             row.bind(active=lambda _w, v, key=key: a.settings_set(key, v))
@@ -33,8 +33,21 @@ class SettingsScreen(ScrollScreen):
         c.add_widget(card)
 
         card = Card()
+        card.add_widget(section("Écriture : validation"))
+        card.add_widget(label("Temps pour ajuster la note avant qu'elle compte. Touchez la portée pour "
+                              "suspendre le délai, touchez la note pour la valider tout de suite.",
+                              size="13sp", color=theme.MUTED))
+        delay = Segmented(options=[(0, "Aucun"), (0.5, "0,5 s"), (0.8, "0,8 s"), (1.2, "1,2 s"),
+                                   (MANUAL, "Manuel")],
+                          value=write_delay_setting(a))
+        delay.bind(value=lambda _w, v: a.settings_set("write_delay", v))
+        card.add_widget(delay)
+        c.add_widget(card)
+
+        card = Card()
         card.add_widget(section("Données"))
-        card.add_widget(label("Toutes les données restent sur ce téléphone.", size="13sp", color=theme.MUTED))
+        card.add_widget(label("Vos statistiques et partitions restent sur ce téléphone. Seuls les PDF importés "
+                              "sont envoyés à votre serveur de conversion.", size="13sp", color=theme.MUTED))
         card.add_widget(secondary("Effacer toutes les statistiques", self._reset, fg=theme.BAD))
         c.add_widget(card)
 

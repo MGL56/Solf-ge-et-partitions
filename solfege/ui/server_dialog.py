@@ -1,0 +1,77 @@
+"""Fenêtre des réglages du serveur de conversion PDF (ouverte par l'engrenage
+de l'écran Partitions)."""
+import threading
+
+from kivy.clock import Clock
+from kivy.metrics import dp
+from kivy.uix.label import Label
+from kivy.uix.modalview import ModalView
+from kivy.uix.textinput import TextInput
+
+from ..core.omr_client import OmrError
+from . import theme
+from .widgets import Card, app, primary, secondary
+
+
+def _field(key, hint, password=False):
+    field = TextInput(text=app().settings_get(key, ""), hint_text=hint, multiline=False,
+                      password=password, write_tab=False, size_hint_y=None, height=dp(44),
+                      font_size="15sp", padding=(dp(10), dp(12)),
+                      background_color=theme.PAPER, foreground_color=theme.INK,
+                      cursor_color=theme.ACCENT)
+    field.bind(text=lambda _w, v: app().settings_set(key, v.strip()))
+    return field
+
+
+def _text(text, size="13sp", color=theme.MUTED, bold=False):
+    lbl = Label(text=text, color=color, font_size=size, bold=bold, size_hint_y=None,
+                height=0, halign="left", valign="top")
+    lbl.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+             texture_size=lambda w, s: setattr(w, "height", s[1]))
+    return lbl
+
+
+def open_server_settings(on_close=None):
+    """Adresse, jeton et test de connexion du serveur de conversion."""
+    view = ModalView(size_hint=(0.92, None), overlay_color=(0, 0, 0, 0.45),
+                     background_color=(0, 0, 0, 0))
+    card = Card()
+    card.add_widget(_text("Serveur de conversion PDF", size="18sp", color=theme.INK, bold=True))
+    card.add_widget(_text("Les PDF de partitions sont convertis par votre serveur "
+                          "(Audiveris), qui produit aussi le son MuseScore. "
+                          "Voir omr_server/README.md pour l'installer."))
+    card.add_widget(_field("omr_url", "https://omr.exemple.fr"))
+    card.add_widget(_field("omr_token", "Jeton d'accès", password=True))
+    status = _text("")
+
+    def show(color, text):
+        status.color = color
+        status.text = text
+
+    def test():
+        show(theme.MUTED, "Connexion…")
+        try:
+            client = app().omr_client()  # lit les réglages : fil principal (SQLite)
+        except OmrError as exc:
+            show(theme.BAD, str(exc))
+            return
+
+        def run():
+            try:
+                client.ping()
+                result = (theme.GOOD, "Connexion réussie : le serveur est prêt.")
+            except OmrError as exc:
+                result = (theme.BAD, str(exc))
+            Clock.schedule_once(lambda *_: show(*result), 0)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    card.add_widget(secondary("Tester la connexion", test, height=dp(42)))
+    card.add_widget(status)
+    card.add_widget(primary("Fermer", view.dismiss, height=dp(46)))
+    view.add_widget(card)
+    card.bind(minimum_height=lambda w, h: setattr(view, "height", h))
+    if on_close:
+        view.bind(on_dismiss=lambda *_: on_close())
+    view.open()
+    return view

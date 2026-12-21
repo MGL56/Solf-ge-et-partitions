@@ -19,10 +19,13 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
+from solfege.core import library
+from solfege.core.library import Library
+from solfege.core.omr_client import OmrClient, OmrError
 from solfege.core.planning import PracticePlan
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import display, reminders
+from solfege.platform import display, reminders, sounds
 from solfege.ui import theme
 
 theme.register_fonts()
@@ -30,8 +33,10 @@ theme.register_fonts()
 from solfege.ui.screens.exercise import ExerciseScreen  # noqa: E402
 from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
+from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.ui.screens.plan import PlanScreen  # noqa: E402
 from solfege.ui.screens.results import ResultsScreen  # noqa: E402
+from solfege.ui.screens.score import ScoreScreen  # noqa: E402
 from solfege.ui.screens.settings import SettingsScreen  # noqa: E402
 from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
@@ -43,13 +48,28 @@ class PianoNotesApp(App):
     def build(self):
         Window.clearcolor = theme.PAPER
         Window.bind(on_keyboard=self._on_keyboard)
+        # DIAGNOSTIC temporaire (appuis perdus sur téléphone) : adb logcat -s python
+        Window.bind(on_touch_down=lambda _w, t: Logger.info(
+            f"Fenetre: down {t.device} id={t.uid} pos={tuple(round(v) for v in t.pos)} "
+            f"taille={Window.size} systeme={Window.system_size}"))
+        Window.bind(on_touch_up=lambda _w, t: Logger.info(
+            f"Fenetre: up {t.device} id={t.uid} duree={t.time_end - t.time_start:.3f}s"))
         data_dir = os.environ.get("SOLFEGE_DATA_DIR", self.user_data_dir)
         os.makedirs(data_dir, exist_ok=True)
+        self.data_dir = data_dir
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
+        self.library = Library(self.storage, os.path.join(data_dir, "scores"))
+        try:
+            self.library.install_examples(os.path.join(theme.ROOT, "assets", "examples"))
+        except OSError:
+            pass
+        self._conversions = set()
+        self._stopping = False
         self.sounds = SoundCache(os.path.join(data_dir, "sounds"),
                                  bundled=os.path.join(theme.ROOT, "assets", "sounds"))
         self._sound_objects = {}
         self._sound_lock = threading.Lock()
+        self._sound_pool = sounds.create_player()  # Android : faible latence
         self.plan = PracticePlan.from_dict(self.storage.get("plan"))
         self.history = []
 
@@ -57,7 +77,8 @@ class PianoNotesApp(App):
         for screen in (HomeScreen(name="home"), SetupScreen(name="setup"),
                        ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
                        StatsScreen(name="stats"), PlanScreen(name="plan"),
-                       SettingsScreen(name="settings"), HelpScreen(name="help")):
+                       SettingsScreen(name="settings"), HelpScreen(name="help"),
+                       LibraryScreen(name="library"), ScoreScreen(name="score")):
             self.sm.add_widget(screen)
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
@@ -73,18 +94,28 @@ class PianoNotesApp(App):
         if self.plan.enabled:
             reminders.request_notification_permission()
         reminders.apply_plan(self.plan)  # resynchronise après installation/mise à jour
+        # Conversions interrompues par la fermeture de l'appli : on reprend le suivi.
+        for row in self.library.pending():
+            self.start_conversion(row["id"])
+        for row in self.library.pending_audio():
+            self.start_audio_render(row["id"])
         display.use_dark_system_icons()
         # Les marges ne sont connues qu'une fois la fenêtre Android affichée.
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
 
     def on_pause(self):
+        if self.sm.current == "score":
+            player = self.sm.get_screen("score").player
+            if player:
+                player.pause()
         screen = self.sm.get_screen("exercise")
         if self.sm.current == "exercise" and screen.exercise is not None:
             screen.ask_pause()
         return True
 
     def on_stop(self):
+        self._stopping = True
         self.storage.close()
 
     # ------------------------------------------------------------ réglages
@@ -155,16 +186,112 @@ class PianoNotesApp(App):
         self.sm.get_screen("results").open(summary, best_before, reached_now)
         self.sm.current = "results"
 
+    # ---------------------------------------------------------- partitions
+    def omr_configured(self) -> bool:
+        return bool(self.settings_get("omr_url", "").strip() and
+                    self.settings_get("omr_token", "").strip())
+
+    def omr_client(self) -> OmrClient:
+        return OmrClient(self.settings_get("omr_url", ""), self.settings_get("omr_token", ""))
+
+    def open_score(self, score_id):
+        self.sm.get_screen("score").open(score_id)
+        self.go("score")
+
+    def start_conversion(self, score_id):
+        """Envoie le PDF au serveur et suit la conversion dans un fil séparé."""
+        self._background(("pdf", score_id), score_id, self.library.convert,
+                         lambda msg: dict(status=library.FAILED, error=msg))
+
+    def start_audio_render(self, score_id, tempo=None):
+        """Demande au serveur l'audio MuseScore d'une partition (fil séparé)."""
+        if ("audio", score_id) in self._conversions:
+            return False
+        fields = dict(audio_status=library.AUDIO_PENDING, audio_error=None)
+        if tempo:
+            fields["audio_tempo"] = int(tempo)
+        self.library.update(score_id, **fields)
+        self._background(("audio", score_id), score_id,
+                         lambda sid, client, **kw: self.library.render_audio(sid, client, tempo=tempo, **kw),
+                         lambda msg: dict(audio_status=library.FAILED, audio_error=msg))
+        return True
+
+    def audio_rendering(self, score_id) -> bool:
+        return ("audio", score_id) in self._conversions
+
+    def _background(self, key, score_id, task, failure):
+        if key in self._conversions:
+            return
+        self._conversions.add(key)
+        try:
+            client = self.omr_client()  # lit les réglages : fil principal (SQLite)
+        except OmrError as exc:
+            self.library.update(score_id, **failure(str(exc)))
+            self._conversions.discard(key)
+            self._library_changed()
+            return
+
+        def run():
+            try:
+                task(score_id, client, on_change=self._library_changed,
+                     should_stop=lambda: self._stopping)
+            except Exception as exc:  # ne jamais laisser un travail « en cours » à tort
+                Logger.exception(f"Partitions: travail {key} interrompu")
+                self.library.update(score_id, **failure(f"Erreur inattendue ({exc})"))
+                self._library_changed()
+            finally:
+                self.library.close_thread_connection()
+                self._conversions.discard(key)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _library_changed(self):
+        def refresh(*_):
+            if self.sm.current == "library":
+                self.sm.get_screen("library").refresh()
+            elif self.sm.current == "score":
+                self.sm.get_screen("score").library_changed()
+        Clock.schedule_once(refresh, 0)
+
+    def init_audio(self):
+        """Charge un son Kivy : initialise SDL_mixer avant de le piloter directement."""
+        if getattr(self, "_audio_ready", False):
+            return
+        self._audio_ready = True
+        try:
+            SoundLoader.load(self.sounds.click(False))
+        except Exception as exc:
+            Logger.warning(f"Sons: initialisation audio impossible ({exc})")
+
     # ---------------------------------------------------------------- sons
     def prepare_sounds(self, midis):
         jobs = [self.sounds.error, lambda: self.sounds.click(True), lambda: self.sounds.click(False)]
         jobs += [lambda m=m: self.sounds.note(m) for m in sorted(set(midis))]
+        paths = []
         try:
             for job in jobs:
                 with self._sound_lock:
-                    job()
+                    paths.append(job())
         except OSError as exc:
             Logger.warning(f"Sons: génération impossible ({exc})")
+        # Chargement sur le fil principal : le premier appui sur une touche ne
+        # doit pas attendre la lecture du fichier.
+        Clock.schedule_once(lambda *_: self._preload(paths), 0)
+
+    def _preload(self, paths):
+        if not self.settings_get("sound", True):
+            return
+        if self._sound_pool is not None:
+            for path in paths:
+                self._sound_pool.load(path)
+            return
+        for path in paths:
+            if path not in self._sound_objects:
+                try:
+                    self._sound_objects[path] = SoundLoader.load(path)
+                except Exception as exc:
+                    Logger.warning(f"Sons: chargement impossible ({exc})")
+                    return
 
     def _play(self, path_getter):
         if not self.settings_get("sound", True):
@@ -172,6 +299,9 @@ class PianoNotesApp(App):
         try:
             with self._sound_lock:
                 path = path_getter()
+            if self._sound_pool is not None:
+                self._sound_pool.play(path)
+                return
             sound = self._sound_objects.get(path)
             if sound is None:
                 sound = SoundLoader.load(path)

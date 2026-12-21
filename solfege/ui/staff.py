@@ -13,7 +13,7 @@ from typing import Optional
 
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Rectangle
+from kivy.graphics import Color, Line, Rectangle
 from kivy.metrics import dp
 from kivy.properties import (
     BooleanProperty, ListProperty, NumericProperty, ObjectProperty, OptionProperty,
@@ -106,6 +106,9 @@ class StaffView(Widget):
     hit_line = ObjectProperty(None, allownone=True)  # x (interlignes) de la ligne de lecture
     highlight = ObjectProperty(None, allownone=True)  # x (interlignes) de la colonne à écrire
     clip_left = BooleanProperty(False)  # masque les notes qui passent sur la clé
+    # Anneau de validation automatique (écriture) : (clef, position, x, fraction
+    # restante entre 0 et 1), dessiné à part pour ne pas tout redessiner à 60 i/s.
+    ring = ObjectProperty(None, allownone=True)
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -113,6 +116,8 @@ class StaffView(Widget):
         for prop in ("pos", "size", "mode", "pos_range", "items", "show_labels",
                      "final_barline", "hit_line", "highlight", "min_width_spaces", "max_space"):
             self.bind(**{prop: self._trigger})
+        self._ring_trigger = Clock.create_trigger(self.redraw_ring, -1)
+        self.bind(ring=self._ring_trigger, pos=self._ring_trigger, size=self._ring_trigger)
         self.space = dp(10)
         self.staff_bottom = {}
         self._trigger()
@@ -229,6 +234,26 @@ class StaffView(Widget):
 
             for item in self.items:
                 self._draw_note(item)
+
+    def redraw_ring(self, *_):
+        self.canvas.after.clear()
+        if self.ring is None:
+            return
+        clef, position, x, frac = self.ring
+        self.compute_layout()
+        bottom = self.staff_bottom.get(clef)
+        if bottom is None:
+            return
+        s = self.space
+        cx = self.x_px(x) + NOTEHEAD_WIDTH * s / 2
+        cy = bottom + position / 2 * s
+        r = 1.25 * s
+        with self.canvas.after:
+            Color(*theme.with_alpha(theme.ACCENT, 0.18))
+            Line(circle=(cx, cy, r), width=dp(1.5))
+            if frac > 0:
+                Color(*theme.with_alpha(theme.ACCENT, 0.9))
+                Line(circle=(cx, cy, r, 0, 360 * min(1.0, frac)), width=dp(2))
 
     def _draw_note(self, item: StaffItem):
         s = self.space

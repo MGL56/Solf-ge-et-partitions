@@ -215,17 +215,37 @@ footer p{margin:0}
       <p>L'accueil montre la semaine d'un coup d'œil. L'assiduité compte la série en cours et le taux de respect du planning sur 4 semaines.</p>
     </div>
     <ul class="modes" style="margin:0">
-      <li><h3>Hors ligne</h3><p>Séances, statistiques et planning restent sur le téléphone, dans une base locale. Aucun compte, aucune connexion.</p></li>
+      <li><h3>Hors ligne</h3><p>Séances, statistiques, planning et partitions restent sur le téléphone. Aucun compte ; seule la conversion des partitions passe par votre serveur.</p></li>
       <li><h3>Une vraie gravure musicale</h3><p>Police Bravura (Steinberg), dessinée pour la notation musicale, avec les cotes officielles pour l'épaisseur des lignes, les hampes et les lignes supplémentaires.</p></li>
-      <li><h3>Sons de piano</h3><p>Chaque note trouvée est jouée avec un son de piano synthétisé, et un clic de métronome accompagne le contre-la-montre.</p></li>
+      <li><h3>Sons de piano</h3><p>Chaque note trouvée est jouée avec un vrai son de piano (rendu par MuseScore), et un clic de métronome accompagne le contre-la-montre.</p></li>
     </ul>
+  </div>
+</section>
+
+<section class="band alt" id="partitions">
+  <div class="wrap two">
+    <div>
+      <h2>Partitions : photographier, regraver, écouter</h2>
+      <p>On photographie une partition imprimée (scanner de documents de Google : recadrage, perspective, plusieurs pages), on choisit un PDF ou on importe directement un fichier MusicXML. La conversion passe par votre propre serveur (Audiveris puis MuseScore), qui renvoie la partition au format MusicXML et MuseScore <code>.mscz</code>.</p>
+      <p>La partition est regravée pour l'écran du téléphone : accords, plusieurs voix, deux portées, ligatures, liaisons, triolets, armures et changements de clé. Pendant l'écoute, un curseur suit la musique ; toucher une note y place la lecture, reprises et cases de 1re/2e fois comprises.</p>
+      <ul class="chips">
+        <li><b>Son</b> rendu par MuseScore</li>
+        <li><b>Tempo</b> nouvelle version rendue à la demande</li>
+        <li><b>Export</b> .mscz, MusicXML ou audio .ogg</li>
+        <li><b>Exemple</b> une partition de piano livrée avec l'appli</li>
+      </ul>
+    </div>
+    <div class="shots" tabindex="0" aria-label="Captures des partitions">
+      <figure><div class="phone"><img src="ecran10.png" alt=""></div><figcaption><b>Bibliothèque</b>Photographier, choisir un PDF ou importer un MusicXML.</figcaption></figure>
+      <figure><div class="phone"><img src="ecran11.png" alt=""></div><figcaption><b>Lecture</b>L'exemple livré avec l'appli, regravé sur deux portées, avec le lecteur.</figcaption></figure>
+    </div>
   </div>
 </section>
 
 <footer class="band">
   <div class="wrap">
     <h2>Lecture de notes</h2>
-    <p>Application Android, version 0.2.0 · captures d'écran de l'application réelle</p>
+    <p>Application Android, version 0.4.0 · captures d'écran de l'application réelle</p>
     <a class="try" href="../demo/">Essayer la démo</a>
   </div>
 </footer>

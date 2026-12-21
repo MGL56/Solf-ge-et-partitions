@@ -1,8 +1,9 @@
 # Lecture de notes — apprentissage du solfège au piano
 
 Application Android écrite en Python avec [Kivy](https://kivy.org). Elle fonctionne
-entièrement hors ligne : toutes les données (séances, statistiques, planning) sont stockées
-dans une base SQLite locale sur le téléphone.
+hors ligne : toutes les données (séances, statistiques, planning, partitions) sont stockées
+sur le téléphone. Seule la conversion des PDF de partitions passe par un serveur, le vôtre
+(voir [omr_server/README.md](omr_server/README.md)).
 
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
@@ -10,6 +11,10 @@ dans une base SQLite locale sur le téléphone.
   <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : objectif du jour et liste des exercices">
   <img src="docs/presentation/ecran3.png" width="30%" alt="Exercice de lecture en clé de sol avec le clavier de réponse">
   <img src="docs/presentation/ecran8.png" width="30%" alt="Statistiques : maîtrise note par note sur la portée">
+</p>
+<p align="center">
+  <img src="docs/presentation/ecran10.png" width="30%" alt="Partitions : bibliothèque avec la partition d'exemple">
+  <img src="docs/presentation/ecran11.png" width="30%" alt="Partition d'exemple regravée sur deux portées, avec le lecteur">
 </p>
 
 ## Fonctionnalités
@@ -30,12 +35,28 @@ dans une base SQLite locale sur le téléphone.
   2 au-dessus et au-dessous de la portée). Toute octave est acceptée, ou la hauteur exacte
   (« Sol4 ») si l'option est activée dans les Réglages.
 - **Réponse** (lecture) sur un clavier de piano d'une octave (noms des notes affichables ou non,
-  notation Do Ré Mi ou C D E). La note trouvée est jouée (son de piano synthétisé).
+  notation Do Ré Mi ou C D E). La note trouvée est jouée (son de piano rendu par MuseScore).
 - **Mode adaptatif** : les notes souvent ratées reviennent plus souvent.
 - **Statistiques** : précision, temps de réponse et minutes de pratique par jour, maîtrise
   note par note affichée sur la portée, historique des séances.
 - **Planning & rappels** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
+- **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
+  recadrage et perspective, plusieurs pages ; ou photos de la galerie) ou PDF, convertis par votre serveur
+  ([Audiveris](https://github.com/Audiveris/audiveris) puis MuseScore) en partition
+  MusicXML et en fichier MuseScore `.mscz`. Import direct de fichiers MusicXML
+  (`.mxl`/`.musicxml`). La partition est regravée pour l'écran du téléphone (accords,
+  plusieurs voix, deux portées, ligatures, liaisons, triolets, armures, changements de
+  clé), et un curseur suit la musique pendant la lecture. Le son est l'audio rendu par
+  MuseScore sur le serveur. Changer le tempo fait rendre une nouvelle version par le
+  serveur ; la lecture continue sur l'ancienne puis bascule au même endroit. Les 6
+  derniers tempos rendus sont gardés sur le téléphone.
+
+  Toucher une note y place la lecture ; reprises et cases de 1re/2e fois sont respectées.
+  Export `.mscz`, MusicXML ou audio `.ogg` vers le stockage du téléphone.
+
+  Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
+  déjà rendus) est installée au premier lancement : elle s'écoute sans serveur.
 - **Aide** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
@@ -54,16 +75,29 @@ solfege/core/                 logique sans interface, testée
   storage.py                  SQLite : séances, réponses, réglages
   planning.py                 planning, statuts de la semaine, série, assiduité
   synth.py                    génération des sons (WAV) en Python pur
+  musicxml.py                 lecture des partitions MusicXML (.mxl, .musicxml)
+  playback.py                 chronologie de lecture (reprises, tempo, nuances, pédale)
+  audio_sync.py               correspondance audio MuseScore ↔ partition (curseur)
+  engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
+  library.py                  bibliothèque de partitions et suivi des conversions
+  omr_client.py               client HTTP du serveur de conversion
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
-assets/sounds/                sons pré-générés embarqués dans l'APK
-tools/gen_sounds.py           régénère assets/sounds
+solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
+assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
+assets/sounds/                sons des exercices (piano MuseScore, effets synthétisés), embarqués dans l'APK
+tools/gen_piano_samples.py    rend les notes de assets/sounds avec MuseScore (image Docker du serveur)
+tools/gen_sounds.py           régénère les effets (et les notes absentes) de assets/sounds
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
-android_src/                  ReminderReceiver.java (AlarmManager + notifications)
+  score_view.py, player.py    affichage d'une partition et lecteur audio
+android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
+                              ScanHelper.java (scanner de documents ML Kit)
+omr_server/                   serveur de conversion PDF → partition (Docker, à déployer sur un VPS)
 p4a_hook.py                   déclare le receiver dans l'AndroidManifest
 recipes/kivy/                 recette Kivy allégée pour python-for-android
 build_apk.sh                  compilation de l'APK
 buildozer.spec                configuration de compilation Android
+docs/                         site GitHub Pages : présentation (docs/presentation/) et démo web (docs/demo/)
 tests/                        tests unitaires (pytest)
 ```
 
@@ -76,8 +110,20 @@ uv pip install --python .venv/bin/python "kivy[base]==2.3.1" pytest
 .venv/bin/python main.py                # lance l'appli dans une fenêtre
 ```
 
+Raccourcis avec [Task](https://taskfile.dev) (`task --list` pour tout voir) :
+`task t` (tests), `task r` (lancer l'appli), `task b` (APK), `task i` (installer sur le
+téléphone), `task d` (compiler + installer + lancer), `task log` (journaux Android),
+`task sr` (serveur OMR local), `task st` (tests du serveur), `task demo` (site en local).
+
 Les rappels ne sont actifs que sur Android ; sur ordinateur, le planning et le suivi
-fonctionnent mais aucune notification n'est envoyée.
+fonctionnent mais aucune notification n'est envoyée. Pour tester les partitions sur
+ordinateur, le serveur de conversion peut tourner en local :
+
+```bash
+cd omr_server && docker build -t omr-server .
+docker run --rm -p 127.0.0.1:8000:8000 -e OMR_TOKEN=$(openssl rand -hex 16) omr-server
+# Dans l'appli, engrenage de l'écran Partitions : adresse http://127.0.0.1:8000, jeton ci-dessus
+```
 
 ## Compiler l'APK Android
 
@@ -115,6 +161,10 @@ permission spéciale) : ils peuvent arriver avec quelques minutes de décalage.
   de l'hôte une roue Android de `charset_normalizer` et échoue.
 - `p4a.branch` est figé sur une version publiée (master est instable).
 - Une seule architecture (`arm64-v8a`), qui couvre les téléphones 64 bits.
+- `solfege/ui/player.py` appelle directement SDL_mixer (bibliothèque déjà chargée par
+  Kivy, retrouvée dans `/proc/self/maps`) pour lire l'audio MuseScore avec positionnement (`Mix_LoadMUS`, `Mix_SetMusicPosition`,
+  `Mix_GetMusicPosition`), que l'API audio de Kivy ne permet pas. SDL_mixer ≥ 2.6 requis
+  (2.6.3 dans python-for-android).
 - Buildozer veut toujours la dernière version des build-tools Android ; si c'est une
   préversion introuvable, installer la version stable à la main :
   `sdkmanager --sdk_root=~/.buildozer/android/platform/android-sdk "build-tools;35.0.0"`.
@@ -122,4 +172,5 @@ permission spéciale) : ils peuvent arriver avec quelques minutes de décalage.
 ## Licence des ressources
 
 Police Bravura © Steinberg Media Technologies GmbH, SIL Open Font License 1.1
-(`assets/fonts/OFL.txt`).
+(`assets/fonts/OFL.txt`). Exemple de partition rendu avec la banque de sons
+MuseScore_General © S. Christian Collins, licence MIT.

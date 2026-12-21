@@ -308,11 +308,16 @@ def _parse_part(part_el: ET.Element, part: Part, counter: list):
                 m.notes.append(note)
             elif tag == "direction":
                 offset = Fraction(_int(child, "offset", 0), divisions)
+                at = max(Fraction(0), pos + offset)
                 tempo = _direction_tempo(child)
                 if tempo:
-                    m.tempos.append((max(Fraction(0), pos + offset), tempo))
-            elif tag == "sound" and child.get("tempo"):
-                m.tempos.append((pos, float(child.get("tempo"))))
+                    m.tempos.append((at, tempo))
+            elif tag == "sound":
+                if child.get("tempo"):
+                    try:
+                        m.tempos.append((pos, float(child.get("tempo"))))
+                    except ValueError:
+                        pass
             elif tag == "barline":
                 _parse_barline(child, m)
         # Cases de reprise : une case couvre de son « start » à son « stop ».

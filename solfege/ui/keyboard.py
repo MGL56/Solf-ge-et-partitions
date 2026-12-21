@@ -1,6 +1,7 @@
 """Clavier de piano d'une octave servant à répondre (touches blanches = notes)."""
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
+from kivy.logger import Logger
 from kivy.graphics import Color, Rectangle, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import BooleanProperty, DictProperty, ListProperty
@@ -93,13 +94,17 @@ class PianoKeyboard(Widget):
 
     # ---------------------------------------------------------------- toucher
     def on_touch_down(self, touch):
+        # DIAGNOSTIC temporaire (appuis perdus sur téléphone) : adb logcat -s python
+        Logger.info(f"Clavier: down {touch.device} id={touch.uid} pos={tuple(round(v) for v in touch.pos)} "
+                    f"widget={tuple(round(v) for v in self.pos)}+{tuple(round(v) for v in self.size)} "
+                    f"collide={self.collide_point(*touch.pos)} enabled={self.enabled}")
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
         if not self.enabled:
             return True
-        for bx, by, bw, bh in self._black_rects():
-            if bx <= touch.x <= bx + bw and by <= touch.y <= by + bh:
-                return True  # touches noires : pas d'altérations dans cet exercice
+        # Pas d'altérations dans cet exercice : un appui sur une touche noire
+        # compte pour la touche blanche sous le doigt (sinon le haut du
+        # clavier, entre deux touches, ne répondait pas).
         letter = min(6, max(0, int((touch.x - self.x) / self._key_width())))
         self.dispatch("on_key", letter)
         return True

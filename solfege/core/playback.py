@@ -1,8 +1,8 @@
 """Chronologie de lecture d'une partition : reprises, tempo, notes liées.
 
 Le résultat ne dépend pas de Kivy : une liste d'événements datés en
-secondes (au tempo écrit) que le lecteur parcourt en appliquant le facteur
-de vitesse choisi par l'utilisateur.
+secondes (au tempo écrit). Le curseur s'y place, et ``AudioSync`` la met en
+correspondance avec l'audio rendu par MuseScore.
 """
 from __future__ import annotations
 
@@ -68,6 +68,7 @@ class NoteEvent:
     midi: int
     note_id: int
     occurrence: int  # rang de la mesure dans l'ordre de lecture
+    end_q: Fraction = field(default=Fraction(0), repr=False)
 
 
 @dataclass
@@ -88,21 +89,30 @@ class Timeline:
     occurrence_start: list = field(default_factory=list)  # secondes
     duration: float = 0.0
     base_tempo: float = DEFAULT_TEMPO
+    _starts: list = field(default_factory=list, repr=False)
+    _slice_times: list = field(default_factory=list, repr=False)
+    _longest: float = 0.0
+
+    def index(self):
+        """À appeler après avoir rempli ``events`` et ``slices``."""
+        self._starts = [e.start for e in self.events]
+        self._slice_times = [s.time for s in self.slices]
+        self._longest = max((e.end - e.start for e in self.events), default=0.0)
 
     def slice_at(self, t: float) -> Optional[Slice]:
         if not self.slices:
             return None
-        i = bisect_right([s.time for s in self.slices], t + 1e-6) - 1
+        i = bisect_right(self._slice_times, t + 1e-6) - 1
         return self.slices[max(0, i)]
 
     def sounding(self, t: float) -> set:
         """Identifiants des notes qui sonnent à l'instant ``t``."""
         out = set()
-        for e in self.events:
-            if e.start > t + 1e-6:
-                break
-            if e.end > t:
-                out.add(e.note_id)
+        i = bisect_right(self._starts, t + 1e-6) - 1
+        while i >= 0 and self.events[i].start >= t - self._longest - 1e-6:
+            if self.events[i].end > t:
+                out.add(self.events[i].note_id)
+            i -= 1
         return out
 
     def time_of(self, measure: int, onset: Fraction = Fraction(0)) -> float:
@@ -168,7 +178,7 @@ def build_timeline(score: Score) -> Timeline:
     timeline.duration = tmap.seconds(total_q)
 
     # Notes liées : la note qui commence la liaison sonne jusqu'à la fin de la dernière.
-    by_staff_voice: dict = {}
+    by_key: dict = {}
     slice_keys = set()
     for occ, m in enumerate(order):
         for part_index, part in enumerate(score.parts):
@@ -181,20 +191,22 @@ def build_timeline(score: Score) -> Timeline:
                 if note.rest or note.midi is None:
                     continue
                 key = (part_index, note.staff, note.midi)
-                if note.tie_stop and key in by_staff_voice:
-                    event = by_staff_voice[key]
-                    if abs(event.end - tmap.seconds(begin_q)) < 0.05:
-                        event.end = tmap.seconds(end_q)
+                if note.tie_stop and key in by_key:
+                    event = by_key[key]
+                    if event.end_q == begin_q:
+                        event.end_q = end_q
                         if not note.tie_start:
-                            del by_staff_voice[key]
+                            del by_key[key]
                         continue
-                event = NoteEvent(start=tmap.seconds(begin_q), end=tmap.seconds(end_q),
-                                  midi=note.midi, note_id=note.id, occurrence=occ)
+                event = NoteEvent(start=tmap.seconds(begin_q), end=0.0, midi=note.midi,
+                                  note_id=note.id, occurrence=occ, end_q=end_q)
                 timeline.events.append(event)
                 if note.tie_start:
-                    by_staff_voice[key] = event
+                    by_key[key] = event
                 else:
-                    by_staff_voice.pop(key, None)
+                    by_key.pop(key, None)
+    for event in timeline.events:
+        event.end = tmap.seconds(event.end_q)
     timeline.events.sort(key=lambda e: (e.start, e.midi))
     timeline.slices = sorted(
         (Slice(time=tmap.seconds(starts_q[occ] + onset), occurrence=occ,
@@ -202,4 +214,5 @@ def build_timeline(score: Score) -> Timeline:
          for occ, onset in slice_keys),
         key=lambda s: s.time,
     )
+    timeline.index()
     return timeline
