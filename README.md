@@ -4,6 +4,14 @@ Application Android écrite en Python avec [Kivy](https://kivy.org). Elle foncti
 entièrement hors ligne : toutes les données (séances, statistiques, planning) sont stockées
 dans une base SQLite locale sur le téléphone.
 
+**👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/)**
+
+<p align="center">
+  <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : objectif du jour et liste des exercices">
+  <img src="docs/presentation/ecran3.png" width="30%" alt="Exercice de lecture en clé de sol avec le clavier de réponse">
+  <img src="docs/presentation/ecran8.png" width="30%" alt="Statistiques : maîtrise note par note sur la portée">
+</p>
+
 ## Fonctionnalités
 
 - **Clés** : sol, fa, ou les deux (système de piano avec accolade).
