@@ -97,9 +97,9 @@ class ModeCard(ButtonBehavior, Card):
         return super().on_touch_up(touch)
 
 
-def link_card(icon, title, desc, target):
+def link_card(icon, title, desc, target, **kw):
     """Carte qui ouvre un écran : icône, titre et description."""
-    card = ModeCard(None, icon=icon)
+    card = ModeCard(None, icon=icon, **kw)
     card.set_texts(title, desc)
     card.target = target
     return card
