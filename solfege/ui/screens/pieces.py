@@ -25,7 +25,7 @@ from ...core.pieces import (
 from ...core.playback import build_timeline
 from ...platform.note_input import MIC, MIDI, SCREEN
 from .. import theme
-from ..player import AudioTrackPlayer
+from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..practice import PracticeScreen, modal
 from ..score_view import ScoreView
 from ..widgets import (
@@ -703,9 +703,7 @@ class PassageScreen(PracticeScreen):
         if listening:
             return
         if self.player is None and not self._load_player():
-            self._say("Pas encore de son pour ce morceau : ouvrez-le une fois dans "
-                      "« Mes partitions » pour le créer.", theme.WARN)
-            return
+            return  # le son se prépare : l'écoute partira toute seule
         self._segments = listen_segments(self.player.timeline, self.passage["first"], self.last)
         if not self._segments:
             return
@@ -718,12 +716,13 @@ class PassageScreen(PracticeScreen):
         self._listen = Clock.schedule_interval(self._track, 0)
 
     def _load_player(self):
-        """Prépare la version MuseScore la plus proche du tempo visé ; faux s'il n'y en a pas."""
+        """Prépare la version MuseScore la plus proche du tempo visé, ou à défaut le son de
+        l'appareil ; faux s'il faut d'abord le fabriquer."""
         a = app()
         versions = a.library.audio_versions(a.library.get(self.passage["score_id"]))
-        if not versions:
-            return False
         timeline = build_timeline(self.score)
+        if not versions:
+            return self._load_phone_player(timeline)
         # Clé 0 : version au tempo écrit.
         chosen = min(versions, key=lambda k: abs((k or timeline.base_tempo) - self.target))
         ogg, mpos = versions[chosen]
@@ -737,6 +736,33 @@ class PassageScreen(PracticeScreen):
         player.audio_tempo = round(timeline.base_tempo * player.tempo_ratio)
         self.player = player
         return True
+
+    def _load_phone_player(self, timeline):
+        score_id, passage_id = self.passage["score_id"], self.passage["id"]
+        tempo = int(self.target)
+        version = app().library.version(score_id)
+        if version is None:
+            self._say("Partition introuvable.", theme.WARN)
+            return False
+        path = phone_renderer().find(score_id, version, tempo)
+        if path is not None:
+            self.player = phone_player(timeline, path, tempo)
+            if self.player is None:
+                self._say("Son illisible sur cet appareil.", theme.WARN)
+            return self.player is not None
+
+        def ready(done):
+            if app().sm.current != self.name or self.passage["id"] != passage_id \
+                    or self._run is not None or self._asking or self.player is not None:
+                return
+            if done is None:
+                self._say("Le son n'a pas pu être fabriqué.", theme.WARN)
+            else:
+                self.toggle_listen()
+
+        self._say("Le son se prépare…", theme.ACCENT)
+        phone_renderer().request(score_id, version, tempo, timeline, ready)
+        return False
 
     def _track(self, _dt):
         """Suit le son avec la barre et l'arrête à la dernière note affichée."""

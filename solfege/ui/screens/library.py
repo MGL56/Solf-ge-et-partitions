@@ -97,8 +97,9 @@ class LibraryScreen(ScrollScreen):
             c.add_widget(label(
                 "Aucune partition pour l'instant. Photographiez une partition imprimée "
                 "(pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
-                "que vous pouvez écouter ici. Le serveur de conversion se règle avec "
-                "l'engrenage, en haut à droite.", size="14sp", color=theme.MUTED))
+                "que vous pouvez écouter ici. Cette conversion demande un serveur, à régler "
+                "avec l'engrenage, en haut à droite. Un fichier MusicXML s'importe et "
+                "s'écoute sans serveur.", size="14sp", color=theme.MUTED))
         for row in rows:
             c.add_widget(ScoreCard(row, self._open))
 
