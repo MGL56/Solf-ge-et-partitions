@@ -35,8 +35,7 @@ class SettingsScreen(ScrollScreen):
         card = Card()
         card.add_widget(section("Écriture : validation"))
         card.add_widget(label("Temps pour ajuster la note avant qu'elle compte. Touchez la portée pour "
-                              "suspendre le délai, touchez la note pour la valider tout de suite. "
-                              "Si elle est juste, vous pouvez aussi écrire directement la suivante.",
+                              "suspendre le délai, touchez la note pour la valider tout de suite.",
                               size="13sp", color=theme.MUTED))
         delay = Segmented(options=[(0, "Aucun"), (0.5, "0,5 s"), (0.8, "0,8 s"), (1.2, "1,2 s"),
                                    (MANUAL, "Manuel")],

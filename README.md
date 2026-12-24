@@ -34,8 +34,6 @@ sur le téléphone. Seule la conversion des PDF de partitions passe par un serve
   et la note est posée au relâchement, y compris sur les lignes supplémentaires (au moins
   2 au-dessus et au-dessous de la portée). Toute octave est acceptée, ou la hauteur exacte
   (« Sol4 ») si l'option est activée dans les Réglages.
-  Pendant le délai de validation (anneau), si la note est juste, on peut toucher la portée
-  ailleurs pour écrire directement la suivante.
 - **Réponse** (lecture) sur un clavier de piano d'une octave (noms des notes affichables ou non,
   notation Do Ré Mi ou C D E). La note trouvée est jouée (son de piano rendu par MuseScore).
 - **Mode adaptatif** : les notes souvent ratées reviennent plus souvent.
