@@ -26,7 +26,7 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import dev_code, library
+from solfege.core import dev_code, library, theory
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
@@ -58,6 +58,7 @@ from solfege.ui.screens.score import ScoreScreen  # noqa: E402
 from solfege.ui.screens.settings import SettingsScreen  # noqa: E402
 from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
+from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
 ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage"}
@@ -109,7 +110,8 @@ class PianoNotesApp(App):
                        ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
                        PiecesScreen(name="pieces"), NotebookScreen(name="notebook"),
                        PassageScreen(name="passage"), DailyScreen(name="daily"),
-                       InputTestScreen(name="input_test")):
+                       InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
+                       LessonScreen(name="lesson"), QuizScreen(name="quiz")):
             self.sm.add_widget(screen)
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
@@ -213,8 +215,8 @@ class PianoNotesApp(App):
         self.sm.current = target
 
     def exercise_hub(self) -> str:
-        """Écran où revenir après un exercice : la rubrique Exercices si on en vient."""
-        return "exercises" if "exercises" in self.history else "home"
+        """Écran où revenir après un exercice : la rubrique dont on vient, sinon l'accueil."""
+        return next((s for s in ("theory", "exercises") if s in self.history), "home")
 
     def back_to_hub(self):
         hub = self.exercise_hub()
@@ -239,6 +241,21 @@ class PianoNotesApp(App):
     def open_path(self, task="read"):
         self.sm.get_screen("path").open(task)
         self.go("path")
+
+    def lesson_of_the_day(self):
+        """Première leçon de théorie pas encore acquise, ou ``None`` si elles le sont toutes."""
+        lesson = theory.Progress(self.storage).next_lesson()
+        return lesson and {"id": lesson.id, "title": lesson.title, "summary": lesson.summary}
+
+    def open_lesson(self, lesson_id):
+        """Leçon de théorie. D'une leçon à la suivante, le retour ramène à la liste."""
+        self.sm.get_screen("lesson").open(theory.BY_ID[lesson_id])
+        self.history = ["home", "theory"]
+        self.sm.current = "lesson"
+
+    def open_quiz(self, lesson):
+        self.sm.get_screen("quiz").open(lesson)
+        self.go("quiz")
 
     def open_scale(self, key, minutes=0):
         self.sm.get_screen("scale_play").open(key, minutes)

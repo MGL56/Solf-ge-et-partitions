@@ -2,8 +2,8 @@
 
 Application Android écrite en Python avec [Kivy](https://kivy.org). Elle fonctionne
 hors ligne : toutes les données (séances, statistiques, planning, partitions) sont stockées
-sur le téléphone. Seuls la conversion des photos et des PDF de partitions et le rendu de leur
-son passent par un serveur, le vôtre (voir [omr_server/README.md](omr_server/README.md)).
+sur le téléphone. Seule la conversion des photos et des PDF de partitions passe par un serveur,
+le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
@@ -21,7 +21,7 @@ son passent par un serveur, le vôtre (voir [omr_server/README.md](omr_server/RE
 ## Fonctionnalités
 
 L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
-morceau**, **Exercices** et **Aide-mémoire** (pour l'instant, les notes sur la portée).
+morceau**, **Exercices** et **Théorie** (un cours pas à pas, depuis zéro).
 En dessous : l'objectif du jour, la semaine en cours et la séance du jour, puis les
 progrès, le planning et les réglages.
 
@@ -121,10 +121,12 @@ progrès, le planning et les réglages.
   MusicXML et en fichier MuseScore `.mscz`. Import direct de fichiers MusicXML
   (`.mxl`/`.musicxml`). La partition est regravée pour l'écran du téléphone (accords,
   plusieurs voix, deux portées, ligatures, liaisons, triolets, armures, changements de
-  clé), et un curseur suit la musique pendant la lecture. Le son est l'audio rendu par
-  MuseScore sur le serveur. Changer le tempo agit tout de suite, même en cours de
-  lecture : le son est étiré sur l'appareil, sans changer la hauteur des notes, pendant que
-  le serveur rend une version exacte, utilisée à la pause suivante. Les 6 derniers tempos
+  clé), et un curseur suit la musique pendant la lecture. Le son est
+  fabriqué sur le téléphone, sans connexion, avec des notes de piano embarquées (sans nuances
+  ni pédale). Si le serveur est configuré, il rend aussi l'audio avec MuseScore, utilisé dès
+  qu'il est prêt. Changer le tempo agit tout de suite, même en cours de
+  lecture : le son est étiré sur l'appareil, sans changer la hauteur des notes, pendant qu'une
+  version exacte se prépare, utilisée à la pause suivante. Les 6 derniers tempos
   rendus sont gardés sur le téléphone.
 
   Toucher une note, ou glisser sur la barre de progression, y place la lecture ; reprises et cases de 1re/2e fois sont respectées.
@@ -138,7 +140,12 @@ progrès, le planning et les réglages.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
   déjà rendus) est installée au premier lancement : elle s'écoute sans serveur.
-- **Aide-mémoire** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
+- **Théorie** : 18 leçons courtes en 5 chapitres (clavier et portée, rythme, tonalités,
+  intervalles et accords, lecture d'une partition). Les portées, claviers et rythmes se
+  touchent et s'écoutent. Chaque leçon finit par 5 questions tirées au hasard (4 bonnes
+  réponses pour la valider) et propose l'exercice de l'appli qui va avec. Le contenu est dans
+  `solfege/core/theory.py`.
+- **Aide-mémoire** (dans Théorie) : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
   pendant un exercice : l'icône en haut à droite fait basculer l'écran, même si la rotation
@@ -171,6 +178,7 @@ solfege/core/                 logique sans interface, testée
   musicxml.py                 lecture des partitions MusicXML (.mxl, .musicxml)
   score_edit.py               correction des notes d'une partition MusicXML
   playback.py                 chronologie de lecture (reprises, tempo, nuances, pédale)
+  phone_sound.py              son d'une partition fabriqué sur l'appareil, sans serveur
   audio_sync.py               correspondance audio MuseScore ↔ partition (curseur)
   stretch.py                  étirement du son sans changer sa hauteur (ordinateur)
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
@@ -183,10 +191,12 @@ solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access
 solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
 solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
+solfege/platform/phone_render.py fabrication du son d'une partition en tâche de fond
 solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)
 assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
 assets/sounds/                sons des exercices (piano MuseScore, effets synthétisés), embarqués dans l'APK
-tools/gen_piano_samples.py    rend les notes de assets/sounds avec MuseScore (image Docker du serveur)
+assets/piano/                 notes de piano longues (une touche sur trois), pour le son des partitions
+tools/gen_piano_samples.py    rend les notes de assets/sounds et assets/piano avec MuseScore (image Docker du serveur)
 tools/gen_sounds.py           régénère les effets (et les notes absentes) de assets/sounds
 tools/screenshots.py          captures d'écran de l'appli (README et présentation)
 tools/ticket.py, tickets/     suivi du développement : tickets et idées
