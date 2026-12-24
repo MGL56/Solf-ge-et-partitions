@@ -201,6 +201,34 @@ def next_track(tracks: list[dict], today: date) -> Optional[dict]:
     return fresh or min(tracks, key=lambda t: t["due"], default=None)
 
 
+PASSAGE_MINUTES = 7  # temps prévu pour un passage dans le programme
+
+
+def passages_per_session(minutes: int) -> int:
+    return max(1, round(minutes / PASSAGE_MINUTES))
+
+
+def programme(tracks: list[dict], days: list[date], per_session: int) -> list[tuple[date, list[dict]]]:
+    """Passages (et mains) à travailler à chacune des séances ``days``, comme si chacun était
+    « Réussi ». Le même choix que ``next_track`` : la première ligne est ce que l'appli propose."""
+    tracks = [dict(t) for t in tracks]
+    out = []
+    for day in days:
+        chosen = []
+        for _ in range(per_session):
+            left = [t for t in tracks if not any(t is c for c in chosen)]
+            t = next_track(left, day)
+            if t is None or (chosen and t["due"] and not is_due(t, day)):
+                break  # rien d'autre à revoir ce jour-là
+            chosen.append(t)
+        out.append((day, [dict(t) for t in chosen]))
+        for t in chosen:
+            t["interval_days"] = next_interval(t["interval_days"], GOOD)
+            t["due"] = due_date(day, t["interval_days"])
+            t["status"] = max(t["status"], LEARNING)
+    return out
+
+
 class Notebook:
     """Carnets enregistrés dans la base (tables ``pieces``, ``passages``,
     ``passage_hands``, ``piece_log``).

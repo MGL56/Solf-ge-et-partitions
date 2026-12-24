@@ -1,4 +1,8 @@
-"""Planning de pratique : jours prévus, heure du rappel, objectif, assiduité."""
+"""Planning de pratique : jours prévus, heure du rappel, objectif, assiduité.
+
+Il y a deux plannings : le solfège, et les morceaux si la personne en crée un. Tant que le second
+n'existe pas, tout le temps de pratique compte pour le premier.
+"""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
@@ -20,6 +24,13 @@ class PracticePlan:
     goal_minutes: int = 10
     follow_up: bool = True  # relance si la séance n'est pas faite
     follow_up_delay_min: int = 120
+    since: str = ""  # planning des morceaux : jour de sa création, vide s'il n'existe pas
+
+    @classmethod
+    def for_pieces(cls, today: date) -> "PracticePlan":
+        """Planning des morceaux proposé au départ : surtout les jours sans solfège."""
+        return cls(enabled=True, days=[i in (2, 5, 6) for i in range(7)], hour=19, minute=0,
+                   goal_minutes=15, since=today.isoformat())
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -36,7 +47,7 @@ class PracticePlan:
         return sum(1 << i for i, on in enumerate(self.days) if on)
 
     def is_planned(self, day: date) -> bool:
-        return self.days[day.weekday()]
+        return self.days[day.weekday()] and day.isoformat() >= self.since
 
     def next_reminder(self, now: datetime) -> Optional[datetime]:
         if not self.enabled or not any(self.days):
@@ -69,13 +80,46 @@ def week_statuses(plan: PracticePlan, minutes: Mapping[str, float], today: date)
     """État des sept jours de la semaine. Les jours d'avant la première séance ne comptent pas
     comme manqués : l'appli n'était peut-être pas encore installée."""
     monday = today - timedelta(days=today.weekday())
-    first = min(minutes, default=today.isoformat())
+    first = plan.since or min(minutes, default=today.isoformat())
     out = []
     for i in range(7):
         day = monday + timedelta(days=i)
         status = day_status(plan, minutes, day, today)
         out.append(REST if status == MISSED and day.isoformat() < first else status)
     return out
+
+
+def merge_statuses(solfege: str, pieces: str) -> str:
+    """État d'un jour, les deux plannings réunis. Une séance sur deux faite : ``PARTIAL``."""
+    if pieces == REST or solfege == pieces:
+        return solfege
+    if solfege == REST:
+        return pieces
+    if PARTIAL in (solfege, pieces):
+        return PARTIAL
+    if PENDING in (solfege, pieces):
+        return PENDING
+    if MISSED in (solfege, pieces):
+        return PARTIAL
+    return DONE
+
+
+def solfege_minutes(minutes: Mapping[str, float], pieces: Mapping[str, float],
+                    since: str) -> dict[str, float]:
+    """Minutes par jour qui comptent pour le solfège : le temps passé sur les morceaux en est
+    retiré depuis la création de leur planning. Les jours d'avant ne changent pas."""
+    if not since:
+        return dict(minutes)
+    out = {day: m - pieces.get(day, 0.0) if day >= since else m for day, m in minutes.items()}
+    return {day: m for day, m in out.items() if m > 1e-6}
+
+
+def next_days(plan: PracticePlan, minutes: Mapping[str, float], today: date,
+              count: int) -> list[date]:
+    """Prochains jours de séance, aujourd'hui compris tant que l'objectif n'est pas atteint."""
+    days = [today + timedelta(days=i) for i in range(7 * count + 1)] if any(plan.days) else []
+    return [d for d in days if plan.is_planned(d)
+            and day_status(plan, minutes, d, today) != DONE][:count]
 
 
 def streak(plan: PracticePlan, minutes: Mapping[str, float], today: date) -> int:
