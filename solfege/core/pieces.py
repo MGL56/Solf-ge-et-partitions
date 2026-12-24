@@ -13,7 +13,7 @@ from typing import Optional
 
 from .musicxml import Part, Score
 from .playback import Timeline
-from .practice import GOOD, due_date, next_interval
+from .practice import GOOD, HARD, due_date, next_interval
 
 LEFT, RIGHT, BOTH = "left", "right", "both"
 HAND_TITLES = {LEFT: "Main gauche", RIGHT: "Main droite", BOTH: "Mains ensemble"}
@@ -203,7 +203,7 @@ def next_track(tracks: list[dict], today: date) -> Optional[dict]:
 
 class Notebook:
     """Carnets enregistrés dans la base (tables ``pieces``, ``passages``,
-    ``passage_hands``, ``passage_log``).
+    ``passage_hands``, ``piece_log``).
     Supprimer une partition supprime son carnet (clés étrangères)."""
 
     def __init__(self, storage):
@@ -303,8 +303,9 @@ class Notebook:
             self.db.execute("DELETE FROM passages WHERE id = ?", (passage_id,))
 
     def record(self, passage_id: int, hand: str, bpm: int, rating: int, duration_s: float,
-               today: Optional[date] = None):
-        """Enregistre une séance sur un passage et fixe sa prochaine révision."""
+               today: Optional[date] = None, notes: int = 0, good: int = 0):
+        """Enregistre une séance sur un passage et fixe sa prochaine révision. ``good`` : notes
+        justes parmi les ``notes`` écoutées (0 sans écoute du piano)."""
         today = today or date.today()
         track = self.track(passage_id, hand)
         if track is None:
@@ -318,9 +319,41 @@ class Notebook:
                 "(passage_id, hand, status, bpm, due, interval_days) VALUES (?,?,?,?,?,?)",
                 (passage_id, hand, status, int(bpm), due_date(today, interval), interval))
             self.db.execute(
-                "INSERT INTO passage_log(passage_id, day, status, bpm, rating, duration_s, hand) "
-                "VALUES (?,?,?,?,?,?,?)",
-                (passage_id, today.isoformat(), status, int(bpm), rating, duration_s, hand))
+                "INSERT INTO piece_log(score_id, passage_id, day, hand, bpm, rating, duration_s, "
+                "notes, good, progress) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (track["score_id"], passage_id, today.isoformat(), hand, int(bpm), rating,
+                 duration_s, notes, good, progress(self.tracks(track["score_id"]), target)))
+
+    # -------------------------------------------------------- statistiques
+    def stats(self, score_id: Optional[int] = None, since: str = "") -> dict:
+        """Travail enregistré depuis le jour ``since``, pour un morceau ou tous. ``accuracy`` :
+        part de notes justes, ``None`` si le piano n'a pas été écouté."""
+        r = self.db.execute(
+            "SELECT COUNT(*) AS sessions, COALESCE(SUM(duration_s), 0) AS seconds, "
+            "MAX(day) AS last_day, SUM(good) * 1.0 / NULLIF(SUM(notes), 0) AS accuracy, "
+            "MAX(CASE WHEN rating >= ? THEN bpm END) AS best_bpm "
+            "FROM piece_log WHERE day >= ? AND (? IS NULL OR score_id = ?)",
+            (GOOD, since, score_id, score_id)).fetchone()
+        return dict(r)
+
+    def progress_by_day(self, score_id: int) -> dict[str, float]:
+        """Avancement du morceau (0 à 1) à la fin de chaque jour travaillé."""
+        rows = self.db.execute("SELECT day, progress FROM piece_log WHERE score_id = ? "
+                               "AND progress IS NOT NULL ORDER BY id", (score_id,))
+        return {r["day"]: r["progress"] for r in rows}
+
+    def difficult(self) -> list[dict]:
+        """Passages (et mains) jugés difficiles la dernière fois, les plus souvent difficiles
+        d'abord ; ``hard`` : nombre de séances difficiles."""
+        last, hard = {}, {}
+        for r in self.db.execute("SELECT passage_id, hand, rating FROM piece_log "
+                                 "WHERE passage_id IS NOT NULL ORDER BY id"):
+            key = r["passage_id"], r["hand"]
+            last[key] = r["rating"]
+            hard[key] = hard.get(key, 0) + (r["rating"] == HARD)
+        out = [{**t, "hard": hard[t["id"], t["hand"]]} for t in self.tracks()
+               if last.get((t["id"], t["hand"])) == HARD]
+        return sorted(out, key=lambda t: -t["hard"])
 
     def next(self, today: Optional[date] = None) -> Optional[dict]:
         """Passage et main à travailler maintenant, tous morceaux confondus."""
