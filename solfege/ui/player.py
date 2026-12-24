@@ -1,5 +1,5 @@
-"""Lecteur de partition : fichier audio rendu par MuseScore sur le serveur,
-joué par ``platform.media`` (Kivy ne sait ni avancer, ni donner la position
+"""Lecteur de partition : fichier audio fabriqué sur l'appareil ou rendu par MuseScore
+sur le serveur, joué par ``platform.media`` (Kivy ne sait ni avancer, ni donner la position
 d'un son, ni changer sa vitesse). Le curseur suit grâce à ``AudioSync``.
 """
 from __future__ import annotations
@@ -10,12 +10,31 @@ from kivy.logger import Logger
 from kivy.properties import BooleanProperty, NumericProperty
 
 from ..core.audio_sync import AudioSync
+from ..core.phone_sound import measure_starts
 from ..core.playback import Timeline
 from ..platform.media import MAX_SPEED, MIN_SPEED, open_media
+from ..platform.phone_render import renderer
+from . import theme
+from .widgets import app
+
+
+def phone_renderer():
+    return renderer(app().data_dir, theme.ROOT)
+
+
+def phone_player(timeline: Timeline, path: str, tempo: int):
+    """Lecteur du son fabriqué sur l'appareil à ``tempo``, ou None s'il est illisible."""
+    player = AudioTrackPlayer(timeline, path, measure_starts(timeline, tempo), app().init_audio)
+    player.prepare()
+    if not player.ready:
+        player.release()
+        return None
+    player.audio_tempo = tempo
+    return player
 
 
 class AudioTrackPlayer(EventDispatcher):
-    """Audio rendu par MuseScore. ``position`` est en secondes de la chronologie
+    """Audio d'une partition. ``position`` est en secondes de la chronologie
     (tempo écrit) ; le tempo d'écoute est celui du rendu multiplié par ``speed``."""
 
     playing = BooleanProperty(False)

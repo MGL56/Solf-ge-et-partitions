@@ -1,9 +1,10 @@
 """Lecture d'une partition : affichage gravé, curseur qui suit la musique,
 export MuseScore / MusicXML.
 
-Le son est l'audio rendu par MuseScore sur le serveur. Changer le tempo étire
-tout de suite le son en cours, puis fait rendre une version exacte par le
-serveur ; la lecture bascule dessus à la pause suivante, pour ne pas couper le son.
+Le son est fabriqué sur l'appareil. Si un serveur est configuré, il rend aussi l'audio
+avec MuseScore, préféré dès qu'il est prêt. Changer le tempo étire tout de suite le son
+en cours, puis fait préparer une version exacte ; la lecture bascule dessus à la pause
+suivante, pour ne pas couper le son.
 
 Toucher une note place la lecture à cet endroit. En mode correction, cela la choisit
 pour changer sa hauteur ou son altération, ou la supprimer.
@@ -34,7 +35,7 @@ from ...core.score_drill import extract
 from ...core.score_edit import ScoreEditor
 from ...platform import files
 from .. import theme
-from ..player import AudioTrackPlayer
+from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..score_view import ScoreView, glyph_texture
 from ..widgets import (
     AppButton, ChevronButton, PencilButton, SeekBar, Stepper, TopBar, app, ask_text, confirm,
@@ -187,8 +188,8 @@ class ScoreScreen(Screen):
         expand = ChevronButton(up=True)
         expand.bind(on_release=lambda *_: self._set_collapsed(False))
         self.compact.add_widget(expand)
-        # Remplace les commandes quand l'audio MuseScore n'existe pas encore.
-        self.audio_action = primary("Créer le son", self._request_audio, height=dp(52))
+        # Remplace les commandes quand le son n'a pas pu être fabriqué.
+        self.audio_action = primary("Réessayer", self._request_audio, height=dp(52))
         self._build_edit_bar()
         self._bar_mode = "controls"  # controls | action | edit | none
         self.collapsed = bool(app().settings_get("score_bar_collapsed", False))
@@ -343,7 +344,7 @@ class ScoreScreen(Screen):
             self._close_edit(self.row["id"])
             return
         confirm("Enregistrer les corrections ?",
-                "Le son sera refait par le serveur. La version d'origine est "
+                "Le son sera refait. La version d'origine est "
                 "conservée : le menu permet d'y revenir.",
                 [("Enregistrer", self._save_edit, True),
                  ("Enregistrer dans une copie", lambda: self._save_edit(True), False),
@@ -505,8 +506,8 @@ class ScoreScreen(Screen):
         self._update_ui()
 
     def _use_musescore(self):
-        """Joue la version MuseScore la plus proche du tempo voulu ; fait rendre
-        la version exacte par le serveur si elle manque."""
+        """Joue la version MuseScore la plus proche du tempo voulu, ou à défaut le son de
+        l'appareil ; fait rendre la version exacte par le serveur, s'il est configuré."""
         a = app()
         wanted = int(self.tempo.value)
         versions = a.library.audio_versions(self.row)
@@ -532,27 +533,71 @@ class ScoreScreen(Screen):
             exact = abs(self._version_tempo(chosen) - wanted) <= 1
         else:
             exact = False
-        stretched = bool(versions) and self.player.can_stretch
+            self._use_phone_sound(wanted)
+            if not a.omr_configured():
+                return
+        stretched = bool(self.player and self.player.can_stretch)
         if exact or (stretched and not a.omr_configured()):
             self._show_message("")
             return
         if not a.omr_configured():
-            if versions:
-                self._show_message(f"Tempo {self.player.audio_tempo} : configurez le serveur "
-                                   "(engrenage de l'écran « Mes partitions ») pour changer de tempo.")
-            else:
-                self._no_sound("Pour écouter la partition, configurez le serveur de "
-                               "conversion (engrenage de l'écran « Mes partitions »).")
+            self._show_message(f"Tempo {self.player.audio_tempo} : configurez le serveur "
+                               "(engrenage de l'écran « Mes partitions ») pour changer de tempo.")
             return
         if self.row.get("audio_status") == lib.FAILED and self.row.get("audio_tempo") == wanted:
             self._audio_failed(versions)
             return
         a.start_audio_render(self.row["id"], wanted)
         self.row = a.library.get(self.row["id"])
-        self._show_message(f"Tempo {wanted} appliqué. Un son plus fidèle se prépare…"
+        self._show_message("Un son plus fidèle se prépare sur le serveur…"
+                           if self.player and not versions
+                           else f"Tempo {wanted} appliqué. Un son plus fidèle se prépare…"
                            if stretched else f"Le son au tempo {wanted} se prépare…")
-        if not versions:
-            self._no_sound(self.message.text)
+
+    def _use_phone_sound(self, wanted):
+        """Joue le son fabriqué sur l'appareil à ce tempo ; le fabrique s'il manque."""
+        score_id, key = self.row["id"], ("phone", wanted)
+        version = app().library.version(score_id)
+        if version is None:
+            self._no_sound("Partition introuvable.")
+            return
+        path = phone_renderer().find(score_id, version, wanted)
+        if path is None:
+            if self.player is None:
+                self._no_sound("Le son se prépare…")
+            phone_renderer().request(score_id, version, wanted, self.timeline,
+                                     lambda done: self._phone_ready(score_id, version, done))
+        elif self.player and self.player.playing and self.player.can_stretch:
+            self._swap_on_pause = self.player.version != key
+        elif self.player is None or self.player.version != key:
+            player = phone_player(self.timeline, path, wanted)
+            if player is None:
+                self._phone_failed()
+                return
+            player.version = key
+            self._show_controls(True)
+            self._swap_player(player)
+            if not app().audio_rendering(score_id):
+                self._show_message("")
+        self._apply_tempo()
+
+    def _phone_ready(self, score_id, version, path):
+        a = app()
+        if self.row is None or self.row["id"] != score_id or self.editor is not None \
+                or a.library.version(score_id) != version \
+                or a.library.audio_versions(self.row):
+            return  # autre partition, correction en cours, ou son MuseScore arrivé avant
+        if path is None:
+            self._phone_failed()
+        else:
+            self._use_phone_sound(int(self.tempo.value))
+
+    def _phone_failed(self):
+        if self.player is not None:
+            return  # le son en cours, étiré, reste utilisable
+        self._show_message("Le son n'a pas pu être fabriqué. Vérifiez qu'il reste de la "
+                           "place sur l'appareil.")
+        self._show_controls(False, button=True)
 
     def _no_sound(self, message):
         """Pas d'audio jouable : commandes masquées, partition seule."""
@@ -581,11 +626,9 @@ class ScoreScreen(Screen):
         return min(versions, key=lambda k: abs(self._version_tempo(k) - wanted))
 
     def _audio_failed(self, versions):
-        self._show_message(f"Échec : {self.row.get('audio_error') or 'erreur inconnue'}")
-        if not versions:
-            self._release()
-            self.audio_action.text = "Réessayer"
-            self._show_controls(False, button=True)
+        error = self.row.get("audio_error") or "erreur inconnue"
+        self._show_message(f"Échec : {error}" if versions else
+                           f"Le serveur n'a pas fait le son ({error}) : celui du téléphone est utilisé.")
 
     def _show_controls(self, visible, button=False):
         self._bar_mode = "controls" if visible else "action" if button else "none"
@@ -752,9 +795,11 @@ class ScoreScreen(Screen):
                             lambda: self._export(source, ext, mime), not mscz))
         if self.player is not None:
             path, tempo = self.player.audio_path, self.player.audio_tempo
-            actions.append((f"Exporter l'audio (.ogg, tempo {tempo})",
-                            lambda: self._export(path, f" - tempo {tempo}.ogg", "audio/ogg"),
-                            False))
+            audio_ext = os.path.splitext(path)[1]
+            audio_mime = "audio/ogg" if audio_ext == ".ogg" else "audio/wav"
+            actions.append((f"Exporter l'audio ({audio_ext}, tempo {tempo})",
+                            lambda: self._export(path, f" - tempo {tempo}{audio_ext}",
+                                                 audio_mime), False))
         actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True))
         if self.score is not None:
             actions.insert(1, ("Apprendre ce morceau", self._notebook, False))
