@@ -1,4 +1,4 @@
-"""Exercices de solfège : tous les exercices, regroupés par ce qu'ils font travailler."""
+"""Exercices : tous les exercices, regroupés par ce qu'ils font travailler."""
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -106,20 +106,19 @@ def link_card(icon, title, desc, target, **kw):
 
 
 class ExercisesScreen(ScrollScreen):
-    title = "Exercices de solfège"
+    title = "Exercices"
 
     def __init__(self, **kw):
         super().__init__(**kw)
         c = self.content
-        c.add_widget(section("Lire et écrire les notes"))
+        c.add_widget(section("Les notes"))
         self.task_choice = Segmented(options=[(READ, "Lecture"), (WRITE, "Écriture")],
                                      value=app().settings_get("home_task", READ))
         self.task_choice.bind(value=lambda _w, v: self._set_task(v))
         c.add_widget(self.task_choice)
         c.add_widget(link_card(
-            "path", "Parcours par notes repères",
-            "Apprenez les notes pas à pas : des repères d'abord, puis leurs voisines. Chaque "
-            "niveau se débloque quand le précédent est maîtrisé.",
+            "path", "Apprendre les notes",
+            "Niveau par niveau, à partir de notes repères.",
             lambda: app().open_path(self.task_choice.value)))
         # Les cartes sont créées une fois pour toutes : passer de Lecture à Écriture ne fait
         # que changer leurs textes (le défilement est grisé en écriture).
@@ -129,20 +128,18 @@ class ExercisesScreen(ScrollScreen):
 
         c.add_widget(section("Rythme et oreille"))
         c.add_widget(link_card(
-            "tempo", "Lecture rythmique",
-            "Frappez les rythmes en mesure, sur le métronome : noires, blanches, croches, notes "
-            "pointées et silences.",
+            "rhythm", "Lecture rythmique",
+            "Frappez les rythmes en suivant le métronome.",
             lambda: app().open_rhythm()))
         c.add_widget(link_card(
-            "path", "Parcours à l'oreille",
-            "Reconnaissez une note jouée après le Do : trois notes d'abord, puis toute la gamme "
-            "et les touches noires.",
+            "ear", "Reconnaître à l'oreille",
+            "Retrouvez au clavier la note que vous entendez.",
             lambda: app().open_path(EAR)))
 
         c.add_widget(section("Au piano"))
         c.add_widget(link_card(
-            "piano", "Gammes et arpèges",
-            "Avec les doigtés de chaque main et le métronome. Une gamme est proposée chaque jour.",
+            "scales", "Gammes et arpèges",
+            "Avec les doigtés et le métronome.",
             lambda: app().go("scales")))
 
     def _set_task(self, task):

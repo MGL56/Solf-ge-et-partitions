@@ -31,7 +31,7 @@ def mastery_color(acc):
 
 
 class StatsScreen(ScrollScreen):
-    title = "Statistiques"
+    title = "Progrès"
 
     def __init__(self, **kw):
         super().__init__(**kw)

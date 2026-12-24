@@ -4,7 +4,7 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 
-from ...core.exercise import CONTENT_TITLES, COUNT, EAR, NOTES, READ, TASK_TITLES, ExerciseConfig
+from ...core.exercise import COUNT, EAR, NOTES, READ, TASK_TITLES, ExerciseConfig
 from ...core.keys import displayed_accidentals
 from ...core.mastery import note_mastery
 from ...core.notes import Note, position_range, staff_position
@@ -94,7 +94,8 @@ class PathScreen(ScrollScreen):
 
     def open(self, task=READ):
         self.task = task
-        self.topbar.title = f"Parcours · {CONTENT_TITLES[EAR] if task == EAR else TASK_TITLES[task]}"
+        self.topbar.title = ("Reconnaître à l'oreille" if task == EAR
+                             else f"Apprendre les notes · {TASK_TITLES[task]}")
         self.scroll.scroll_y = 1
 
     def _set_octaves(self, value):

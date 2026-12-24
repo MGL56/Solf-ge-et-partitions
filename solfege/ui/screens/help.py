@@ -1,4 +1,4 @@
-"""Théorie : les notes sur plusieurs octaves, dans chaque clé, et quelques repères."""
+"""Aide-mémoire : les notes sur plusieurs octaves, dans chaque clé, et quelques repères."""
 from kivy.metrics import dp
 from kivy.uix.scrollview import ScrollView
 
@@ -46,7 +46,7 @@ def _staff(mode, pairs, naming, height, highlight=None, scroll_width=None):
 
 
 class HelpScreen(ScrollScreen):
-    title = "Théorie : les notes"
+    title = "Aide-mémoire"
 
     def on_pre_enter(self, *_):
         self.view = getattr(self, "view", TREBLE)

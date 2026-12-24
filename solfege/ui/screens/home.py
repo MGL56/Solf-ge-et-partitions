@@ -26,13 +26,13 @@ STATUS_STYLE = {
 
 # Rubriques de l'accueil : icône, titre, description, écran.
 RUBRICS = (
-    ("score", "Lire et écouter une partition",
-     "Un curseur suit la musique sur la portée.", "library"),
-    ("piano", "Travailler une partition",
+    ("score", "Mes partitions",
+     "Les écouter en suivant la portée.", "library"),
+    ("piano", "Apprendre un morceau",
      "Passage par passage, main par main.", "pieces"),
-    ("notes", "Exercices de solfège",
+    ("notes", "Exercices",
      "Notes, rythme, oreille et gammes.", "exercises"),
-    ("book", "Théorie",
+    ("book", "Aide-mémoire",
      "Les notes en clé de sol et en clé de fa.", "help"),
 )
 
@@ -96,7 +96,7 @@ class HomeScreen(Screen):
 
         nav = GridLayout(cols=3, spacing=dp(8), size_hint_y=None)
         nav.bind(minimum_height=nav.setter("height"))
-        nav.add_widget(NavTile("stats", "Statistiques", "stats"))
+        nav.add_widget(NavTile("stats", "Progrès", "stats"))
         nav.add_widget(NavTile("plan", "Planning", "plan"))
         nav.add_widget(NavTile("settings", "Réglages", "settings"))
         c.add_widget(nav)
@@ -118,7 +118,7 @@ class HomeScreen(Screen):
         a.daily_index = None
         session = current_session()
         if session is None:
-            self.daily_button.text = f"Séance guidée · {a.settings_get('daily_minutes', 15)} min"
+            self.daily_button.text = f"Séance du jour · {a.settings_get('daily_minutes', 15)} min"
         else:
             left = sum(1 for s in session["steps"] if not s["done"])
             self.daily_button.text = (f"Continuer la séance · {left} étape{'s' if left > 1 else ''}"

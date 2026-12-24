@@ -20,6 +20,12 @@ MUTED = hexc("#6E6C69")
 FAINT = hexc("#B9B4AA")
 ACCENT = hexc("#2F5DA8")  # note courante, boutons principaux
 ACCENT_SOFT = hexc("#E3EAF6")
+PLUM = hexc("#93386A")  # couleurs des rubriques, avec ACCENT
+PLUM_SOFT = hexc("#F6E4EE")
+TEAL = hexc("#0F6E68")
+TEAL_SOFT = hexc("#DDEFEC")
+OCHRE = hexc("#85560B")
+OCHRE_SOFT = hexc("#F6EBD3")
 GOOD = hexc("#2E8B57")
 GOOD_SOFT = hexc("#DCEFE3")
 WARN = hexc("#C98A12")
@@ -34,3 +40,4 @@ def with_alpha(color, alpha):
 
 def register_fonts():
     LabelBase.register("Bravura", fn_regular=os.path.join(FONTS, "Bravura.otf"))
+    LabelBase.register("Icons", fn_regular=os.path.join(FONTS, "Icons.otf"))

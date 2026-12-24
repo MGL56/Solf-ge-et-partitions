@@ -29,19 +29,19 @@ from .notes import Note, NoteGenerator
 TIMED, SCROLL, COUNT, TEMPO = "timed", "scroll", "count", "tempo"
 MODES = (TIMED, SCROLL, COUNT, TEMPO)
 MODE_TITLES = {
-    TIMED: "Temps limité",
-    SCROLL: "Défilement continu",
-    COUNT: "Nombre de notes",
-    TEMPO: "Contre-la-montre",
+    TIMED: "Chrono",
+    SCROLL: "Notes qui défilent",
+    COUNT: "Série de notes",
+    TEMPO: "Survie",
     "rhythm": "Lecture rythmique",  # écran à part (screens/rhythm.py), hors de MODES
     "scale": "Gammes et arpèges",  # travail au piano (core/practice.py)
     "piece": "Travail d'un morceau",
 }
 MODE_DESCRIPTIONS = {
-    TIMED: "Une page de notes fixe qui se renouvelle, pendant une durée choisie.",
-    SCROLL: "Les notes défilent : trouvez-les avant la ligne de lecture.",
-    COUNT: "Trouvez un nombre de notes donné, le plus vite possible.",
-    TEMPO: "Un tempo, un temps limité par note et un nombre de vies.",
+    TIMED: "Un maximum de notes dans le temps choisi.",
+    SCROLL: "Trouvez-les avant la ligne de lecture.",
+    COUNT: "Un nombre de notes fixé, le plus vite possible.",
+    TEMPO: "Un temps limité par note et un nombre de vies.",
 }
 
 # Lecture : on lit la note et on la joue au clavier.
@@ -50,9 +50,9 @@ READ, WRITE = "read", "write"
 TASK_TITLES = {READ: "Lecture", WRITE: "Écriture", "rhythm": "Rythme"}
 WRITE_MODES = (TIMED, COUNT, TEMPO)  # le défilement n'a pas de sens en écriture
 WRITE_DESCRIPTIONS = {
-    TIMED: "Placez sur la portée les notes demandées, pendant une durée choisie.",
-    COUNT: "Écrivez un nombre de notes donné, le plus vite possible.",
-    TEMPO: "Écrivez chaque note avant la pulsation suivante, avec des vies.",
+    TIMED: "Un maximum de notes à écrire en temps limité.",
+    COUNT: "Un nombre de notes à écrire, le plus vite possible.",
+    TEMPO: "Chaque note à temps, avec un nombre de vies.",
 }
 
 # Contenu de la lecture : notes isolées, intervalles (deux notes superposées, on nomme

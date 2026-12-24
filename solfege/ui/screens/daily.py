@@ -1,4 +1,4 @@
-"""Séance guidée du jour : quatre étapes choisies d'après le suivi, enchaînées une à une."""
+"""Séance du jour : quatre étapes choisies d'après le suivi, enchaînées une à une."""
 from datetime import date
 
 from kivy.metrics import dp
@@ -18,7 +18,8 @@ from .pieces import open_book, passage_title
 
 KEY = "daily_session"
 WEAK = 0.25  # taux d'erreur au-delà duquel une note est citée « à revoir »
-ICONS = {daily.WARMUP: "path", daily.NOTES: "count", daily.RHYTHM: "tempo", daily.PASSAGE: "score"}
+ICONS = {daily.WARMUP: "scales", daily.NOTES: "count", daily.RHYTHM: "rhythm",
+         daily.PASSAGE: "piano"}
 
 
 def _notes_config():
@@ -135,9 +136,9 @@ class DailyScreen(ScrollScreen):
             c.add_widget(self._card(i, step, i == current))
         if not any(s["kind"] == daily.PASSAGE for s in session["steps"]):
             card = Card()
-            card.add_widget(label("Choisissez une partition à travailler : la séance comprendra "
-                                  "aussi un passage à travailler.", size="13sp", color=theme.MUTED))
-            card.add_widget(secondary("Travailler une partition", lambda: a.go("pieces"), height=dp(44)))
+            card.add_widget(label("Choisissez un morceau à apprendre : la séance comprendra "
+                                  "aussi un de ses passages.", size="13sp", color=theme.MUTED))
+            card.add_widget(secondary("Apprendre un morceau", lambda: a.go("pieces"), height=dp(44)))
             c.add_widget(card)
         if current is None:
             self.set_footer(primary("Accueil", lambda: a.go("home", history=False), height=dp(54)))
@@ -153,8 +154,8 @@ class DailyScreen(ScrollScreen):
         card = Card(orientation="horizontal", spacing=dp(12))
         done = step["done"]
         card.add_widget(ModeIcon(kind=ICONS[step["kind"]], pos_hint={"center_y": 0.5},
-                                 color=theme.GOOD if done else theme.ACCENT,
-                                 tile=theme.GOOD_SOFT if done else theme.ACCENT_SOFT))
+                                 color=theme.GOOD if done else None,
+                                 tile=theme.GOOD_SOFT if done else None))
         texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
                           pos_hint={"center_y": 0.5})
         texts.bind(minimum_height=texts.setter("height"))
