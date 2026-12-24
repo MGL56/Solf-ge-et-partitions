@@ -1,0 +1,10 @@
+.git
+.buildozer
+.venv
+bin
+docs
+tests
+tickets
+tools
+omr_server
+**/__pycache__

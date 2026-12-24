@@ -1,0 +1,80 @@
+# Bouton « Compiler l'APK » : onglet Actions > Compiler l'APK > Run workflow.
+# Les composants longs à compiler sont dans une image gardée sur ghcr.io, refaite
+# seulement quand la recette change (Dockerfile, buildozer.spec, recipes/...).
+name: Compiler l'APK
+
+on:
+  workflow_dispatch:
+  push:  # prépare l'image à l'avance et l'essaie, sans publier d'APK
+    branches: [main, claude/upbeat-knuth-b9y2ji]
+    paths:
+      - .github/workflows/apk.yml
+      - .github/android/**
+      - buildozer.spec
+      - build_apk.sh
+      - p4a_hook.py
+      - recipes/**
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image de compilation
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          # La version de l'appli ne compte pas : la changer ne refait pas l'image.
+          key=$( { grep -v '^version *=' buildozer.spec
+                   cat .github/android/Dockerfile .github/android/compile.sh build_apk.sh p4a_hook.py
+                   find recipes -type f | sort | xargs cat; } | sha256sum | cut -c1-16)
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/apk-builder:$key"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "Image déjà prête : $image"
+          else
+            echo "::notice::La recette a changé : préparation de l'image (15 à 30 min)."
+            docker build -f .github/android/Dockerfile -t "$image" .
+            docker push -q "$image"
+          fi
+
+      - name: Clé d'essai (jetable)
+        if: github.event_name == 'push'
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storetype PKCS12 -storepass android \
+            -keypass android -alias androiddebugkey -keyalg RSA -validity 1 -dname "CN=Essai"
+
+      - name: Clé de signature
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::Secret ANDROID_DEBUG_KEYSTORE_B64 absent. Sans la clé du PC, l'APK ne s'installerait pas par-dessus l'appli existante. Voir le README."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+
+      - name: Compilation
+        run: |
+          mkdir -p out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" \
+            -v "$RUNNER_TEMP/debug.keystore:/keystore:ro" "$IMAGE"
+          echo "APK=$(ls out/*.apk)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: ${{ env.APK }}
+          archive: false  # l'APK directement, sans .zip : installable depuis le téléphone
+          retention-days: 30
