@@ -74,7 +74,9 @@ le planning et les réglages. Au premier lancement, l'accueil propose les premi�
   « Tester le micro ou le clavier MIDI » affiche les notes entendues.
 - **Séance du jour** : 10, 15, 20 ou 30 minutes réparties entre une gamme, les notes à
   renforcer, du rythme et un passage d'une partition à apprendre, choisis d'après le suivi. Les étapes
-  s'enchaînent, et une séance interrompue se reprend dans la journée.
+  s'enchaînent, et une séance interrompue se reprend dans la journée. Avec « Je débute » (par
+  défaut), elle part de zéro : des leçons de théorie et le parcours par notes repères, puis le
+  rythme et les gammes quand les leçons correspondantes sont acquises.
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.

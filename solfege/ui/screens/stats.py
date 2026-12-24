@@ -10,6 +10,7 @@ from ...core.exercise import (
     CHORDS, CONTENT_TITLES, EAR, INTERVALS, MODE_TITLES, READ, TASK_TITLES, WRITE,
 )
 from ...core.practice import PIECE, PRACTICE_MODES, SCALE
+from ...core.theory import THEORY
 from ...core.mastery import CLEF_NAMES, confusions, diagnose
 from ...core.notes import BASS, NAMINGS, TREBLE, note_range, position_range, staff_position
 from ...core.pieces import AT_TEMPO, progress
@@ -432,7 +433,7 @@ class StatsScreen(ScrollScreen):
             if s["config"].get("task") == WRITE:
                 title = f"Écriture · {title}"
             left.add_widget(label(title, size="14sp", bold=True, height=dp(20)))
-            if s["mode"] in PRACTICE_MODES:  # travail au piano : pas de notes comptées
+            if s["mode"] in (*PRACTICE_MODES, THEORY):  # piano ou leçon : pas de notes comptées
                 left.add_widget(label(f"{when.day}/{when.month} {when:%H:%M} · "
                                       f"{s['config'].get('title', '')}", size="12sp",
                                       color=theme.MUTED, height=dp(20), shorten=True))

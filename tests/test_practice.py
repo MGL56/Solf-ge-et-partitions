@@ -5,7 +5,7 @@ from fractions import Fraction
 
 import pytest
 
-from solfege.core import daily, pieces, practice, scales
+from solfege.core import daily, pieces, practice, scales, theory
 from solfege.core.engrave import engrave
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
@@ -272,10 +272,12 @@ def test_old_passages_are_migrated(tmp_path):
 
 def test_daily_session():
     for total in daily.DURATIONS:
-        for kinds in (list(daily.SHARES), list(daily.SHARES)[:3]):
+        for kinds in ([daily.WARMUP, daily.NOTES, daily.RHYTHM, daily.PASSAGE],
+                      [daily.WARMUP, daily.NOTES, daily.RHYTHM]):
             minutes = daily.split_minutes(total, kinds)
-            assert sum(minutes.values()) == total and min(minutes.values()) >= 2
-    s = daily.compose("2026-12-22", 15, {k: {"detail": "", "params": {}} for k in daily.SHARES})
+            assert sum(minutes) == total and min(minutes) >= 2
+    s = daily.compose("2026-12-22", 15, [(k, {"detail": "", "params": {}}) for k in daily.SHARES
+                                            if k != daily.LESSON])
     assert [x["minutes"] for x in s["steps"]] == [3, 4, 3, 5]
     assert not daily.started(s) and daily.next_step(s) == 0
     s["steps"][0]["done"] = True
@@ -283,6 +285,28 @@ def test_daily_session():
     assert daily.rhythm_level(1, [(1, 0.95), (1, 0.92)]) == 2
     assert daily.rhythm_level(1, [(1, 0.95), (1, 0.5)]) == 1
     assert daily.rhythm_level(3, [(3, 1), (3, 1)]) == 3
+
+
+def test_beginner_daily_session():
+    LESSON, WARMUP, NOTES, RHYTHM, PASSAGE = daily.SHARES
+    assert daily.beginner_steps(10, 18, set()) == [LESSON, NOTES]
+    assert daily.beginner_steps(15, 18, set()) == [LESSON, LESSON, NOTES]
+    assert daily.beginner_steps(30, 18, set()) == [LESSON, NOTES, LESSON, NOTES]
+    assert daily.beginner_steps(30, 1, set()) == [LESSON, NOTES]
+    assert daily.beginner_steps(15, 14, {"values"}) == [LESSON, NOTES, RHYTHM]
+    everything = {"values", "major"}
+    assert daily.beginner_steps(15, 14, everything) == [LESSON, WARMUP, NOTES, RHYTHM]
+    assert daily.beginner_steps(10, 7, everything) == [LESSON, NOTES, RHYTHM]  # trop court
+    # Ce qui a déjà été pratiqué reste, même sans la leçon.
+    assert daily.beginner_steps(15, 14, set(), scales=True) == [LESSON, WARMUP, NOTES]
+    # Cours terminé : on retrouve la séance de quelqu'un qui lit déjà les notes.
+    assert daily.beginner_steps(10, 0, everything) == [WARMUP, NOTES, RHYTHM]
+    for total in daily.DURATIONS:
+        for acquired in (set(), {"values"}, everything):
+            kinds = daily.beginner_steps(total, 14, acquired) + [PASSAGE]
+            minutes = daily.split_minutes(total, kinds)
+            assert sum(minutes) == total and min(minutes) >= 2
+    assert {daily.RHYTHM_LESSON, daily.SCALE_LESSON} <= set(theory.BY_ID)
 
 
 def test_passage_clock():

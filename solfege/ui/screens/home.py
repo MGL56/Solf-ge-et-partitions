@@ -13,14 +13,14 @@ from ...core import planning
 from ...core.exercise import READ, TIMED, ExerciseConfig
 from ...core.mastery import note_mastery, weak_group
 from ...core.notes import TREBLE, Note, note_range, staff_position
-from ...core.path import level_notes, level_progress, track_for, track_states
+from ...core.path import level_notes, track_for
 from ...core.pieces import HAND_TITLES
 from .. import theme
 from ..staff import StaffItem, StaffView
 from ..widgets import MODE_ICONS, Card, DotRow, LevelBar, ModeIcon, app, primary
 from .daily import current_session
 from .base import label
-from .path import path_octaves, unlocked_levels
+from .path import current_state, path_octaves
 from .pieces import TapCard, chevron, open_book, passage_title, text_column
 
 STATUS_STYLE = {
@@ -222,12 +222,9 @@ class HomeScreen(Screen):
     def _path_card(self, mastery):
         """Niveau en cours pour apprendre les notes, ou rien si tout est acquis."""
         octaves = path_octaves(READ)
-        states = [s for s in track_states(unlocked_levels(READ, octaves), READ, octaves)
-                  if s.available and not s.completed]
-        if not states:
+        state = current_state(mastery, octaves)
+        if state is None:
             return None
-        # La piste entamée plutôt que la première : on peut avoir commencé par la clé de fa.
-        state = max(states, key=lambda s: level_progress(s.track, s.current, mastery) + s.unlocked)
         level = state.track.levels[state.current]
         return resume_link("path", "Reprendre" if mastery else "À commencer", "Apprendre les notes",
                            f"{state.track.title} · niveau {state.current + 1} : {level.title.lower()}",
