@@ -155,6 +155,8 @@ progrès, le planning et les réglages.
   fichier `.zip`, et le restaurer sur un autre téléphone. Une copie est aussi confiée à la
   sauvegarde Google du téléphone (limitée à 25 Mo : seul ce fichier y est inclus) et reprise à
   la réinstallation. Le jeton du serveur, les sons, les PDF et les photos n'y sont pas.
+- **Rapport d'erreur** : après un arrêt inattendu, l'appli propose de l'envoyer à l'ouverture
+  suivante ; rien ne part sans l'accord de l'utilisateur.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
   pendant un exercice : l'écran suit le téléphone quand on le tourne, et l'icône en haut
   à droite le fait basculer aussi, même si la rotation du téléphone est bloquée. Les marges des barres système d'Android 15 (edge-to-edge) sont
@@ -194,12 +196,14 @@ solfege/core/                 logique sans interface, testée
   catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
   omr_client.py               client HTTP du serveur de conversion
   backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
+  crash.py                    garde la dernière erreur inattendue pour le rapport
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
 solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
 solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
+solfege/platform/crash_report.py  rapport d'erreur : version, téléphone, partage
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
 solfege/platform/phone_render.py fabrication du son d'une partition en tâche de fond
 solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)

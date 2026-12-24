@@ -26,8 +26,9 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import backup, dev_code, library, theory
+from solfege.core import backup, crash, dev_code, library, theory
 from solfege.core.catalogue import Catalogue
+from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
@@ -35,7 +36,7 @@ from solfege.core.omr_client import OmrClient, OmrError
 from solfege.core.planning import PracticePlan
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import dev_mode, display, reminders, sounds
+from solfege.platform import crash_report, dev_mode, display, reminders, sounds
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
@@ -61,6 +62,7 @@ from solfege.ui.screens.settings import SettingsScreen  # noqa: E402
 from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
 from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
+from solfege.ui.widgets import confirm  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
 ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage"}
@@ -75,6 +77,9 @@ class PianoNotesApp(App):
         data_dir = os.environ.get("SOLFEGE_DATA_DIR", self.user_data_dir)
         os.makedirs(data_dir, exist_ok=True)
         self.data_dir = data_dir
+        self.sm = None
+        self.crashes = CrashLog(data_dir, self._crash_context)
+        self.crashes.install()
         self._backup_lock = threading.Lock()
         try:  # avant d'ouvrir la base, que la restauration remplace
             backup.restore_at_startup(data_dir)
@@ -141,6 +146,30 @@ class PianoNotesApp(App):
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
         Clock.schedule_once(self._confirm_dev_code, 1)
+        Clock.schedule_once(self._offer_crash_report, 1)
+
+    # ------------------------------------------------------------ plantages
+    def _crash_context(self) -> str:
+        parts = [crash_report.device(), f"écran {self.sm.current if self.sm else 'démarrage'}"]
+        dev = dev_code.current()
+        if dev and "SOLFEGE_CODE_DIR" in os.environ:
+            parts.append(f"mode test {dev.state.get('branch')} {dev.state.get('sha', '')[:7]}")
+        return " · ".join(parts)
+
+    def _offer_crash_report(self, *_):
+        report = self.crashes.pending()
+        if not report:
+            return
+
+        def send():
+            if crash_report.share("Lecture de notes : rapport d'erreur", crash.as_text(report)):
+                self.crashes.clear()
+
+        confirm("L'appli a eu un problème",
+                "Voulez-vous envoyer le rapport d'erreur ? Il contient la version de l'appli, le "
+                "modèle du téléphone et l'erreur, mais ni vos statistiques ni vos partitions.",
+                [("Envoyer le rapport", send, True),
+                 ("Ne pas envoyer", self.crashes.clear, False)])
 
     # ----------------------------------------------------------- sauvegarde
     def refresh_backup(self):
