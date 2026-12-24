@@ -70,9 +70,8 @@ class HomeScreen(Screen):
         scroll.add_widget(c)
         self.add_widget(scroll)
 
-        self.date_label = label("", size="13sp", color=theme.MUTED)
+        self.date_label = label("", size="20sp", bold=True)
         c.add_widget(self.date_label)
-        c.add_widget(label("Lecture de notes", size="28sp", bold=True))
 
         # Les grandes rubriques de l'appli
         for icon, title, desc, screen in RUBRICS:
