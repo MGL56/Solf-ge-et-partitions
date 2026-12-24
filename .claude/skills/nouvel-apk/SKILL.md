@@ -1,6 +1,6 @@
 ---
 name: nouvel-apk
-description: Publier une nouvelle version de l'appli Android - monter la version, mettre à jour le README, la présentation HTML (docs/presentation) et les captures, vérifier les partitions d'exemple (assets/examples), compiler l'APK, committer et taguer. À utiliser dès qu'on parle de faire / compiler / sortir un nouvel APK, une nouvelle version ou une release, ou de `task b` pour une version à distribuer.
+description: Publier une nouvelle version de l'appli Android - monter la version, mettre à jour le README, la présentation HTML (docs/presentation), la démo web (docs/demo) et les captures, vérifier les partitions d'exemple (assets/examples), compiler l'APK, committer et taguer. À utiliser dès qu'on parle de faire / compiler / sortir un nouvel APK, une nouvelle version ou une release, ou de `task b` pour une version à distribuer.
 ---
 
 # Nouvel APK : version, README, présentation, exemples
@@ -96,8 +96,17 @@ Page statique publiée sur GitHub Pages ; `docs/index.html` redirige dessus.
 - Pied de page : `version X.Y.Z`.
 - Vérifier le rendu : `task docs` puis ouvrir http://127.0.0.1:8080/presentation/
   (ou une capture avec un navigateur sans tête si disponible).
-- La démo web (`docs/demo/`) est une réimplémentation séparée : ne pas la modifier ici.
-  Si un exercice qu'elle reproduit a changé, créer un ticket « Démo web : … ».
+
+### Démo web (`docs/demo/index.html`)
+
+Mettre à jour le README comprend toujours la présentation **et** la démo web, même hors d'une
+nouvelle version. La démo est une réimplémentation séparée, en une seule page.
+- Reprendre ce qui a changé dans ce qu'elle reproduit : noms, descriptions et icônes des
+  exercices (`core/exercise.py`, `ui/widgets.py`), réglages, règles, aide-mémoire.
+- La phrase d'introduction dit ce qui n'existe que dans l'application : la tenir à jour.
+- Une grande fonctionnalité absente de la démo n'y est pas ajoutée d'office : créer un ticket
+  « Démo web : … » et le dire à l'utilisateur.
+- L'essayer au format téléphone : lancer chaque exercice modifié, sans erreur JavaScript.
 
 ## 8. Compilation
 

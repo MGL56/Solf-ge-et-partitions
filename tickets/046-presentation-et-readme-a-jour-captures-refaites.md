@@ -4,12 +4,12 @@ type: technique
 statut: fait
 session: 9a231263-8c08-5aa5-aed4-e3a242babb34
 fichiers: README.md docs/presentation/index.html docs/presentation/ecran1.png docs/presentation/ecran10.png docs/presentation/ecran11.png docs/presentation/ecran12.png docs/presentation/ecran13.png docs/presentation/ecran2.png docs/presentation/ecran3.png docs/presentation/ecran4.png docs/presentation/ecran5.png docs/presentation/ecran6.png docs/presentation/ecran7.png docs/presentation/ecran8.png docs/presentation/ecran9.png tools/screenshots.py tools/demo_data.py
-maj: 2026-12-24 17:12
+maj: 2026-12-24 17:18
 ---
 
 # 046 · Présentation et README à jour, captures refaites
 
-**Fait** · technique · mis à jour le 2026-12-24 17:12
+**Fait** · technique · mis à jour le 2026-12-24 17:18
 
 ## Description
 
@@ -20,6 +20,14 @@ La page de présentation montre d'anciens écrans et ignore les nouveautés du j
 - **README** : nouvel accueil et captures
 
 ## Journal
+
+### 2026-12-24 17:18 · Note
+
+Règle de l'utilisateur : mettre à jour le README comprend aussi la présentation et la démo web.
+
+- **Démo web** : textes et icônes des exercices alignés sur l'appli, et ce qui n'existe que dans l'appli est annoncé
+- **Skill nouvel-apk** : étape démo web ajoutée
+- **Tests** : 7 exercices lancés dans Chromium au format téléphone, sans erreur
 
 ### 2026-12-24 17:12 · Fait
 
