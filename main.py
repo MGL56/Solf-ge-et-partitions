@@ -257,8 +257,8 @@ class PianoNotesApp(App):
         best_before = (self.storage.best_score(summary.mode, task=task)
                        if summary.mode == "tempo" else None)
         reached_now = self._save_session(summary, started_at)
-        unlocked = (update_progress(answers_task(summary.config)) if summary.config.get("path")
-                    else [])
+        unlocked = (update_progress(answers_task(summary.config), summary.config["octaves"])
+                    if summary.config.get("path") else [])
         self.sm.get_screen("results").open(summary, best_before, reached_now, unlocked)
         self.sm.current = "results"
 

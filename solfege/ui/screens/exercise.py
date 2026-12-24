@@ -34,7 +34,7 @@ from ...core.keys import displayed_accidentals
 from ...core.mastery import mastery_weights, note_mastery
 from ...core.score_drill import extract, generator_for
 from ...platform.note_input import MIC, SCREEN, midi_to_key
-from ...core.path import TRACKS_BY_KEY, answers_task, landmark_hint, level_notes, practice_weights
+from ...core.path import answers_task, landmark_hint, level_notes, practice_weights, track_for
 from .. import theme
 from ..keyboard import PianoKeyboard
 from ..staff import NOTEHEAD_WIDTH, StaffItem, StaffView
@@ -218,7 +218,7 @@ class ExerciseScreen(Screen):
         config.exact_octave = bool(a.settings_get(key, False))
         weights, pool = None, None
         if config.path:
-            track = TRACKS_BY_KEY[config.path]
+            track = track_for(config.path, config.octaves)
             mastery = note_mastery(a.storage.answer_rows(task=answers_task(config.to_dict())))
             weights = practice_weights(track, config.level, mastery)
             pool = level_notes(track, config.level)
@@ -320,7 +320,7 @@ class ExerciseScreen(Screen):
             what = CONTENT_TITLES[config.content] if config.content != NOTES else "Groupes de notes"
             self.sub_label.text = f"{what} · {MODE_TITLES[config.mode]}"
         if config.path:
-            track = TRACKS_BY_KEY[config.path]
+            track = track_for(config.path, config.octaves)
             prefix = "Écriture · " if self.writing else ""
             self.sub_label.text = f"{prefix}Parcours {track.title.lower()} · niveau {config.level + 1}"
         self.lives.dots = []
@@ -624,9 +624,10 @@ class ExerciseScreen(Screen):
                 return ""
             way = "haute" if q.note.midi > pressed.midi else "basse"
             return f"\nLa note à trouver est plus {way}."
+        hint = landmark_hint(q.clef, q.note, app().naming, self.config.octaves)
         if self.writing:  # en écriture, on sait quelle note placer : on dit où chercher
-            return "\n" + landmark_hint(q.clef, q.note, app().naming).replace("Repère : ", "Partez du ")
-        return "\n" + landmark_hint(q.clef, q.note, app().naming)
+            return "\n" + hint.replace("Repère : ", "Partez du ")
+        return "\n" + hint
 
     def _target(self, q):
         naming = app().naming

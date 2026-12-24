@@ -6,6 +6,10 @@ ajoute leurs voisines deux par deux : chaque nouvelle note se lit par intervalle
 repère déjà connu. Un niveau se débloque quand toutes les notes déjà vues sont maîtrisées
 (justes **et** rapides, voir :mod:`mastery`).
 
+L'étendue se choisit (voir :func:`track_for`) : 1 octave (la portée seule), 2 octaves
+(:data:`TRACKS`, par défaut) ou 3 octaves (quatre niveaux de plus par clé). La progression
+est gardée par étendue, et ce qui est acquis dans l'une compte dans les autres.
+
 Trois pistes : clé de sol, clé de fa, puis les deux clés ensemble (débloquée quand les
 deux premières sont terminées).
 
@@ -15,12 +19,12 @@ et enfin les touches noires.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Mapping, Optional
 
 from .exercise import EAR, READ
 from .mastery import NoteMastery
-from .notes import BASS, TOP_LINE, TREBLE, Note, note_key, staff_position
+from .notes import BASS, TOP_LINE, TREBLE, Note, note_key, position_range, staff_position
 
 GRAND = "grand"
 
@@ -97,6 +101,82 @@ TRACKS: tuple[Track, ...] = (
     )),
 )
 
+DEFAULT_OCTAVES = 2
+
+
+def _one_octave() -> tuple[Track, ...]:
+    """La portée seule : sans le do central ni les lignes supplémentaires."""
+    treble, bass, grand = TRACKS
+    return (
+        replace(treble, octaves=1, levels=(
+            Level("Les repères", _t("G4", "C5"),
+                  "Sol4 est sur la 2e ligne, celle où s'enroule la clé. Do5 est dans le "
+                  "3e interligne, une quarte au-dessus."),
+            *treble.levels[1:4],
+            Level("Le dernier interligne", _t("E5"),
+                  "Mi5 est le 4e interligne, juste sous la 5e ligne."),
+        )),
+        replace(bass, octaves=1, levels=(
+            Level("Les repères", _b("C3", "F3"),
+                  "Fa3 est sur la 4e ligne, entre les deux points de la clé. Do3 est dans le "
+                  "2e interligne, une quarte en dessous."),
+            *bass.levels[1:4],
+            Level("Le premier interligne", _b("A2"),
+                  "La2 est le 1er interligne, juste au-dessus de la 1re ligne."),
+        )),
+        replace(grand, octaves=1, levels=(
+            Level("Les repères des deux clés", _b("C3", "F3") + _t("G4", "C5"),
+                  "Chaque clé montre son repère : Sol4 sur la 2e ligne en clé de sol, Fa3 sur "
+                  "la 4e ligne en clé de fa."),
+            grand.levels[1],
+        )),
+    )
+
+
+def _three_octaves() -> tuple[Track, ...]:
+    """Les niveaux des 2 octaves, puis jusqu'à 3 lignes supplémentaires de chaque côté."""
+    treble, bass, grand = TRACKS
+    return (
+        replace(treble, octaves=3, levels=(
+            *treble.levels,
+            Level("Le Do6, nouveau repère", _t("C6", "D6"),
+                  "Do6 est sur la 2e ligne supplémentaire au-dessus, Ré6 juste au-dessus d'elle."),
+            Level("Tout en haut", _t("E6", "F6"),
+                  "Mi6 est sur la 3e ligne supplémentaire au-dessus, une tierce au-dessus du "
+                  "Do6 ; Fa6 juste au-dessus d'elle."),
+            Level("Sous le do central", _t("A3", "G3"),
+                  "La3 est sur la 2e ligne supplémentaire en dessous, une tierce sous le Do4 ; "
+                  "Sol3 juste en dessous d'elle."),
+            Level("Tout en bas", _t("F3", "E3"),
+                  "Fa3 est sur la 3e ligne supplémentaire en dessous, une quinte sous le Do4 ; "
+                  "Mi3 juste en dessous d'elle."),
+        )),
+        replace(bass, octaves=3, levels=(
+            *bass.levels,
+            Level("Le Do2, nouveau repère", _b("C2", "B1"),
+                  "Do2 est sur la 2e ligne supplémentaire en dessous, Si1 juste en dessous d'elle."),
+            Level("Tout en bas", _b("A1", "G1"),
+                  "La1 est sur la 3e ligne supplémentaire en dessous, une tierce sous le Do2 ; "
+                  "Sol1 juste en dessous d'elle."),
+            Level("Au-dessus du do central", _b("E4", "F4"),
+                  "Mi4 est sur la 2e ligne supplémentaire au-dessus, une tierce au-dessus du "
+                  "Do4 ; Fa4 juste au-dessus d'elle."),
+            Level("Tout en haut", _b("G4", "A4"),
+                  "Sol4 est sur la 3e ligne supplémentaire au-dessus, une quinte au-dessus du "
+                  "Do4 ; La4 juste au-dessus d'elle."),
+        )),
+        replace(grand, octaves=3, levels=(
+            Level("Les repères des deux clés",
+                  _b("C2", "C3", "F3", "C4") + _t("C4", "G4", "C5", "C6"),
+                  "Do2 et Do6 se répondent : chacun sur la 2e ligne supplémentaire, sous la clé "
+                  "de fa et au-dessus de la clé de sol."),
+            grand.levels[1],
+        )),
+    )
+
+
+TRACKS_BY_OCTAVES = {1: _one_octave(), DEFAULT_OCTAVES: TRACKS, 3: _three_octaves()}
+
 # Oreille : hors de TRACKS (autre écran, réponses enregistrées à part).
 EAR_TRACK = Track(EAR, "À l'oreille", (TREBLE,), 2, (
     Level("Do, Mi, Sol", _t("C4", "E4", "G4"),
@@ -120,7 +200,13 @@ EAR_TRACK = Track(EAR, "À l'oreille", (TREBLE,), 2, (
     Level("Sol#, toutes les notes", _t("G#4"),
           "Sol# est entre Sol et La. Vous avez maintenant les douze sons, du Do au Do aigu."),
 ))
-TRACKS_BY_KEY = {t.key: t for t in (*TRACKS, EAR_TRACK)}
+TRACKS_BY_KEY = {t.key: t for t in (*TRACKS, EAR_TRACK)}  # étendue par défaut
+
+
+def track_for(key: str, octaves: int = DEFAULT_OCTAVES) -> Track:
+    if key == EAR:
+        return EAR_TRACK
+    return next(t for t in TRACKS_BY_OCTAVES[octaves] if t.key == key)
 
 
 def answers_task(config: Mapping) -> str:
@@ -143,7 +229,7 @@ def _parse(items) -> list[tuple]:
 def level_notes(track: Track, index: int) -> list[tuple]:
     """Notes travaillées au niveau ``index`` : celles introduites jusque-là."""
     if track.key == GRAND and index == len(track.levels) - 1:
-        return all_notes(TRACKS_BY_KEY[TREBLE]) + all_notes(TRACKS_BY_KEY[BASS])
+        return [n for clef in (TREBLE, BASS) for n in all_notes(track_for(clef, track.octaves))]
     seen: list[tuple] = []
     for level in track.levels[: index + 1]:
         for item in _parse(level.new):
@@ -210,10 +296,32 @@ def advance(track: Track, unlocked: int, mastery: Mapping[tuple, NoteMastery]) -
     return unlocked
 
 
-def track_states(unlocked: Mapping[str, int], task: str = READ) -> list[TrackState]:
+def carry_over(saved: Mapping[int, Mapping[str, int]], octaves: int) -> dict[str, int]:
+    """Niveaux débloqués pour une étendue, d'après la progression de toutes les étendues.
+
+    ``saved`` : ``{octaves: {piste: niveau}}``. Un niveau dont toutes les notes ont déjà été
+    acquises avec une autre étendue n'est pas à refaire.
+    """
+    out = dict(saved.get(octaves, {}))
+    for track in TRACKS_BY_OCTAVES[octaves]:
+        passed = set()
+        for other, levels in saved.items():
+            if levels.get(track.key, 0):
+                passed.update(level_notes(track_for(track.key, other), levels[track.key] - 1))
+        index = out.get(track.key, 0)
+        while index < len(track.levels) and passed.issuperset(level_notes(track, index)):
+            index += 1
+        if index:
+            out[track.key] = index
+    return out
+
+
+def track_states(unlocked: Mapping[str, int], task: str = READ,
+                 octaves: int = DEFAULT_OCTAVES) -> list[TrackState]:
     if task == EAR:
         return [TrackState(EAR_TRACK, unlocked.get(EAR, 0), True)]
-    states = [TrackState(t, unlocked.get(t.key, 0), True) for t in TRACKS]
+    states = [TrackState(t, unlocked.get(t.key, 0), True)
+              for t in TRACKS_BY_OCTAVES[octaves]]
     clefs_done = all(s.completed for s in states if s.track.key != GRAND)
     for s in states:
         if s.track.key == GRAND:
@@ -249,13 +357,18 @@ def describe_position(position: int) -> str:
     return f"{'sous' if below else 'au-dessus de'} la {nth(k)} ligne supplémentaire"
 
 
-def nearest_landmark(clef: str, note: Note) -> Note:
-    return min(LANDMARKS[clef], key=lambda lm: (abs(lm.step - note.step), lm.step))
+def nearest_landmark(clef: str, note: Note, octaves: int = DEFAULT_OCTAVES) -> Note:
+    landmarks = LANDMARKS[clef]
+    if octaves == 1:  # la portée seule : les do hors de la portée n'ont pas été appris
+        low, high = position_range(1)
+        landmarks = [lm for lm in landmarks if low <= staff_position(lm, clef) <= high]
+    return min(landmarks, key=lambda lm: (abs(lm.step - note.step), lm.step))
 
 
-def landmark_hint(clef: str, note: Note, naming: str = "latin") -> str:
+def landmark_hint(clef: str, note: Note, naming: str = "latin",
+                  octaves: int = DEFAULT_OCTAVES) -> str:
     """Indice qui ne donne pas la réponse : l'intervalle depuis le repère le plus proche."""
-    lm = nearest_landmark(clef, note)
+    lm = nearest_landmark(clef, note, octaves)
     where = describe_position(staff_position(lm, clef))
     d = note.step - lm.step
     if d == 0:

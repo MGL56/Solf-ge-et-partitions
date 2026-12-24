@@ -88,7 +88,9 @@ sur le téléphone. Seule la conversion des PDF de partitions passe par un serve
   comptée à part dans les confusions.
 - **Parcours par notes repères** (lecture ou écriture) : on apprend d'abord quelques
   repères (Do4, Sol4, Do5 en clé de sol ; Do3, Fa3, Do4 en clé de fa), puis leurs voisines
-  deux par deux, sur 7 niveaux par clé, et enfin les deux clés ensemble. Un niveau se
+  deux par deux, et enfin les deux clés ensemble. L'étendue se choisit : 1 octave (la portée
+  seule, 5 niveaux par clé), 2 octaves (7 niveaux) ou 3 octaves (11 niveaux, jusqu'à 3 lignes
+  supplémentaires) ; ce qui est acquis dans une étendue compte dans les autres. Un niveau se
   débloque quand toutes les notes vues sont trouvées justes et sans hésiter ; les nouvelles
   notes sortent plus souvent. En cas d'erreur, un indice donne l'intervalle depuis le repère
   le plus proche (« Repère : Sol4 (2e ligne) · une seconde au-dessus ») sans donner la réponse.
