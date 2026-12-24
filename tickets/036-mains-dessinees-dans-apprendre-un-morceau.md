@@ -4,12 +4,12 @@ type: evolution
 statut: fait
 session: icones-textes
 fichiers: solfege/ui/widgets.py solfege/ui/screens/pieces.py
-maj: 2026-12-24 16:21
+maj: 2026-12-24 16:25
 ---
 
 # 036 · Mains dessinées dans « Apprendre un morceau »
 
-**Fait** · évolution · mis à jour le 2026-12-24 16:21
+**Fait** · évolution · mis à jour le 2026-12-24 16:25
 
 ## Description
 
@@ -18,6 +18,10 @@ Remplacer les textes Gauche, Droite et Ensemble par deux mains, celle à travail
 - **Où** : onglets et barres d'avancement d'un morceau, carte « À travailler maintenant », travail d'un passage
 
 ## Journal
+
+### 2026-12-24 16:25 · Note
+
+Mains redessinées après retour : cinq doigts, silhouettes pleines (signe U+F700 de Icons.otf).
 
 ### 2026-12-24 16:21 · Fait
 

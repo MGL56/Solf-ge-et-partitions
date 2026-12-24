@@ -254,6 +254,7 @@ class TopBar(BoxLayout):
 
 
 HANDS = ("left", "right", "both")
+HAND_GLYPH = "\uf700"  # main droite vue de dessus, ajoutée à la police Icons
 
 
 def draw_glyph(char, cx, cy, size, color, mirror=False):
@@ -272,16 +273,11 @@ def draw_glyph(char, cx, cy, size, color, mirror=False):
 
 
 def draw_hands(hand, cx, cy, size, color, idle):
-    """Les deux mains vues de dos, comme au clavier : celle qui joue pleine et en couleur
-    (``color``), l'autre au trait (``idle``). ``hand`` : ``left``, ``right`` ou ``both``."""
-    fill, stroke = MODE_ICONS["scales"][:2]
-    for side, dx in (("left", -0.5), ("right", 0.5)):
-        x, mirror = cx + dx * size, side == "left"
-        if hand in (side, "both"):
-            draw_glyph(fill, x, cy, size, theme.with_alpha(color, color[3] * 0.45), mirror)
-            draw_glyph(stroke, x, cy, size, color, mirror)
-        else:
-            draw_glyph(stroke, x, cy, size, idle, mirror)
+    """Les deux mains vues de dos, comme au clavier : celle qui joue en couleur (``color``),
+    l'autre estompée (``idle``). ``hand`` : ``left``, ``right`` ou ``both``."""
+    for side, dx in (("left", -0.52), ("right", 0.52)):
+        draw_glyph(HAND_GLYPH, cx + dx * size, cy, size,
+                   color if hand in (side, "both") else idle, mirror=side == "left")
 
 
 class HandsIcon(Widget):
@@ -299,7 +295,7 @@ class HandsIcon(Widget):
     def _draw(self, *_):
         self.canvas.clear()
         with self.canvas:
-            draw_hands(self.hand, *self.center, self.height, theme.ACCENT, theme.FAINT)
+            draw_hands(self.hand, *self.center, self.height, theme.ACCENT, theme.HAND_IDLE)
 
 
 class HandsButton(AppButton):
@@ -317,8 +313,31 @@ class HandsButton(AppButton):
         self.canvas.after.clear()
         with self.canvas.after:
             on = tuple(self.fg) == theme.WHITE  # bouton choisi, sur fond bleu
-            draw_hands(self.hand, *self.center, dp(28), theme.WHITE if on else theme.ACCENT,
-                       theme.with_alpha(theme.WHITE, 0.4) if on else theme.FAINT)
+            draw_hands(self.hand, *self.center, dp(32), theme.WHITE if on else theme.ACCENT,
+                       theme.with_alpha(theme.WHITE, 0.4) if on else theme.HAND_IDLE)
+
+
+class IconTile(AppButton):
+    """Bouton : une icône à deux tons au-dessus d'un mot. ``glyphs`` : aplat et trait."""
+
+    def __init__(self, glyphs, text, on_release, main=False, **kw):
+        style = (dict(bg=theme.ACCENT, fg=theme.WHITE) if main else
+                 dict(bg=theme.CARD, fg=theme.INK, border_color=theme.BORDER))
+        # La marge du haut pousse le mot sous l'icône.
+        super().__init__(text=text, font_size="12sp", padding=(0, dp(34), 0, 0),
+                         height=dp(68), **style, **kw)
+        self.glyphs = glyphs
+        self.icon_color = theme.WHITE if main else theme.ACCENT
+        self.bind(on_release=lambda *_: on_release())
+        self.bind(pos=self._draw_icon, size=self._draw_icon)
+        self._draw_icon()
+
+    def _draw_icon(self, *_):
+        self.canvas.after.clear()
+        with self.canvas.after:
+            for char, alpha in zip(self.glyphs, (0.3, 1)):
+                draw_glyph(char, self.center_x, self.center_y + dp(10), dp(30),
+                           theme.with_alpha(self.icon_color, alpha))
 
 
 class Segmented(BoxLayout):
