@@ -16,7 +16,7 @@ from ...core.omr_client import OmrError
 from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
-from ..widgets import Card, GearButton, app, ask_text, confirm, primary, secondary
+from ..widgets import Card, GearButton, PencilButton, app, ask_text, confirm, primary, secondary
 from .base import ScrollScreen, label
 
 STATUS_TEXT = {
@@ -27,7 +27,7 @@ STATUS_TEXT = {
 
 
 class ScoreCard(ButtonBehavior, Card):
-    def __init__(self, row, on_open, **kw):
+    def __init__(self, row, on_open, on_rename, **kw):
         super().__init__(**kw)
         self.row = row
         self.on_open = on_open
@@ -35,6 +35,9 @@ class ScoreCard(ButtonBehavior, Card):
         head = BoxLayout(size_hint_y=None, height=dp(24))
         head.add_widget(label(row["title"], size="16sp", bold=True, height=dp(24),
                               shorten=True, shorten_from="right"))
+        pencil = PencilButton(color=theme.MUTED)
+        pencil.bind(on_release=lambda *_: on_rename(row))
+        head.add_widget(pencil)
         head.add_widget(Label(text="\u203A", color=theme.FAINT, font_size="24sp",
                               size_hint_x=None, width=dp(20)))
         self.add_widget(head)
@@ -100,7 +103,7 @@ class LibraryScreen(ScrollScreen):
                 "que vous pouvez écouter ici. Le serveur de conversion se règle avec "
                 "l'engrenage, en haut à droite.", size="14sp", color=theme.MUTED))
         for row in rows:
-            c.add_widget(ScoreCard(row, self._open))
+            c.add_widget(ScoreCard(row, self._open, self._rename))
 
     # ------------------------------------------------------------ actions
     def _open(self, row):
@@ -216,7 +219,7 @@ class LibraryScreen(ScrollScreen):
         def done(title):
             app().library.rename(row["id"], title)
             self.refresh()
-        ask_text("Renommer", None, row["title"], done)
+        ask_text("Renommer la partition", None, row["title"], done)
 
     def import_musicxml(self):
         files.pick(files.MUSICXML, self._tmp(".xml"), self._on_musicxml)
