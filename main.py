@@ -185,7 +185,7 @@ class PianoNotesApp(App):
         except Exception as exc:  # le message compte plus que la version
             Logger.warning(f"Aide : version inconnue ({exc})")
             version = "Version inconnue"
-        return crash_report.share(f"Lecture de notes : {topic.subject.lower()}",
+        return crash_report.share(f"{self.title} : {topic.subject.lower()}",
                                   support.message(topic, version))
 
     # ----------------------------------------------------------- sauvegarde
