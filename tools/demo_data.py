@@ -16,7 +16,7 @@ from solfege.core.listening import PlayJudge
 from solfege.core.notes import BASS, TREBLE, NoteGenerator
 from solfege.core.pieces import BOTH, LEFT, RIGHT, Notebook, hand_measures, written_tempo
 from solfege.core.planning import PracticePlan
-from solfege.core.practice import EASY, GOOD
+from solfege.core.practice import EASY, GOOD, HARD, PIECE, SCALE
 
 PIECES = ("petzold-menuet-sol-majeur", "ode-a-la-joie", "satie-gymnopedie-1")  # le 1er s'apprend
 WAIT = object()  # renvoyé par une action préparée trop tôt : à refaire un peu plus tard
@@ -42,6 +42,14 @@ def _play(config, rng, skill, answers):
     return run.summary()
 
 
+def _practise(app, mode, title, day, minutes):
+    """Temps passé au piano (morceau ou gamme), sans réponses à compter."""
+    app.storage.save_session(ex.SessionSummary(
+        mode=mode, config={"task": mode, "mode": mode, "title": title}, duration_s=minutes * 60,
+        answered=0, correct=0, errors=0, end_reason="count", score=0, avg_response_ms=None),
+        datetime.combine(day, time(18, 50)))
+
+
 def fill(app):
     """Remplit la base de l'appli ; à appeler une fois, au démarrage."""
     rng = random.Random(12)
@@ -57,8 +65,10 @@ def fill(app):
         for clefs, mode in (((TREBLE,), ex.TIMED), ((BASS,), ex.COUNT)):
             config = ex.ExerciseConfig(mode=mode, clefs=clefs, octaves=2, duration_s=900,
                                        note_count=250)
-            app.storage.save_session(_play(config, rng, skill, rng.randint(170, 230)), start)
-            start += timedelta(minutes=9)
+            app.storage.save_session(_play(config, rng, skill, rng.randint(100, 140)), start)
+            start += timedelta(minutes=5)
+        if back % 3 == 0:
+            _practise(app, SCALE, "Gamme de Sol majeur", day, rng.randint(3, 5))
     app.demo_scores = []
     pieces = {p["id"]: p for _, group in app.catalogue.by_level() for p in group}
     for key in PIECES:
@@ -70,12 +80,20 @@ def fill(app):
     book.create(score_id, score.measure_count, 4, target)
     book.set_hands(score_id, hand_measures(score))
     passages = book.passages(score_id)
-    for passage, hands in zip(passages, ((LEFT, RIGHT, BOTH), (LEFT, RIGHT), (RIGHT,))):
-        for hand in hands:
-            done = passage is passages[0] and hand != BOTH
-            for back in (5, 3):
-                book.record(passage["id"], hand, target if done else round(target * 0.7),
-                            EASY if done else GOOD, 300, today - timedelta(days=back))
+    # (jour, passage, main, part du tempo visé, évaluation, notes justes)
+    for back, i, hand, ratio, rating, right in (
+            (16, 0, RIGHT, 0.6, GOOD, 0.72), (15, 0, LEFT, 0.6, GOOD, 0.75),
+            (13, 0, RIGHT, 0.8, GOOD, 0.81), (11, 0, LEFT, 0.8, GOOD, 0.84),
+            (9, 0, RIGHT, 1, EASY, 0.94), (8, 0, LEFT, 1, EASY, 0.95),
+            (8, 1, RIGHT, 0.6, GOOD, 0.78), (6, 1, LEFT, 0.6, HARD, 0.61),
+            (5, 0, BOTH, 0.7, GOOD, 0.83), (4, 1, RIGHT, 0.8, GOOD, 0.88),
+            (3, 1, LEFT, 0.7, GOOD, 0.80), (2, 2, RIGHT, 0.6, GOOD, 0.79),
+            (1, 2, LEFT, 0.6, HARD, 0.58)):
+        day = today - timedelta(days=back)
+        minutes = rng.randint(6, 10)
+        book.record(passages[i]["id"], hand, round(target * ratio), rating, minutes * 60, day,
+                    notes=60, good=round(60 * right))
+        _practise(app, PIECE, score.title or "Menuet", day, minutes)
     app.demo_passage = passages[1]["id"]
     progress = theory.Progress(app.storage)
     for lesson in list(theory.BY_ID.values())[:4]:
@@ -113,7 +131,9 @@ def show(app, screen, arg):
     elif screen == "stats":
         app.go("stats")
         stats = app.sm.get_screen("stats")
-        return lambda: setattr(stats.scroll, "scroll_y", 1 - float(arg or 0))
+        tab, _, position = arg.partition(":")
+        stats.tab.value = tab or "general"
+        return lambda: setattr(stats.scroll, "scroll_y", 1 - float(position or 0))
     elif screen == "lesson":
         app.open_lesson(arg)
     elif screen == "score":

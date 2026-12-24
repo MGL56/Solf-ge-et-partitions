@@ -118,8 +118,13 @@ le planning et les réglages. Au premier lancement, l'accueil propose les premi�
 - **Confusions** : les erreurs les plus fréquentes (« Fa3 → répondu Ré ») et des conseils
   ciblés quand elles trahissent une lecture dans la mauvaise clé ou une confusion
   ligne / interligne (statistiques et fin de séance).
-- **Progrès** : précision, temps de réponse et minutes de pratique par jour, maîtrise
-  note par note affichée sur la portée, historique des séances.
+- **Progrès**, en trois onglets, sur 7, 30 ou 90 jours ou depuis le début :
+  - *Général* : temps de pratique, série en cours, respect du planning, minutes par jour,
+    répartition entre solfège, morceaux et gammes, dernières séances.
+  - *Solfège* : précision par jour et par type d'exercice, temps de réponse, leçons de théorie
+    acquises, maîtrise note par note affichée sur la portée, confusions.
+  - *Morceaux* : passages au tempo, part de notes justes (quand le piano est écouté), minutes
+    par jour, passages à retravailler, avancement de chaque morceau.
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :

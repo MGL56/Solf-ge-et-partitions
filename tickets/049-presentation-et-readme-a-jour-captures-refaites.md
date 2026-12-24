@@ -7,7 +7,7 @@ fichiers: README.md docs/presentation/index.html docs/presentation/ecran1.png do
 maj: 2026-12-24 17:18
 ---
 
-# 046 · Présentation et README à jour, captures refaites
+# 049 · Présentation et README à jour, captures refaites
 
 **Fait** · technique · mis à jour le 2026-12-24 17:18
 
@@ -31,13 +31,13 @@ Règle de l'utilisateur : mettre à jour le README comprend aussi la présentati
 
 ### 2026-12-24 17:12 · Fait
 
-Présentation et README décrivent l'appli du jour, avec 17 captures neuves.
+Présentation et README décrivent l'appli du jour, avec 18 captures neuves.
 
 - **Fait** : présentation avec la théorie, l'apprentissage d'un morceau, les morceaux livrés, le rythme et l'oreille
 - **Fait** : README, nouvel accueil et captures
 - **Fait** : option --demo de tools/screenshots.py (suivi d'exemple), pour refaire toutes les captures d'un coup
 - **Tests** : tests unitaires lancés, page vérifiée en 1280 et 390 px de large
-- **Reste** : captures de Progrès (ecran7, ecran8) à refaire après la fusion de la PR 19
-- **Reste** : flèches manquantes dans l'appli, ticket 047
+- **Fait** : captures de Progrès refaites avec ses trois onglets (18 captures en tout)
+- **Reste** : flèches manquantes dans l'appli, ticket 050
 
 ### 2026-12-24 17:08 · Pris (session 9a231263)

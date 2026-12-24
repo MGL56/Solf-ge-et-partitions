@@ -7,7 +7,7 @@ fichiers:
 maj: 2026-12-24 17:11
 ---
 
-# 047 · Flèches remplacées par un carré vide
+# 050 · Flèches remplacées par un carré vide
 
 **À faire** · bug · mis à jour le 2026-12-24 17:11
 
