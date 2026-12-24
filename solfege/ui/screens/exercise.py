@@ -6,7 +6,8 @@ note. Un aperçu suit le doigt ; au relâchement, la note reste en attente le
 temps du réglage ``write_delay`` (un anneau se vide autour d'elle) puis est
 validée d'elle-même. Retoucher la portée suspend le délai pour l'ajuster
 (glisser, ▲ ▼) ; toucher la note sans glisser la valide aussitôt, comme
-« Valider ». Délai 0 : jugée dès le relâchement ; « manual » : seulement à la main.
+« Valider ». Si la note en attente est juste, toucher la portée ailleurs la valide
+et commence aussitôt la note suivante, sans attendre la fin du délai. Délai 0 : jugée dès le relâchement ; « manual » : seulement à la main.
 """
 import threading
 from datetime import datetime
@@ -30,7 +31,7 @@ from ...core.notes import (
 )
 from .. import theme
 from ..keyboard import PianoKeyboard
-from ..staff import StaffItem, StaffView
+from ..staff import NOTEHEAD_WIDTH, StaffItem, StaffView
 from ..widgets import AppButton, DotRow, LevelBar, app, confirm
 from .base import fmt_clock
 
@@ -68,7 +69,7 @@ class WriteSurface(Widget):
         if not (self.screen.writing and self.collide_point(*touch.pos)):
             return False
         touch.grab(self)
-        self.screen.write_down(touch.y)
+        self.screen.write_down(*touch.pos)
         return True
 
     def on_touch_move(self, touch):
@@ -348,10 +349,32 @@ class ExerciseScreen(Screen):
         x = self.staff.slot_x(i, self.config.page_size)
         self.staff.ring = (ghost[0], ghost[1], x, self._auto_left / float(self.write_delay))
 
-    def write_down(self, y):
+    def _on_ghost(self, x, y):
+        """Le toucher vise-t-il la note en attente (sa colonne, près de sa hauteur) ?"""
+        ex, st = self.exercise, self.staff
+        clef, pos = self._current_ghost()
+        n = self.config.page_size
+        i = next(i for i, q in enumerate(ex.page) if q is ex.current)
+        center = st.x_px(st.slot_x(i, n) + NOTEHEAD_WIDTH / 2)
+        half_column = (st.slot_x(1, n) - st.slot_x(0, n)) / 2 * st.space
+        ghost_y = st.staff_bottom[clef] + pos * self._step_px()
+        return abs(x - center) <= half_column and abs(y - ghost_y) <= WRITE_JUMP_STEPS * self._step_px()
+
+    def _writes_next(self, x, y):
+        """Pendant le délai, toucher ailleurs qu'une note juste passe à la suivante.
+        Une note fausse reste ajustable jusqu'au bout du délai."""
+        ghost = self._current_ghost()
+        return (self._auto_left is not None and ghost is not None
+                and self.exercise.accepts(note_at(*ghost)) and not self._on_ghost(x, y))
+
+    def write_down(self, x, y):
         self._tap = None
         if not self._can_write():
             return
+        if self._writes_next(x, y):
+            self.validate()
+            if not self._can_write():  # exercice fini, ou attente de la pulsation
+                return
         self._cancel_auto()  # le doigt est sur la portée : on ajuste, on ne valide pas
         ghost = self._current_ghost()
         if ghost is not None and self.confirm_write:
