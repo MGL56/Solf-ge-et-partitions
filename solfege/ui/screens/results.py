@@ -18,7 +18,7 @@ from .base import ScrollScreen, fmt_duration, label, section
 END_REASONS = {
     "time": "Temps écoulé",
     "count": "Exercice terminé",
-    "gameover": "Game over",
+    "gameover": "Plus de vies",
     "quit": "Exercice arrêté",
 }
 
@@ -74,7 +74,7 @@ class ResultsScreen(ScrollScreen):
         else:
             big = f"{summary.accuracy * 100:.0f} %"
         head.add_widget(label(big, size="44sp", bold=True, halign="center"))
-        sub = "de réponses justes du premier coup" if summary.mode != TEMPO else "trouvées avant le game over"
+        sub = "de réponses justes du premier coup" if summary.mode != TEMPO else "trouvées avant de perdre toutes vos vies"
         if rhythm:
             sub = "des notes frappées en rythme"
         head.add_widget(label(sub, size="13sp", color=theme.MUTED, halign="center"))

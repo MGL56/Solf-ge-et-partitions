@@ -2,7 +2,7 @@
 from kivy.animation import Animation
 from kivy.app import App
 from kivy.clock import Clock
-from kivy.graphics import Color, Ellipse, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Rectangle, RoundedRectangle
 from kivy.lang import Builder
 from kivy.metrics import dp
 from kivy.properties import (
@@ -711,19 +711,35 @@ class ChevronButton(ButtonBehavior, Widget):
                  cap="round")
 
 
-class ModeIcon(Widget):
-    """Petite icône dessinée sur une pastille arrondie (types d'exercice, partitions, aide).
+# Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur, pastille.
+MODE_ICONS = {
+    "timed": ("\ue492", "\ue493", theme.TEAL, theme.TEAL_SOFT),  # chronomètre
+    "scroll": ("\ue526", "\ue527", theme.TEAL, theme.TEAL_SOFT),  # flèche vers la gauche
+    "count": ("\ue47c", "\ue47d", theme.TEAL, theme.TEAL_SOFT),  # cible
+    "tempo": ("\ue2a8", "\ue2a9", theme.TEAL, theme.TEAL_SOFT),  # cœur : les vies
+    "path": ("\uecbe", "\uecbf", theme.TEAL, theme.TEAL_SOFT),  # marches
+    "notes": ("\ue340", "\ue341", theme.TEAL, theme.TEAL_SOFT),  # croches
+    "rhythm": ("\uec8e", "\uec8f", theme.PLUM, theme.PLUM_SOFT),  # métronome
+    "ear": ("\ue70c", "\ue70d", theme.PLUM, theme.PLUM_SOFT),  # oreille
+    "piano": ("\ue9c8", "\ue9c9", theme.PLUM, theme.PLUM_SOFT),  # touches
+    "scales": ("\ue298", "\ue299", theme.OCHRE, theme.OCHRE_SOFT),  # main : les doigtés
+    "book": ("\ue0e6", "\ue0e7", theme.OCHRE, theme.OCHRE_SOFT),  # livre ouvert
+    "score": ("\ue6aa", "\ue6ab", theme.ACCENT, theme.ACCENT_SOFT),  # partition
+    "stats": ("\ue156", "\ue157", theme.ACCENT, theme.ACCENT_SOFT),  # courbe
+    "plan": ("\ue712", "\ue713", theme.ACCENT, theme.ACCENT_SOFT),  # calendrier
+    "settings": ("\ue434", "\ue435", theme.ACCENT, theme.ACCENT_SOFT),  # curseurs
+}
 
-    ``kind`` : ``timed`` (sablier), ``scroll`` (notes qui défilent), ``count`` (liste de
-    notes), ``tempo`` (métronome), ``score`` (partition), ``path`` (parcours), ``help``
-    (point d'interrogation), ``piano`` (touches), ``notes`` (croches), ``book`` (livre
-    ouvert), ``stats`` (histogramme), ``plan`` (calendrier) ou
-    ``settings`` (curseurs de réglage).
+
+class ModeIcon(Widget):
+    """Icône à deux tons sur une pastille arrondie. ``kind`` : une clé de ``MODE_ICONS``.
+
+    ``color`` et ``tile`` remplacent les couleurs de l'icône (étape terminée, par exemple).
     """
 
     kind = StringProperty("")
-    color = ColorProperty(theme.ACCENT)
-    tile = ColorProperty(theme.ACCENT_SOFT)
+    color = ColorProperty(None, allownone=True)
+    tile = ColorProperty(None, allownone=True)
 
     def __init__(self, **kw):
         kw.setdefault("size_hint", (None, None))
@@ -734,108 +750,21 @@ class ModeIcon(Widget):
         self._draw()
 
     def _draw(self, *_):
-        from kivy.graphics import Line
+        from kivy.core.text import Label as CoreLabel
 
         self.canvas.clear()
+        if self.kind not in MODE_ICONS:
+            return
+        fill, stroke, color, tile = MODE_ICONS[self.kind]
+        color = self.color or color
         with self.canvas:
-            Color(*self.tile)
-            RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(12)])
-            Color(*self.color)
-            draw = getattr(self, f"_draw_{self.kind}", None)
-            if draw:
-                draw(Line, *self.center, dp(ICON_STROKE))
-
-    def _dot(self, x, y, r=dp(1.8)):
-        Ellipse(pos=(x - r, y - r), size=(r * 2, r * 2))
-
-    def _draw_timed(self, Line, cx, cy, lw):  # sablier
-        w, h = dp(6), dp(9)
-        for y in (cy - h, cy + h):
-            Line(points=[cx - w - dp(2), y, cx + w + dp(2), y], width=lw, cap="round")
-        for d in (-h, h):
-            Line(points=[cx - w, cy + d, cx, cy, cx + w, cy + d], width=lw, joint="round")
-
-    def _draw_scroll(self, Line, cx, cy, lw):  # notes qui défilent vers la gauche
-        for dx, dy in ((-7, 2), (0, 7), (7, 4)):
-            self._dot(cx + dp(dx), cy + dp(dy))
-        y = cy - dp(6)
-        Line(points=[cx + dp(9), y, cx - dp(9), y], width=lw, cap="round")
-        Line(points=[cx - dp(5.5), y + dp(3.5), cx - dp(9), y, cx - dp(5.5), y - dp(3.5)],
-             width=lw, cap="round", joint="round")
-
-    def _draw_count(self, Line, cx, cy, lw):  # liste de notes à trouver
-        for dy in (dp(6.5), 0, -dp(6.5)):
-            self._dot(cx - dp(8), cy + dy, dp(1.6))
-            Line(points=[cx - dp(2.5), cy + dy, cx + dp(9), cy + dy], width=lw, cap="round")
-
-    def _draw_tempo(self, Line, cx, cy, lw):  # métronome
-        w, h = dp(7.5), dp(9)
-        Line(points=[cx - w, cy - h, cx + w, cy - h, cx + w * 0.4, cy + h, cx - w * 0.4, cy + h],
-             width=lw, close=True, joint="round")
-        Line(points=[cx, cy - dp(4), cx + dp(8), cy + dp(6)], width=lw, cap="round")
-
-    def _draw_score(self, Line, cx, cy, lw):  # page portant une note
-        w, h, f = dp(7.5), dp(10), dp(4.5)
-        Line(points=[cx - w, cy - h, cx + w, cy - h, cx + w, cy + h - f, cx + w - f, cy + h,
-                     cx - w, cy + h], width=lw, close=True, joint="round")
-        self._dot(cx - dp(1), cy - dp(4), dp(2.2))
-        Line(points=[cx + dp(1), cy - dp(4), cx + dp(1), cy + dp(4)], width=lw, cap="round")
-
-    def _draw_path(self, Line, cx, cy, lw):  # marches montantes vers une note
-        s = dp(6)
-        x0, y0 = cx - 1.5 * s, cy - dp(8)
-        Line(points=[x0, y0, x0 + s, y0, x0 + s, y0 + s, x0 + 2 * s, y0 + s, x0 + 2 * s,
-                     y0 + 2 * s, x0 + 3 * s, y0 + 2 * s], width=lw, cap="round", joint="round")
-        self._dot(x0 + 2.5 * s, y0 + 2 * s + dp(4.5))
-
-    def _draw_piano(self, Line, cx, cy, lw):  # trois touches blanches, deux noires
-        w, h = dp(10), dp(8.5)
-        Line(rounded_rectangle=(cx - w, cy - h, 2 * w, 2 * h, dp(2.5)), width=lw)
-        for dx in (-w / 3, w / 3):
-            Line(points=[cx + dx, cy - h, cx + dx, cy - dp(1)], width=lw)
-            Line(points=[cx + dx, cy + dp(1), cx + dx, cy + h - dp(1.5)], width=dp(2))
-
-    def _draw_notes(self, Line, cx, cy, lw):  # deux croches reliées
-        x0, x1, y0, y1 = cx - dp(4), cx + dp(8), cy - dp(6.5), cy - dp(4.5)
-        for x, y in ((x0, y0), (x1, y1)):
-            self._dot(x - dp(2.4), y, dp(3))
-        Line(points=[x0, y0, x0, cy + dp(6), x1, cy + dp(8.5), x1, y1], width=lw,
-             cap="round", joint="round")
-
-    def _draw_book(self, Line, cx, cy, lw):  # livre ouvert
-        w, h = dp(10), dp(7)
-        for d in (-w, w):
-            Line(points=[cx, cy - h, cx + d, cy - h + dp(2.5), cx + d, cy + h + dp(1), cx,
-                         cy + h - dp(1.5)], width=lw, cap="round", joint="round")
-        Line(points=[cx, cy - h, cx, cy + h - dp(1.5)], width=lw, cap="round")
-
-    def _draw_stats(self, Line, cx, cy, lw):  # trois barres
-        base = cy - dp(8)
-        for dx, h in ((-7, 6), (0, 11), (7, 16)):
-            Line(points=[cx + dp(dx), base, cx + dp(dx), base + dp(h)], width=lw, cap="round")
-
-    def _draw_plan(self, Line, cx, cy, lw):  # calendrier, un jour marqué
-        w, h = dp(9), dp(8.5)
-        cy -= dp(1)
-        Line(rounded_rectangle=(cx - w, cy - h, 2 * w, 2 * h, dp(3)), width=lw)
-        Line(points=[cx - w, cy + dp(3.5), cx + w, cy + dp(3.5)], width=lw)
-        for dx in (-dp(4.5), dp(4.5)):
-            Line(points=[cx + dx, cy + h - dp(2), cx + dx, cy + h + dp(2)], width=lw, cap="round")
-        self._dot(cx + dp(4), cy - dp(3.5), dp(1.6))
-
-    def _draw_settings(self, Line, cx, cy, lw):  # deux curseurs de réglage
-        r, w = dp(2.8), dp(9)
-        for dy, dx in ((4.5, 3.5), (-4.5, -3.5)):
-            y, x = cy + dp(dy), cx + dp(dx)
-            Line(points=[cx - w, y, x - r, y], width=lw, cap="round")
-            Line(points=[x + r, y, cx + w, y], width=lw, cap="round")
-            Line(circle=(x, y, r), width=lw)
-
-    def _draw_help(self, Line, cx, cy, lw):  # point d'interrogation
-        Line(circle=(cx, cy, dp(10)), width=lw)
-        # Boucle du « ? » : de la gauche au bas en passant par le haut, puis la hampe.
-        r, y = dp(3), cy + dp(2.2)
-        Line(circle=(cx, y, r, -80, 150), width=lw, cap="round")
-        Line(points=[cx + r * 0.5, y - r * 0.866, cx, y - r * 1.25, cx, y - r * 1.6],
-             width=lw, cap="round", joint="round")
-        self._dot(cx, cy - dp(5.4), dp(1.1))
+            Color(*(self.tile or tile))
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[self.width * 0.27])
+            for char, alpha in ((fill, 0.28), (stroke, 1)):
+                text = CoreLabel(text=char, font_name="Icons", font_size=self.width * 0.64)
+                text.refresh()
+                tex = text.texture
+                Color(*theme.with_alpha(color, alpha))
+                Rectangle(texture=tex, size=tex.size,
+                          pos=(round(self.center_x - tex.width / 2),
+                               round(self.center_y - tex.height / 2)))

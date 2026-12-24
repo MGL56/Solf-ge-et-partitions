@@ -165,7 +165,7 @@ class SetupScreen(ScrollScreen):
         rows = self._ready_scores()
         if not rows:
             card.add_widget(label("Aucune partition dans la bibliothèque. Importez-en une depuis "
-                                  "« Lire et écouter une partition » sur l'accueil.",
+                                  "« Mes partitions » sur l'accueil.",
                                   size="13sp", color=MUTED))
             return
         card.add_widget(section("Morceau"))
@@ -245,7 +245,7 @@ class SetupScreen(ScrollScreen):
             card.add_widget(st)
             card.add_widget(section("Temps pour chaque note"))
             card.add_widget(self._segmented(BEATS, cfg.beats_per_note, lambda v: setattr(cfg, "beats_per_note", v)))
-            card.add_widget(section("Erreurs avant game over"))
+            card.add_widget(section("Nombre de vies"))
             card.add_widget(self._segmented(LIVES, cfg.max_errors, lambda v: setattr(cfg, "max_errors", v)))
             acc = SwitchRow("Accélération", "+4 battements/min à chaque page", active=cfg.accelerate)
             acc.bind(active=lambda _w, v: setattr(cfg, "accelerate", v))

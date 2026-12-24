@@ -539,10 +539,10 @@ class ScoreScreen(Screen):
         if not a.omr_configured():
             if versions:
                 self._show_message(f"Tempo {self.player.audio_tempo} : configurez le serveur "
-                                   "(engrenage de l'écran « Lire et écouter ») pour changer de tempo.")
+                                   "(engrenage de l'écran « Mes partitions ») pour changer de tempo.")
             else:
                 self._no_sound("Pour écouter la partition, configurez le serveur de "
-                               "conversion (engrenage de l'écran « Lire et écouter »).")
+                               "conversion (engrenage de l'écran « Mes partitions »).")
             return
         if self.row.get("audio_status") == lib.FAILED and self.row.get("audio_tempo") == wanted:
             self._audio_failed(versions)
@@ -742,13 +742,13 @@ class ScoreScreen(Screen):
         actions = []
         mscz = a.library.mscz_path(self.row)
         if mscz:
-            actions.append(("Exporter en .mscz",
+            actions.append(("Exporter pour MuseScore",
                             lambda: self._export(mscz, ".mscz", "application/octet-stream"), True))
         source = a.library.score_path(self.row)
         if source:
             ext = os.path.splitext(source)[1]
             mime = "application/vnd.recordare.musicxml" if ext == ".mxl" else "application/xml"
-            actions.append((f"Exporter en MusicXML ({ext})",
+            actions.append(("Exporter pour un autre logiciel (MusicXML)",
                             lambda: self._export(source, ext, mime), not mscz))
         if self.player is not None:
             path, tempo = self.player.audio_path, self.player.audio_tempo
@@ -757,7 +757,7 @@ class ScoreScreen(Screen):
                             False))
         actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True))
         if self.score is not None:
-            actions.insert(1, ("Apprendre cette partition", self._notebook, False))
+            actions.insert(1, ("Apprendre ce morceau", self._notebook, False))
             actions.insert(2, ("Faire une copie", self._duplicate, False))
             if a.library.is_edited(self.row["id"]):
                 actions.append(("Revenir à la version d'origine", self._restore, False))

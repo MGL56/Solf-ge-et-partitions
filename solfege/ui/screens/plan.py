@@ -15,7 +15,7 @@ FOLLOW_UPS = [(60, "1 h après"), (120, "2 h après"), (180, "3 h après")]
 
 
 class PlanScreen(ScrollScreen):
-    title = "Planning & rappels"
+    title = "Planning"
 
     def on_pre_enter(self, *_):
         self.plan = PracticePlan.from_dict(app().plan.to_dict())
@@ -27,7 +27,7 @@ class PlanScreen(ScrollScreen):
         c.clear_widgets()
 
         card = Card()
-        card.add_widget(label("Fixez vos jours de séance et un objectif : l'application vous le rappelle "
+        card.add_widget(label("Fixez vos jours de séance et un objectif : l'appli vous le rappelle "
                               "et suit si vous le respectez.", size="13sp", color=theme.MUTED))
         enabled = SwitchRow("Rappels activés", "Notification à l'heure choisie, les jours prévus",
                             active=p.enabled)
