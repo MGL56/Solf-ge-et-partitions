@@ -37,7 +37,7 @@ STATUS_STYLE = {
 RUBRICS = (
     ("score", "Mes partitions", "library"),
     ("piano", "Apprendre un morceau", "pieces"),
-    ("notes", "Exercices", "exercises"),
+    ("notes", "Exercices de solfège", "exercises"),
     ("book", "Théorie", "theory"),
 )
 

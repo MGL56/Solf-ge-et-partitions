@@ -1,4 +1,4 @@
-"""Exercices : tous les exercices, regroupés par ce qu'ils font travailler."""
+"""Exercices de solfège : tous les exercices, regroupés par ce qu'ils font travailler."""
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -106,7 +106,7 @@ def link_card(icon, title, desc, target, **kw):
 
 
 class ExercisesScreen(ScrollScreen):
-    title = "Exercices"
+    title = "Exercices de solfège"
 
     def __init__(self, **kw):
         super().__init__(**kw)
