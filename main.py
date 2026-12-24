@@ -72,12 +72,6 @@ class PianoNotesApp(App):
     def build(self):
         Window.clearcolor = theme.PAPER
         Window.bind(on_keyboard=self._on_keyboard)
-        # DIAGNOSTIC temporaire (appuis perdus sur téléphone) : adb logcat -s python
-        Window.bind(on_touch_down=lambda _w, t: Logger.info(
-            f"Fenetre: down {t.device} id={t.uid} pos={tuple(round(v) for v in t.pos)} "
-            f"taille={Window.size} systeme={Window.system_size}"))
-        Window.bind(on_touch_up=lambda _w, t: Logger.info(
-            f"Fenetre: up {t.device} id={t.uid} duree={t.time_end - t.time_start:.3f}s"))
         data_dir = os.environ.get("SOLFEGE_DATA_DIR", self.user_data_dir)
         os.makedirs(data_dir, exist_ok=True)
         self.data_dir = data_dir
