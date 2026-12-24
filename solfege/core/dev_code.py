@@ -1,0 +1,191 @@
+"""Mode test : télécharge le code Python d'une branche GitHub (voir ``launcher.py``).
+
+Seuls le Python et les ressources se remplacent ainsi. Le code Java, les permissions et les
+bibliothèques sont figés dans l'APK : ``native_id`` résume ces fichiers, pour savoir quand
+il faut recompiler.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import time
+import zipfile
+from typing import Optional
+from urllib import error, parse, request
+
+from .omr_client import _ssl_context
+
+REPO = "MGL56/Solf-ge-et-partitions"
+MAIN = "main"
+APK_PAGE = f"https://github.com/{REPO}/actions/workflows/apk.yml"
+CODE = ("main.py", "solfege/", "assets/")
+NATIVE = ("buildozer.spec", "p4a_hook.py", "android_src/", "recipes/")
+NATIVE_FILE = os.path.join("assets", "native.txt")  # écrit à la compilation de l'APK
+
+
+class DevCodeError(Exception):
+    """Message lisible par l'utilisateur."""
+
+
+# -------------------------------------------------------------------- GitHub
+def _get(url: str, timeout: float = 60.0) -> bytes:
+    req = request.Request(url, headers={"User-Agent": "lecture-de-notes"})
+    try:
+        with request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
+            return resp.read()
+    except error.HTTPError as exc:
+        if exc.code == 404:
+            raise DevCodeError("Branche introuvable sur GitHub (supprimée ?).") from exc
+        if exc.code in (403, 429):
+            raise DevCodeError("GitHub limite les demandes : réessayez dans une heure.") from exc
+        raise DevCodeError(f"Erreur de GitHub ({exc.code}).") from exc
+    except OSError as exc:
+        raise DevCodeError(f"GitHub injoignable ({getattr(exc, 'reason', exc)}).") from exc
+
+
+def branches() -> list[str]:
+    """Branches du dépôt, ``main`` en tête."""
+    try:
+        data = json.loads(_get(f"https://api.github.com/repos/{REPO}/branches?per_page=100", 20))
+        names = [b["name"] for b in data]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise DevCodeError("Réponse de GitHub illisible.") from exc
+    return sorted(names, key=lambda n: (n != MAIN, n))
+
+
+def download(branch: str) -> bytes:
+    return _get(f"https://codeload.github.com/{REPO}/zip/refs/heads/{parse.quote(branch)}")
+
+
+# ------------------------------------------------------------------- contenu
+def native_id(files: dict[str, bytes]) -> str:
+    """Empreinte de ce qui demande un nouvel APK. Le numéro de version ne compte pas."""
+    digest = hashlib.sha256()
+    for name in sorted(files):
+        if not name.startswith(NATIVE) or "__pycache__" in name:
+            continue
+        data = files[name]
+        if name == "buildozer.spec":
+            data = b"\n".join(line for line in data.splitlines()
+                              if line.split(b"=")[0].strip() != b"version")
+        digest.update(f"{name}\0{len(data)}\0".encode())
+        digest.update(data)
+    return digest.hexdigest()[:16]
+
+
+def native_id_of_tree(root: str) -> str:
+    files = {}
+    for entry in NATIVE:
+        path = os.path.join(root, entry)
+        if os.path.isfile(path):
+            paths = [path]
+        else:
+            paths = [os.path.join(d, n) for d, _dirs, names in os.walk(path) for n in names]
+        for p in paths:
+            with open(p, "rb") as f:
+                files[os.path.relpath(p, root).replace(os.sep, "/")] = f.read()
+    return native_id(files)
+
+
+def unpack(archive: bytes) -> tuple[str, dict[str, bytes]]:
+    """Commit et fichiers utiles d'une archive GitHub, chemins relatifs au dépôt."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as z:
+            sha = z.comment.decode("ascii", "replace")
+            files = {}
+            for info in z.infolist():
+                name = info.filename.partition("/")[2]  # sans le dossier « dépôt-branche »
+                if info.is_dir() or not name.startswith(CODE + NATIVE):
+                    continue
+                if ".." in name.split("/"):
+                    raise DevCodeError("Archive de GitHub invalide.")
+                files[name] = z.read(info)
+    except zipfile.BadZipFile as exc:
+        raise DevCodeError("Téléchargement incomplet : réessayez.") from exc
+    if "main.py" not in files or not sha.isalnum():
+        raise DevCodeError("Archive de GitHub invalide.")
+    return sha, files
+
+
+# -------------------------------------------------------------- installation
+class DevCode:
+    """Code téléchargé, dans ``<dossier privé>/dev_code``."""
+
+    def __init__(self, private_dir: str, app_dir: str):
+        self.root = os.path.join(private_dir, "dev_code")
+        self.app_dir = app_dir
+
+    @property
+    def state(self) -> dict:
+        try:
+            with open(os.path.join(self.root, "state.json"), encoding="utf-8") as f:
+                state = json.load(f)
+            return state if isinstance(state, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, state: dict):
+        os.makedirs(self.root, exist_ok=True)
+        tmp = os.path.join(self.root, "state.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        os.replace(tmp, os.path.join(self.root, "state.json"))
+
+    def _read_app(self, name: str) -> str:
+        try:
+            with open(os.path.join(self.app_dir, name), encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    def needs_apk(self, files: dict[str, bytes]) -> bool:
+        """Vrai si ces fichiers demandent un autre APK que celui installé."""
+        installed = self._read_app(NATIVE_FILE)
+        return bool(installed) and installed != native_id(files)
+
+    def install(self, branch: str, sha: str, files: dict[str, bytes]):
+        """Prépare ce code pour le prochain lancement ; celui qui tourne n'est pas touché."""
+        if "solfege/core/dev_code.py" not in files:  # on ne pourrait plus en revenir
+            raise DevCodeError("Cette branche est trop ancienne pour le mode test.")
+        for name, data in files.items():
+            if name.endswith(".py") and name.startswith(CODE):
+                try:
+                    compile(data, name, "exec")
+                except (SyntaxError, ValueError) as exc:
+                    raise DevCodeError(f"Ce code contient une erreur ({name} : {exc}).") from exc
+        folder = f"{sha[:12]}-{time.time_ns()}"
+        tmp = os.path.join(self.root, folder + ".tmp")
+        try:
+            for name, data in files.items():
+                if name.startswith(CODE):
+                    path = os.path.join(tmp, *name.split("/"))
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "wb") as f:
+                        f.write(data)
+            os.replace(tmp, os.path.join(self.root, folder))
+        except OSError as exc:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise DevCodeError(f"Enregistrement impossible ({exc}).") from exc
+        self._write({"dir": folder, "sha": sha, "branch": branch, "time": time.time(),
+                     "apk": self._read_app("private.version")})
+
+    def confirm(self):
+        """L'appli s'est affichée : ce code est bon à garder."""
+        state = self.state
+        if state.get("started") and not state.get("ok"):
+            state["ok"] = True
+            state.pop("error", None)
+            self._write(state)
+
+    def remove(self):
+        """Revient au code de l'APK au prochain lancement."""
+        self._write({})
+
+
+def current() -> Optional[DevCode]:
+    """Mode test de l'appli installée, ``None`` sur ordinateur."""
+    private, app_dir = os.environ.get("ANDROID_PRIVATE"), os.environ.get("ANDROID_ARGUMENT")
+    return DevCode(private, app_dir) if private and app_dir else None
