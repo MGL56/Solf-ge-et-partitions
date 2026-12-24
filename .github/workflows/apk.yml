@@ -33,8 +33,9 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          # La version de l'appli ne compte pas : la changer ne refait pas l'image.
-          key=$( { grep -v '^version *=' buildozer.spec
+          # Version, icônes et listes de fichiers ne comptent pas : elles ne refont pas l'image.
+          spec=$(python3 tools/native_id.py --spec)
+          key=$( { echo "$spec"
                    cat .github/android/Dockerfile .github/android/compile.sh build_apk.sh p4a_hook.py
                    find recipes -type f | sort | xargs cat; } | sha256sum | cut -c1-16)
           image="ghcr.io/${GITHUB_REPOSITORY,,}/apk-builder:$key"
