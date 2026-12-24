@@ -225,6 +225,19 @@ def test_write_any_octave_and_exact():
     assert ex.answer_note(q.note, now=2.0).kind == "correct"
 
 
+def test_accepts_does_not_judge():
+    from solfege.core.exercise import WRITE
+
+    ex = make(COUNT, note_count=3, page_size=3, task=WRITE)
+    q = ex.current
+    assert ex.accepts(q.note) and ex.accepts(Note(q.note.step + 7))
+    assert not ex.accepts(Note(q.note.step + 1))
+    assert ex.current is q and q.errors == 0 and ex.error_count == 0
+
+    ex = make(COUNT, note_count=3, page_size=3, task=WRITE, exact_octave=True)
+    assert ex.accepts(ex.current.note) and not ex.accepts(Note(ex.current.note.step + 7))
+
+
 def test_write_tempo_wrong_costs_a_life():
     from solfege.core.exercise import WRITE
 
