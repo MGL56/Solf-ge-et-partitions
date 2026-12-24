@@ -7,7 +7,7 @@ fichiers: solfege/core/storage.py solfege/core/pieces.py solfege/ui/screens/stat
 maj: 2026-12-24 17:00
 ---
 
-# 044 · Progrès : statistiques du solfège et des morceaux
+# 045 · Progrès : statistiques du solfège et des morceaux
 
 **Fait** · évolution · mis à jour le 2026-12-24 17:00
 
