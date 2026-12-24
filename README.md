@@ -2,8 +2,8 @@
 
 Application Android écrite en Python avec [Kivy](https://kivy.org). Elle fonctionne
 hors ligne : toutes les données (séances, statistiques, planning, partitions) sont stockées
-sur le téléphone. Seuls la conversion des photos et des PDF de partitions et le rendu de leur
-son passent par un serveur, le vôtre (voir [omr_server/README.md](omr_server/README.md)).
+sur le téléphone. Seule la conversion des photos et des PDF de partitions passe par un serveur,
+le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
