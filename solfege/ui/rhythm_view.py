@@ -9,7 +9,9 @@ from fractions import Fraction
 from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, Rectangle
 from kivy.metrics import dp
-from kivy.properties import DictProperty, ListProperty, ObjectProperty
+from kivy.properties import (
+    BooleanProperty, DictProperty, ListProperty, NumericProperty, ObjectProperty,
+)
 from kivy.uix.widget import Widget
 
 from ..core.rhythm import BEATS_PER_MEASURE
@@ -19,7 +21,7 @@ from .staff import glyph
 HEAD = {4: "\uE0A2", 2: "\uE0A3", 1: "\uE0A4", Fraction(1, 2): "\uE0A4"}
 REST = {4: "\uE4E3", 2: "\uE4E4", 1: "\uE4E5", Fraction(1, 2): "\uE4E6"}
 FLAG_8TH_UP = "\uE240"
-TIME_4 = "\uE084"
+TIME_DIGIT = 0xE080  # chiffres du chiffrage : 0 à 9
 NOTEHEAD_WIDTH = 1.18
 STEM = 0.12
 STEM_ANCHOR_Y = 0.168
@@ -31,13 +33,16 @@ LINE = 0.13
 class RhythmView(Widget):
     measures = ListProperty([])  # [[Figure, …], …]
     colors = DictProperty({})  # (mesure, index) → couleur
+    beats = NumericProperty(BEATS_PER_MEASURE)  # noires par mesure
+    signature = BooleanProperty(True)  # affiche le chiffrage
     cursor = ObjectProperty(None, allownone=True)  # en noires depuis le début de la 1re mesure
 
     def __init__(self, **kw):
         super().__init__(**kw)
         self._trigger = Clock.create_trigger(self.redraw, -1)
         self.bind(pos=self._trigger, size=self._trigger, measures=self._trigger,
-                  colors=self._trigger, cursor=self._trigger)
+                  colors=self._trigger, cursor=self._trigger, beats=self._trigger,
+                  signature=self._trigger)
 
     # ------------------------------------------------------------ mise en page
     @property
@@ -55,9 +60,9 @@ class RhythmView(Widget):
         """Abscisse d'une position (en noires depuis le début de la 1re mesure)."""
         s = self.space
         left, width = self._layout()
-        m = min(int(beat // BEATS_PER_MEASURE), max(0, len(self.measures) - 1))
+        m = min(int(beat // self.beats), max(0, len(self.measures) - 1))
         inner = width - 2.6 * s
-        return left + m * width + 1.2 * s + (beat - m * BEATS_PER_MEASURE) / BEATS_PER_MEASURE * inner
+        return left + m * width + 1.2 * s + (beat - m * self.beats) / self.beats * inner
 
     # ----------------------------------------------------------------- dessin
     def redraw(self, *_):
@@ -70,8 +75,8 @@ class RhythmView(Widget):
         with self.canvas:
             Color(*theme.INK)
             Rectangle(pos=(self.x + 0.4 * s, y - LINE * s / 2), size=(self.right - self.x - 0.8 * s, LINE * s))
-            tex, base = glyph(TIME_4, 4 * s)
-            for dy in (1, -1):
+            for dy, digit in ((1, int(self.beats)), (-1, 4)) if self.signature else ():
+                tex, base = glyph(chr(TIME_DIGIT + digit), 4 * s)
                 Rectangle(texture=tex, pos=(self.x + 1.2 * s, y + dy * s - base), size=tex.size)
             for m in range(len(self.measures) + 1):
                 bx = left + m * width - (0 if m < len(self.measures) else 0.3 * s)
@@ -93,7 +98,7 @@ class RhythmView(Widget):
         pos = Fraction(0)
         stems = {}
         for i, f in enumerate(measure):
-            x = self.beat_x(m * BEATS_PER_MEASURE + float(pos))
+            x = self.beat_x(m * self.beats + float(pos))
             Color(*self.colors.get((m, i), theme.INK))
             if f.rest:
                 tex, base = glyph(REST[f.base], 4 * s)

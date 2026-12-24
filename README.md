@@ -21,7 +21,7 @@ le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 ## Fonctionnalités
 
 L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
-morceau**, **Exercices** et **Aide-mémoire** (pour l'instant, les notes sur la portée).
+morceau**, **Exercices** et **Théorie** (un cours pas à pas, depuis zéro).
 En dessous : l'objectif du jour, la semaine en cours et la séance du jour, puis les
 progrès, le planning et les réglages.
 
@@ -140,7 +140,12 @@ progrès, le planning et les réglages.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
   déjà rendus) est installée au premier lancement : elle s'écoute sans serveur.
-- **Aide-mémoire** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
+- **Théorie** : 18 leçons courtes en 5 chapitres (clavier et portée, rythme, tonalités,
+  intervalles et accords, lecture d'une partition). Les portées, claviers et rythmes se
+  touchent et s'écoutent. Chaque leçon finit par 5 questions tirées au hasard (4 bonnes
+  réponses pour la valider) et propose l'exercice de l'appli qui va avec. Le contenu est dans
+  `solfege/core/theory.py`.
+- **Aide-mémoire** (dans Théorie) : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
   pendant un exercice. Les marges des barres système d'Android 15 (edge-to-edge) sont
