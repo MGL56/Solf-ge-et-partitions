@@ -13,6 +13,7 @@ from .. import theme
 from ..dev_card import DevCard
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
+from .catalogue import LinkCard
 from .exercise import MANUAL, write_delay_setting
 
 INPUT_HELP = {
@@ -100,6 +101,9 @@ class SettingsScreen(ScrollScreen):
         dev = dev_code.current()
         if dev:
             c.add_widget(DevCard(dev))
+
+        c.add_widget(LinkCard("Aide et suggestions", "Proposer une idée, signaler un problème, "
+                              "questions courantes", lambda: a.go("support")))
 
         card = Card()
         card.add_widget(section("À propos"))

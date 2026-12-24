@@ -26,7 +26,7 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import backup, crash, dev_code, library, theory
+from solfege.core import backup, crash, dev_code, library, support, theory
 from solfege.core.catalogue import Catalogue
 from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
@@ -61,6 +61,7 @@ from solfege.ui.screens.score import ScoreScreen  # noqa: E402
 from solfege.ui.screens.settings import SettingsScreen  # noqa: E402
 from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
+from solfege.ui.screens.support import SupportScreen  # noqa: E402
 from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
 from solfege.ui.widgets import confirm  # noqa: E402
 
@@ -112,6 +113,7 @@ class PianoNotesApp(App):
                        ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
                        StatsScreen(name="stats"), PlanScreen(name="plan"),
                        SettingsScreen(name="settings"), HelpScreen(name="help"),
+                       SupportScreen(name="support"),
                        CatalogueScreen(name="catalogue"),
                        CatalogueSourcesScreen(name="catalogue_sources"),
                        LibraryScreen(name="library"), ScoreScreen(name="score"),
@@ -150,7 +152,12 @@ class PianoNotesApp(App):
 
     # ------------------------------------------------------------ plantages
     def _crash_context(self) -> str:
-        parts = [crash_report.device(), f"écran {self.sm.current if self.sm else 'démarrage'}"]
+        return f"{self._version()} · écran {self.sm.current if self.sm else 'démarrage'}"
+
+    @staticmethod
+    def _version() -> str:
+        """Version de l'appli, téléphone et code du mode test, pour les messages reçus."""
+        parts = [crash_report.device()]
         dev = dev_code.current()
         if dev and "SOLFEGE_CODE_DIR" in os.environ:
             parts.append(f"mode test {dev.state.get('branch')} {dev.state.get('sha', '')[:7]}")
@@ -170,6 +177,16 @@ class PianoNotesApp(App):
                 "modèle du téléphone et l'erreur, mais ni vos statistiques ni vos partitions.",
                 [("Envoyer le rapport", send, True),
                  ("Ne pas envoyer", self.crashes.clear, False)])
+
+    def write_to_support(self, topic) -> bool:
+        """Prépare un message sur ``topic`` (voir ``core/support.py``). Faux si rien ne s'ouvre."""
+        try:
+            version = self._version()
+        except Exception as exc:  # le message compte plus que la version
+            Logger.warning(f"Aide : version inconnue ({exc})")
+            version = "Version inconnue"
+        return crash_report.share(f"Lecture de notes : {topic.subject.lower()}",
+                                  support.message(topic, version))
 
     # ----------------------------------------------------------- sauvegarde
     def refresh_backup(self):

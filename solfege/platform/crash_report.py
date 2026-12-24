@@ -1,10 +1,12 @@
-"""Rapport de plantage : version et téléphone, et partage par l'appli de son choix."""
+"""Messages à l'auteur (rapport de plantage, suggestions) : version et téléphone, et envoi."""
 from __future__ import annotations
 
 import sys
 
 from kivy.logger import Logger
 from kivy.utils import platform
+
+from ..core import support
 
 IS_ANDROID = platform == "android"
 
@@ -22,7 +24,8 @@ def device() -> str:
 
 
 def share(subject: str, text: str) -> bool:
-    """Ouvre le partage d'Android (e-mail, messagerie…) ; copie le texte sur ordinateur."""
+    """Ouvre un e-mail prêt à envoyer à l'adresse de contact, sinon le partage d'Android ;
+    copie le texte sur ordinateur."""
     try:
         if not IS_ANDROID:
             from kivy.core.clipboard import Clipboard
@@ -33,6 +36,15 @@ def share(subject: str, text: str) -> bool:
 
         activity = autoclass("org.kivy.android.PythonActivity").mActivity
         Intent = autoclass("android.content.Intent")
+        if support.CONTACT_EMAIL:
+            uri = autoclass("android.net.Uri").parse(
+                support.mailto(support.CONTACT_EMAIL, subject, text))
+            try:
+                activity.startActivity(Intent(Intent.ACTION_SENDTO, uri))
+                return True
+            except Exception as exc:  # aucune appli d'e-mail
+                Logger.warning(f"Rapport : pas d'e-mail ({exc})")
+                text = f"À envoyer à {support.CONTACT_EMAIL}\n\n{text}"
         intent = Intent(Intent.ACTION_SEND)
         intent.setType("text/plain")
         intent.putExtra(Intent.EXTRA_SUBJECT, subject)
