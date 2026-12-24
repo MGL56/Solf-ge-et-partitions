@@ -66,8 +66,16 @@ def day_status(plan: PracticePlan, minutes: Mapping[str, float], day: date, toda
 
 
 def week_statuses(plan: PracticePlan, minutes: Mapping[str, float], today: date) -> list[str]:
+    """État des sept jours de la semaine. Les jours d'avant la première séance ne comptent pas
+    comme manqués : l'appli n'était peut-être pas encore installée."""
     monday = today - timedelta(days=today.weekday())
-    return [day_status(plan, minutes, monday + timedelta(days=i), today) for i in range(7)]
+    first = min(minutes, default=today.isoformat())
+    out = []
+    for i in range(7):
+        day = monday + timedelta(days=i)
+        status = day_status(plan, minutes, day, today)
+        out.append(REST if status == MISSED and day.isoformat() < first else status)
+    return out
 
 
 def streak(plan: PracticePlan, minutes: Mapping[str, float], today: date) -> int:

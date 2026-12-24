@@ -101,6 +101,7 @@ class ExerciseConfig:
     score_order: int = 0  # partition : 0 au hasard, 1 main droite / 2 main gauche dans l'ordre
     path: str = ""  # parcours : piste (voir path.TRACKS), vide hors parcours
     level: int = 0  # parcours : niveau travaillé
+    focus: tuple = ()  # notes à renforcer (clé, degré) : elles et leurs voisines seulement
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -112,6 +113,8 @@ class ExerciseConfig:
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         if "clefs" in known:
             known["clefs"] = tuple(known["clefs"])
+        if "focus" in known:
+            known["focus"] = tuple(tuple(f) for f in known["focus"])
         return cls(**known)
 
 
