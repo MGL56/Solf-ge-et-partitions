@@ -1,5 +1,5 @@
 """Fenêtre des réglages du serveur de conversion PDF (ouverte par l'engrenage
-de l'écran Partitions)."""
+de l'écran « Lire et écouter »)."""
 import threading
 
 from kivy.clock import Clock

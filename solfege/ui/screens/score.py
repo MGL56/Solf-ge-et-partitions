@@ -539,10 +539,10 @@ class ScoreScreen(Screen):
         if not a.omr_configured():
             if versions:
                 self._show_message(f"Tempo {self.player.audio_tempo} : configurez le serveur "
-                                   "(engrenage de l'écran Partitions) pour changer de tempo.")
+                                   "(engrenage de l'écran « Lire et écouter ») pour changer de tempo.")
             else:
                 self._no_sound("Pour écouter la partition, configurez le serveur de "
-                               "conversion (engrenage de l'écran Partitions).")
+                               "conversion (engrenage de l'écran « Lire et écouter »).")
             return
         if self.row.get("audio_status") == lib.FAILED and self.row.get("audio_tempo") == wanted:
             self._audio_failed(versions)

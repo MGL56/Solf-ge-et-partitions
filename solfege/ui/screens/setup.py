@@ -165,7 +165,7 @@ class SetupScreen(ScrollScreen):
         rows = self._ready_scores()
         if not rows:
             card.add_widget(label("Aucune partition dans la bibliothèque. Importez-en une depuis "
-                                  "« Partitions : lire et écouter » sur l'accueil.",
+                                  "« Lire et écouter une partition » sur l'accueil.",
                                   size="13sp", color=MUTED))
             return
         card.add_widget(section("Morceau"))

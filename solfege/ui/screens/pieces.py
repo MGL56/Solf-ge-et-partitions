@@ -1,4 +1,4 @@
-"""Apprendre une partition : morceaux, passages d'un morceau, travail d'un passage."""
+"""Travailler une partition : morceaux, passages d'un morceau, travail d'un passage."""
 import threading
 import time
 from datetime import date
@@ -196,7 +196,7 @@ def ask_source():
 class PiecesScreen(ScrollScreen):
     """Morceaux à apprendre. L'engrenage choisit comment le piano est écouté."""
 
-    title = "Apprendre une partition"
+    title = "Travailler une partition"
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -284,7 +284,7 @@ class NotebookScreen(ScrollScreen):
     """Passages d'un morceau à travailler, main par main. L'engrenage affiche à la place les réglages du
     morceau : tempo visé, découpage, retrait."""
 
-    title = "Apprendre une partition"
+    title = "Travailler une partition"
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -704,7 +704,7 @@ class PassageScreen(PracticeScreen):
             return
         if self.player is None and not self._load_player():
             self._say("Pas encore de son pour ce morceau : ouvrez-le une fois dans "
-                      "Partitions pour le créer.", theme.WARN)
+                      "« Lire et écouter » pour le créer.", theme.WARN)
             return
         self._segments = listen_segments(self.player.timeline, self.passage["first"], self.last)
         if not self._segments:

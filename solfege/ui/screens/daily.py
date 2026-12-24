@@ -135,9 +135,9 @@ class DailyScreen(ScrollScreen):
             c.add_widget(self._card(i, step, i == current))
         if not any(s["kind"] == daily.PASSAGE for s in session["steps"]):
             card = Card()
-            card.add_widget(label("Choisissez une partition à apprendre : la séance comprendra "
+            card.add_widget(label("Choisissez une partition à travailler : la séance comprendra "
                                   "aussi un passage à travailler.", size="13sp", color=theme.MUTED))
-            card.add_widget(secondary("Apprendre une partition", lambda: a.go("pieces"), height=dp(44)))
+            card.add_widget(secondary("Travailler une partition", lambda: a.go("pieces"), height=dp(44)))
             c.add_widget(card)
         if current is None:
             self.set_footer(primary("Accueil", lambda: a.go("home", history=False), height=dp(54)))

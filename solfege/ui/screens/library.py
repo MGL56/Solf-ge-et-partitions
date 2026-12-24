@@ -70,7 +70,7 @@ class ScoreCard(ButtonBehavior, Card):
 
 
 class LibraryScreen(ScrollScreen):
-    title = "Partitions"
+    title = "Lire et écouter"
 
     def __init__(self, **kw):
         super().__init__(**kw)

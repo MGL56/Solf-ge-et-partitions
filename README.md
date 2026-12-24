@@ -19,6 +19,9 @@ sur le téléphone. Seule la conversion des PDF de partitions passe par un serve
 
 ## Fonctionnalités
 
+L'accueil propose quatre rubriques : **Lire et écouter une partition**, **Travailler une
+partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les notes sur la portée).
+
 - **Clés** : sol, fa, ou les deux (système de piano avec accolade).
 - **Étendue** : 1 octave (la portée seule), 2 octaves (jusqu'à 2 lignes supplémentaires) ou
   3 octaves (jusqu'à 4).
@@ -61,7 +64,7 @@ sur le téléphone. Seule la conversion des PDF de partitions passe par un serve
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
-- **Apprendre une partition** : une partition est découpée en passages (modifiables),
+- **Travailler une partition** : une partition est découpée en passages (modifiables),
   travaillés en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,
   par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
   portée. L'appli propose le passage à travailler maintenant. « Commencer » lance un
@@ -207,7 +210,7 @@ ordinateur, le serveur de conversion peut tourner en local :
 ```bash
 cd omr_server && docker build -t omr-server .
 docker run --rm -p 127.0.0.1:8000:8000 -e OMR_TOKEN=$(openssl rand -hex 16) omr-server
-# Dans l'appli, engrenage de l'écran Partitions : adresse http://127.0.0.1:8000, jeton ci-dessus
+# Dans l'appli, engrenage de l'écran « Lire et écouter » : adresse http://127.0.0.1:8000, jeton ci-dessus
 ```
 
 ## Compiler l'APK Android
