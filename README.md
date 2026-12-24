@@ -2,25 +2,28 @@
 
 Application Android écrite en Python avec [Kivy](https://kivy.org). Elle fonctionne
 hors ligne : toutes les données (séances, statistiques, planning, partitions) sont stockées
-sur le téléphone. Seule la conversion des PDF de partitions passe par un serveur, le vôtre
-(voir [omr_server/README.md](omr_server/README.md)).
+sur le téléphone. Seuls la conversion des photos et des PDF de partitions et le rendu de leur
+son passent par un serveur, le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
 <p align="center">
-  <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : objectif du jour et liste des exercices">
+  <img src="docs/presentation/ecran12.png" width="30%" alt="Accueil : les quatre rubriques, l'objectif du jour et la séance guidée">
+  <img src="docs/presentation/ecran13.png" width="30%" alt="Exercices de solfège : lecture ou écriture, parcours, modes et rythme">
   <img src="docs/presentation/ecran3.png" width="30%" alt="Exercice de lecture en clé de sol avec le clavier de réponse">
-  <img src="docs/presentation/ecran8.png" width="30%" alt="Statistiques : maîtrise note par note sur la portée">
 </p>
 <p align="center">
   <img src="docs/presentation/ecran10.png" width="30%" alt="Partitions : bibliothèque avec la partition d'exemple">
   <img src="docs/presentation/ecran11.png" width="30%" alt="Partition d'exemple regravée sur deux portées, avec le lecteur">
+  <img src="docs/presentation/ecran8.png" width="30%" alt="Statistiques : maîtrise note par note sur la portée">
 </p>
 
 ## Fonctionnalités
 
 L'accueil propose quatre rubriques : **Lire et écouter une partition**, **Travailler une
 partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les notes sur la portée).
+En dessous : l'objectif du jour, la semaine en cours et la séance guidée, puis les
+statistiques, le planning et les réglages.
 
 - **Clés** : sol, fa, ou les deux (système de piano avec accolade).
 - **Étendue** : 1 octave (la portée seule), 2 octaves (jusqu'à 2 lignes supplémentaires) ou
@@ -38,7 +41,8 @@ partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les note
   2 au-dessus et au-dessous de la portée). Toute octave est acceptée, ou la hauteur exacte
   (« Sol4 ») si l'option est activée dans les Réglages.
   Pendant le délai de validation (anneau), si la note est juste, on peut toucher la portée
-  ailleurs pour écrire directement la suivante.
+  ailleurs pour écrire directement la suivante. Ce délai se règle (aucun, de 0,5 à 1,2 s, ou
+  validation manuelle).
 - **Réponse** (lecture) sur un clavier de piano d'une octave (noms des notes affichables ou non,
   notation Do Ré Mi ou C D E). La note trouvée est jouée (son de piano rendu par MuseScore).
   Avec l'option « Lecture : hauteur exacte », le clavier couvre toute l'étendue de
@@ -50,13 +54,16 @@ partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les note
   ou dans l'ordre, main droite ou main gauche, page après page comme un déchiffrage.
 - **Oreille** : la note est jouée sans être montrée (précédée du Do4 de référence si
   souhaité), on la retrouve au clavier ; elle s'affiche sur la portée une fois trouvée.
+  Le **parcours à l'oreille** avance par niveaux : Do, Mi, Sol d'abord, puis toute la gamme et
+  les touches noires.
 - **Lecture rythmique** : mesures à 4/4 (noires et blanches, puis croches, puis notes
   pointées et silences) à frapper sur la pulsation du métronome, après un compte à
   rebours ; chaque note passe en vert ou en rouge, écart moyen et précision en fin de
   séance.
 - **Clavier MIDI ou micro** (Réglages, « Répondre avec ») : jouer la réponse sur un clavier
   MIDI branché en USB (aussi en lecture rythmique) ou sur un vrai piano, reconnu au micro
-  (une note à la fois, détection de hauteur YIN en Java). Le son de l'appli est alors coupé.
+  (une note à la fois, détection de hauteur YIN en Java ; pas pour
+  l'oreille ni le rythme). Le son de l'appli est alors coupé.
   « Tester le micro ou le clavier MIDI » affiche les notes entendues.
 - **Séance guidée du jour** : 10, 15, 20 ou 30 minutes réparties entre une gamme, les notes à
   renforcer, du rythme et un passage d'une partition à apprendre, choisis d'après le suivi. Les étapes
@@ -109,7 +116,7 @@ partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les note
 - **Planning & rappels** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
-  recadrage et perspective, plusieurs pages ; ou photos de la galerie) ou PDF, convertis par votre serveur
+  recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, convertis par votre serveur
   ([Audiveris](https://github.com/Audiveris/audiveris) puis MuseScore) en partition
   MusicXML et en fichier MuseScore `.mscz`. Import direct de fichiers MusicXML
   (`.mxl`/`.musicxml`). La partition est regravée pour l'écran du téléphone (accords,
@@ -133,7 +140,7 @@ partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les note
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
   déjà rendus) est installée au premier lancement : elle s'écoute sans serveur.
-- **Aide** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
+- **Théorie** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
   pendant un exercice. Les marges des barres système d'Android 15 (edge-to-edge) sont
@@ -176,6 +183,7 @@ solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
 solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
+solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
 solfege/platform/phone_render.py fabrication du son d'une partition en tâche de fond
 solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)
@@ -184,10 +192,15 @@ assets/sounds/                sons des exercices (piano MuseScore, effets synth�
 assets/piano/                 notes de piano longues (une touche sur trois), pour le son des partitions
 tools/gen_piano_samples.py    rend les notes de assets/sounds et assets/piano avec MuseScore (image Docker du serveur)
 tools/gen_sounds.py           régénère les effets (et les notes absentes) de assets/sounds
+tools/screenshots.py          captures d'écran de l'appli (README et présentation)
+tools/ticket.py, tickets/     suivi du développement : tickets et idées
+tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
 android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
-                              ScanHelper.java (scanner de documents ML Kit)
+                              ScanHelper.java (scanner de documents ML Kit), MidiInput.java et
+                              MicInput.java (entrées), PitchDetector.java, ChordDetector.java et
+                              NoteTracker.java (reconnaissance des notes au micro)
 omr_server/                   serveur de conversion PDF → partition (Docker, à déployer sur un VPS)
 p4a_hook.py                   déclare le receiver dans l'AndroidManifest
 recipes/kivy/                 recette Kivy allégée pour python-for-android
@@ -210,7 +223,10 @@ uv pip install --python .venv/bin/python "kivy[base]==2.3.1" pytest
 Raccourcis avec [Task](https://taskfile.dev) (`task --list` pour tout voir) :
 `task t` (tests), `task r` (lancer l'appli), `task b` (APK), `task i` (installer sur le
 téléphone), `task d` (compiler + installer + lancer), `task log` (journaux Android),
-`task sr` (serveur OMR local), `task st` (tests du serveur), `task demo` (site en local).
+`task sr` (serveur OMR local), `task st` (tests du serveur), `task demo` (site en local),
+`task k` (tickets), `task idea -- "..."` (noter une idée).
+
+Le développement est suivi dans `tickets/` ; les règles sont dans [CLAUDE.md](CLAUDE.md).
 
 Les rappels ne sont actifs que sur Android ; sur ordinateur, le planning et le suivi
 fonctionnent mais aucune notification n'est envoyée. Pour tester les partitions sur
@@ -242,7 +258,8 @@ mais pas forcément fusionnée.
 Onglet **Actions** du dépôt > **Compiler l'APK** > **Run workflow**. L'APK se télécharge en
 bas de la page de la compilation (30 jours, connecté à GitHub), après 3 à 4 minutes. Python, Kivy et les outils
 Android sont déjà compilés dans une image (`.github/android/Dockerfile`, gardée sur ghcr.io),
-refaite automatiquement quand `buildozer.spec` (hors version), `recipes/` ou l'image changent.
+refaite automatiquement quand `buildozer.spec` (hors version), `build_apk.sh`,
+`p4a_hook.py`, `recipes/` ou l'image changent (15 à 30 minutes de plus cette fois-là).
 
 À faire une fois, sur le PC : donner à GitHub la clé de signature, pour que l'APK s'installe
 par-dessus l'appli existante. `base64 -w0 ~/.android/debug.keystore | xclip -selection clipboard`
@@ -273,6 +290,11 @@ USB activé) :
 ```bash
 ~/.buildozer/android/platform/android-sdk/platform-tools/adb install -r bin/*.apk
 ```
+
+Sans câble, par le « Débogage sans fil » d'Android : `task wifi:pair -- adresse:port` une
+seule fois, puis `task wifi -- adresse:port` et `task i`.
+
+Il faut Android 7 ou plus récent, sur un téléphone 64 bits.
 
 Sur Android 13 et plus, l'application demande l'autorisation d'envoyer des notifications
 quand les rappels sont activés. Les rappels utilisent des alarmes « non exactes » (aucune

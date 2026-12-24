@@ -16,7 +16,7 @@ from ...core.omr_client import OmrError
 from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
-from ..widgets import Card, GearButton, app, ask_text, confirm, primary, secondary
+from ..widgets import Card, GearButton, IconTile, PencilButton, app, ask_text, confirm
 from .base import ScrollScreen, label
 
 STATUS_TEXT = {
@@ -26,8 +26,13 @@ STATUS_TEXT = {
 }
 
 
+# Icônes des boutons d'import (police Icons : aplat, trait)
+CAMERA, IMAGES = ("\ue10e", "\ue10f"), ("\ue836", "\ue837")
+PDF, MUSIC = ("\ue702", "\ue703"), ("\ueb7c", "\ueb7d")
+
+
 class ScoreCard(ButtonBehavior, Card):
-    def __init__(self, row, on_open, **kw):
+    def __init__(self, row, on_open, on_rename, **kw):
         super().__init__(**kw)
         self.row = row
         self.on_open = on_open
@@ -35,6 +40,9 @@ class ScoreCard(ButtonBehavior, Card):
         head = BoxLayout(size_hint_y=None, height=dp(24))
         head.add_widget(label(row["title"], size="16sp", bold=True, height=dp(24),
                               shorten=True, shorten_from="right"))
+        pencil = PencilButton(color=theme.MUTED)
+        pencil.bind(on_release=lambda *_: on_rename(row))
+        head.add_widget(pencil)
         head.add_widget(Label(text="\u203A", color=theme.FAINT, font_size="24sp",
                               size_hint_x=None, width=dp(20)))
         self.add_widget(head)
@@ -77,12 +85,12 @@ class LibraryScreen(ScrollScreen):
         gear = GearButton()
         gear.bind(on_release=lambda *_: open_server_settings(self.refresh))
         self.topbar.add_widget(gear)
-        row = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(8))
-        row.add_widget(primary("Photographier", self.import_photos, height=dp(52),
-                               size_hint_x=1.3))
-        row.add_widget(secondary("PDF", self.import_pdf, height=dp(52), size_hint_x=0.6))
-        row.add_widget(secondary("MusicXML", self.import_musicxml, height=dp(52),
-                                 size_hint_x=0.9))
+        row = BoxLayout(size_hint_y=None, height=dp(68), spacing=dp(8))
+        if files.can_scan():
+            row.add_widget(IconTile(CAMERA, "Scanner", self.import_scan, main=True))
+        row.add_widget(IconTile(IMAGES, "Photos", self.import_photos))
+        row.add_widget(IconTile(PDF, "PDF", self.import_pdf))
+        row.add_widget(IconTile(MUSIC, "MusicXML", self.import_musicxml))
         self.set_footer(row)
 
     def on_pre_enter(self, *_):
@@ -101,7 +109,7 @@ class LibraryScreen(ScrollScreen):
                 "avec l'engrenage, en haut à droite. Un fichier MusicXML s'importe et "
                 "s'écoute sans serveur.", size="14sp", color=theme.MUTED))
         for row in rows:
-            c.add_widget(ScoreCard(row, self._open))
+            c.add_widget(ScoreCard(row, self._open, self._rename))
 
     # ------------------------------------------------------------ actions
     def _open(self, row):
@@ -159,23 +167,31 @@ class LibraryScreen(ScrollScreen):
         a.start_conversion(score_id)
         self.refresh()
 
+    def import_scan(self):
+        self._with_tips(lambda: files.scan(self._photo_dir(), self._on_scan))
+
     def import_photos(self):
+        self._with_tips(lambda: files.pick_photos(self._photo_dir(), self._on_photos))
+
+    def _with_tips(self, start):
+        """Lance la prise de vue, précédée la première fois de quelques conseils."""
         a = app()
         if not a.omr_configured():
             open_server_settings()
             return
+        if a.settings_get("photo_tips_seen", False):
+            start()
+            return
+
+        def go():
+            a.settings_set("photo_tips_seen", True)
+            start()
+
         tips = ("Une photo par page, dans l'ordre. Posez la partition bien à plat, "
                 "avec une lumière franche et sans ombre, et cadrez toute la page. "
                 "Les partitions imprimées donnent de bons résultats ; les manuscrites, non.")
-        actions = []
-        if files.can_scan():
-            actions.append(("Scanner les pages", lambda: files.scan(self._photo_dir(),
-                                                                    self._on_scan), True))
-        actions.append(("Choisir des photos", lambda: files.pick_photos(self._photo_dir(),
-                                                                       self._on_photos),
-                        not files.can_scan()))
-        actions.append(("Annuler", None, False))
-        confirm("Photographier une partition", tips, actions)
+        confirm("Photographier une partition", tips, [("Continuer", go, True),
+                                                      ("Annuler", None, False)])
 
     def _photo_dir(self):
         return os.path.join(app().data_dir, "import_photos")
@@ -217,7 +233,7 @@ class LibraryScreen(ScrollScreen):
         def done(title):
             app().library.rename(row["id"], title)
             self.refresh()
-        ask_text("Renommer", None, row["title"], done)
+        ask_text("Renommer la partition", None, row["title"], done)
 
     def import_musicxml(self):
         files.pick(files.MUSICXML, self._tmp(".xml"), self._on_musicxml)

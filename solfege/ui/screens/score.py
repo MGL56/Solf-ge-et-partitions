@@ -128,7 +128,7 @@ class ScoreScreen(Screen):
         self._swap_on_pause = False  # une version plus proche du tempo attend la pause
 
         root = BoxLayout(orientation="vertical")
-        self.topbar = TopBar(title="Partition", title_size="15sp")
+        self.topbar = TopBar(title="Partition", title_size="15sp", title_tap=self._title_tapped)
         self.pencil = PencilButton()
         self.pencil.bind(on_release=lambda *_: self._toggle_edit())
         self.topbar.add_widget(self.pencil)
@@ -846,13 +846,17 @@ class ScoreScreen(Screen):
                              score_order=order)
         app().start_exercise(cfg)
 
+    def _title_tapped(self):
+        if self.row and self.editor is None:
+            self._rename()
+
     def _rename(self):
         def done(title):
             a = app()
             a.library.rename(self.row["id"], title)
             self.row = a.library.get(self.row["id"])
             self.topbar.title = self.row["title"]
-        ask_text("Renommer", None, self.row["title"], done)
+        ask_text("Renommer la partition", None, self.row["title"], done)
 
     def _export(self, path, ext, mime):
         name = _safe_filename(self.row["title"]) + ext

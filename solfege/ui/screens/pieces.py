@@ -18,7 +18,7 @@ from ...core.audio_sync import parse_mpos
 from ...core.library import READY
 from ...core.listening import DEFAULT_DELAY, PlayJudge, match_window
 from ...core.pieces import (
-    AT_TEMPO, BOTH, COUNT_IN, HAND_TITLES, LEARNING, LEFT, NEW, RIGHT, START_RATIO, STATUS_TITLES,
+    AT_TEMPO, BOTH, COUNT_IN, HAND_TITLES, LEARNING, NEW, START_RATIO, STATUS_TITLES,
     Notebook, PassageClock, excerpt, hand_measures, is_due, listen_segments, next_status, next_track,
     progress, timeline_place, written_tempo,
 )
@@ -29,12 +29,11 @@ from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..practice import PracticeScreen, modal
 from ..score_view import ScoreView
 from ..widgets import (
-    Card, GearButton, LevelBar, ModeIcon, Segmented, Stepper, app, confirm, primary, secondary,
+    Card, GearButton, HandsIcon, LevelBar, ModeIcon, Segmented, Stepper, app, confirm, primary, secondary,
 )
 from .base import ScrollScreen, label, section
 
 STATUS_COLORS = {NEW: theme.BORDER, LEARNING: theme.ACCENT, AT_TEMPO: theme.GOOD}
-SHORT_TITLES = {LEFT: "Gauche", RIGHT: "Droite", BOTH: "Ensemble"}
 SIZES = (4, 8, 16)
 LISTEN_TITLES = {MIC: "Micro", MIDI: "Clavier MIDI", SCREEN: "Sans écoute"}
 LISTEN_HELP = {
@@ -142,14 +141,13 @@ def chevron():
 
 def progress_bars(tracks, target, titles=True):
     """Avancement du morceau : une barre par main, côte à côte."""
-    line = BoxLayout(size_hint_y=None, height=dp(28 if titles else 6),
+    line = BoxLayout(size_hint_y=None, height=dp(34 if titles else 6),
                      spacing=dp(12 if titles else 6))
     for hand, rows in by_hand(tracks).items():
         value = progress(rows, target)
         column = BoxLayout(orientation="vertical", spacing=dp(4))
         if titles:
-            column.add_widget(label(SHORT_TITLES[hand], size="12sp", color=theme.MUTED,
-                                    height=dp(18)))
+            column.add_widget(HandsIcon(24, hand=hand))
         column.add_widget(LevelBar(value=value, height=dp(6),
                                    color=theme.GOOD if value >= 1 else theme.ACCENT))
         line.add_widget(column)
@@ -259,7 +257,7 @@ class PiecesScreen(ScrollScreen):
         card.add_widget(label("À travailler maintenant", size="13sp", bold=True,
                               color=theme.ACCENT))
         card.add_widget(label(passage_title(p, score), size="20sp", bold=True))
-        card.add_widget(label(HAND_TITLES[p["hand"]], size="16sp"))
+        card.add_widget(HandsIcon(36, hand=p["hand"]))
         card.add_widget(label(f"{piece['title']} · {practice.due_text(p['due'], today)}",
                               size="13sp", color=theme.MUTED))
         card.add_widget(primary("Continuer" if p["due"] else "Commencer",
@@ -333,7 +331,7 @@ class NotebookScreen(ScrollScreen):
             self.hand = best["hand"] if best else BOTH
         tracks = hands.get(self.hand, [])
         if len(hands) > 1:
-            tabs = Segmented(options=[(h, HAND_TITLES[h]) for h in hands], value=self.hand,
+            tabs = Segmented(options=[(h, "") for h in hands], value=self.hand,
                              height=dp(46))
             tabs.bind(value=self._set_hand)
             c.add_widget(tabs)
@@ -511,8 +509,11 @@ class PassageScreen(PracticeScreen):
         self.info = label("", size="14sp", color=theme.MUTED)
         self.view = ScoreView()
         self.content.padding = (0, dp(4), 0, dp(12))
-        box = BoxLayout(size_hint_y=None, padding=(dp(16), 0))
-        self.info.bind(height=box.setter("height"))
+        self.hands = HandsIcon(28, pos_hint={"center_y": 0.5})
+        self.info.pos_hint = {"center_y": 0.5}
+        box = BoxLayout(size_hint_y=None, padding=(dp(16), 0), spacing=dp(12))
+        box.bind(minimum_height=box.setter("height"))
+        box.add_widget(self.hands)
         box.add_widget(self.info)
         self.content.add_widget(box)
         self.content.add_widget(self.view)
@@ -530,6 +531,7 @@ class PassageScreen(PracticeScreen):
             return False
         self._release()
         self.passage = p
+        self.hands.hand = hand
         self.score = score
         self.last = min(p["last"], score.measure_count - 1)
         piece = book.piece(p["score_id"])
@@ -552,7 +554,7 @@ class PassageScreen(PracticeScreen):
     def _show_info(self):
         p = self.passage
         last = f" · dernière fois : {p['bpm']}" if p["bpm"] else ""
-        self._say(f"{HAND_TITLES[p['hand']]} · tempo visé : {self.target} bpm{last}")
+        self._say(f"Tempo visé : {self.target} bpm{last}")
 
     def _say(self, text, color=theme.MUTED):
         self.info.text, self.info.color = text, color
