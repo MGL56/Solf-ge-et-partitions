@@ -31,14 +31,14 @@ from ...core.notes import (
     NAMINGS, Note, NoteGenerator, note_at, position_range, staff_position,
 )
 from ...core.keys import displayed_accidentals
-from ...core.mastery import mastery_weights, note_mastery
+from ...core.mastery import focus_weights, mastery_weights, note_mastery
 from ...core.score_drill import extract, generator_for
 from ...platform.note_input import MIC, SCREEN, midi_to_key
 from ...core.path import answers_task, landmark_hint, level_notes, practice_weights, track_for
 from .. import theme
 from ..keyboard import PianoKeyboard
 from ..staff import NOTEHEAD_WIDTH, StaffItem, StaffView
-from ..widgets import AppButton, DotRow, LevelBar, app, confirm
+from ..widgets import AppButton, DotRow, LevelBar, RotateButton, app, confirm
 from .base import fmt_clock
 
 SCROLL_HIT_OFFSET = 1.2  # ligne de lecture, en interlignes après la clé
@@ -108,7 +108,7 @@ class ExerciseScreen(Screen):
         self._placed = {}  # id de question → (clef, position) de la note écrite
         root = BoxLayout(orientation="vertical", padding=(0, 0, 0, dp(8)))
 
-        header = BoxLayout(size_hint_y=None, height=dp(60), padding=(dp(4), dp(4), dp(16), 0))
+        header = BoxLayout(size_hint_y=None, height=dp(60), padding=(dp(4), dp(4), dp(8), 0))
         quit_btn = AppButton(text="\u00D7", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
                              bg=(0, 0, 0, 0), fg=theme.INK, pos_hint={"center_y": 0.5})
         quit_btn.bind(on_release=lambda *_: self.ask_pause())
@@ -125,6 +125,7 @@ class ExerciseScreen(Screen):
                                 size_hint_x=0.9, markup=True)
         self.side_label.bind(size=lambda w, s: setattr(w, "text_size", s))
         header.add_widget(self.side_label)
+        header.add_widget(RotateButton())
         root.add_widget(header)
 
         bar_box = BoxLayout(size_hint_y=None, height=dp(14), padding=(dp(16), dp(4)))
@@ -222,6 +223,9 @@ class ExerciseScreen(Screen):
             mastery = note_mastery(a.storage.answer_rows(task=answers_task(config.to_dict())))
             weights = practice_weights(track, config.level, mastery)
             pool = level_notes(track, config.level)
+        elif config.focus:
+            weights = focus_weights(config.focus, config.octaves)
+            pool = list(weights)
         elif config.adaptive:
             weights = mastery_weights(a.storage.answer_rows(task=answers_task(config.to_dict())))
         if config.score_id:  # notes de la partition (armure et étendue du morceau)

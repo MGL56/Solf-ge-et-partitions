@@ -14,9 +14,9 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
-from typing import Iterable, Optional
+from typing import Iterable, Mapping, Optional
 
-from .notes import BASS, TREBLE, Note, note_key, same_sound
+from .notes import BASS, TREBLE, Note, note_key, note_range, same_sound
 
 # (clef, step, day ISO, correct 0/1, response_ms, wrong_given, task, alter, wrong_alter)
 # Les deux derniers champs (altération de la note et de la réponse) sont facultatifs.
@@ -95,6 +95,39 @@ def note_mastery(rows: Iterable[AnswerRow], today: Optional[date] = None) -> dic
 def mastery_weights(rows: Iterable[AnswerRow], today: Optional[date] = None) -> dict[tuple, float]:
     """Poids du mode adaptatif : 1 pour une note jamais vue, de 0,4 (maîtrisée) à 6,4."""
     return {k: 0.4 + 6 * m.error_rate for k, m in note_mastery(rows, today).items()}
+
+
+WEAK_ERROR_RATE = 0.25  # taux d'erreur au-delà duquel une note est « à renforcer »
+
+
+def weakest(mastery: Mapping[tuple, NoteMastery], limit: int = 3,
+            allowed: Optional[set] = None) -> list[tuple]:
+    """Notes naturelles les moins bien lues, la plus fragile d'abord (``allowed`` : parmi celles-ci)."""
+    weak = sorted((-m.error_rate, k) for k, m in mastery.items()
+                  if m.error_rate > WEAK_ERROR_RATE and (allowed is None or k in allowed))
+    return [k for _, k in weak[:limit]]
+
+
+def weak_group(mastery: Mapping[tuple, NoteMastery], limit: int = 3) -> list[tuple]:
+    """Notes à renforcer qui tiennent sur une seule portée : la clé de la plus fragile.
+    Rangées du grave à l'aigu."""
+    first = weakest(mastery, 1)
+    if not first:
+        return []
+    same_clef = {k for k in mastery if k[0] == first[0][0]}
+    return sorted(weakest(mastery, limit, same_clef))
+
+
+FOCUS_WEIGHT = 4.0  # une note à renforcer revient quatre fois plus que ses voisines
+
+
+def focus_weights(focus: Iterable[tuple], octaves: int) -> dict[tuple, float]:
+    """Exercice ciblé : les notes à renforcer, mêlées à leurs voisines pour qu'on les lise
+    au lieu de les deviner."""
+    focus = {tuple(f) for f in focus}
+    near = {(clef, step + d) for clef, step in focus for d in (-1, 1)}
+    known = {(clef, n.step) for clef in {c for c, _ in focus} for n in note_range(clef, octaves)}
+    return {k: FOCUS_WEIGHT if k in focus else 1.0 for k in sorted(focus | (near & known))}
 
 
 # ------------------------------------------------------------------ confusions

@@ -21,7 +21,7 @@ le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 ## Fonctionnalités
 
 L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
-morceau**, **Exercices** et **Aide-mémoire** (pour l'instant, les notes sur la portée).
+morceau**, **Exercices** et **Théorie** (un cours pas à pas, depuis zéro).
 En dessous : l'objectif du jour, la semaine en cours et la séance du jour, puis les
 progrès, le planning et les réglages.
 
@@ -30,11 +30,11 @@ progrès, le planning et les réglages.
   3 octaves (jusqu'à 4).
 - **4 exercices**
   - *Chrono* : durée fixée, page statique de 4, 5, 8 ou 10 notes qui se renouvelle.
-  - *Défilement continu* : les notes défilent, il faut les trouver avant la ligne de lecture.
-  - *Nombre de notes* : trouver N notes le plus vite possible.
+  - *Notes qui défilent* : les notes défilent, il faut les trouver avant la ligne de lecture.
+  - *Série de notes* : trouver N notes le plus vite possible.
   - *Survie* : tempo (bpm), 1, 2 ou 4 temps par note sur la pulsation (avec clic
     de métronome), nombre de vies, accélération optionnelle, record.
-- **Écriture de notes** : les mêmes exercices (chrono, nombre de notes,
+- **Écriture de notes** : les mêmes exercices (chrono, série de notes,
   survie) à l'envers. Le nom de la note est affiché sous la portée et on la place
   en touchant la portée : un aperçu suit le doigt et s'aimante sur la ligne ou l'interligne,
   et la note est posée au relâchement, y compris sur les lignes supplémentaires (au moins
@@ -144,10 +144,16 @@ progrès, le planning et les réglages.
   avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ouvrir un
   morceau l'ajoute à « Mes partitions ». L'écran « Sources et droits » donne l'origine de
   chacun. Les nuances, les ornements et les doigtés ne sont pas affichés.
-- **Aide-mémoire** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
+- **Théorie** : 18 leçons courtes en 5 chapitres (clavier et portée, rythme, tonalités,
+  intervalles et accords, lecture d'une partition). Les portées, claviers et rythmes se
+  touchent et s'écoutent. Chaque leçon finit par 5 questions tirées au hasard (4 bonnes
+  réponses pour la valider) et propose l'exercice de l'appli qui va avec. Le contenu est dans
+  `solfege/core/theory.py`.
+- **Aide-mémoire** (dans Théorie) : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
-  pendant un exercice. Les marges des barres système d'Android 15 (edge-to-edge) sont
+  pendant un exercice : l'icône en haut à droite fait basculer l'écran, même si la rotation
+  du téléphone est bloquée. Les marges des barres système d'Android 15 (edge-to-edge) sont
   respectées.
 - **Gravure** : police SMuFL [Bravura](https://github.com/steinbergmedia/bravura) et cotes de
   gravure officielles (épaisseur des lignes, hampes, lignes supplémentaires).

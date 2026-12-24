@@ -7,7 +7,7 @@ fichiers: solfege/core/catalogue.py solfege/ui/screens/catalogue.py solfege/ui/s
 maj: 2026-12-24 16:25
 ---
 
-# 040 · Bibliothèque de 29 morceaux libres de droits, classés par niveau
+# 043 · Bibliothèque de 29 morceaux libres de droits, classés par niveau
 
 **Fait** · évolution · mis à jour le 2026-12-24 16:25
 

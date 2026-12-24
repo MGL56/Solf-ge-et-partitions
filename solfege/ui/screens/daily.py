@@ -6,7 +6,7 @@ from kivy.uix.boxlayout import BoxLayout
 
 from ...core import daily
 from ...core.exercise import NOTES, READ, TIMED, ExerciseConfig
-from ...core.mastery import note_mastery
+from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
 from ...core.pieces import BOTH, HAND_TITLES
 from ...core.rhythm import LEVEL_TITLES
@@ -17,7 +17,6 @@ from .base import ScrollScreen, label
 from .pieces import open_book, passage_title
 
 KEY = "daily_session"
-WEAK = 0.25  # taux d'erreur au-delà duquel une note est citée « à revoir »
 ICONS = {daily.WARMUP: "scales", daily.NOTES: "count", daily.RHYTHM: "rhythm",
          daily.PASSAGE: "piano"}
 
@@ -42,9 +41,7 @@ def _details():
     cfg = _notes_config()
     allowed = {(clef, n.step) for clef in cfg.clefs for n in note_range(clef, cfg.octaves)}
     mastery = note_mastery(a.storage.answer_rows(task=READ))
-    weak = sorted(((-m.error_rate, k) for k, m in mastery.items()
-                   if k in allowed and m.error_rate > WEAK))[:3]
-    names = ", ".join(Note(step).label(naming) for _, (_, step) in weak)
+    names = ", ".join(Note(step).label(naming) for _, step in weakest(mastery, 3, allowed))
     out[daily.NOTES] = {"detail": f"À revoir : {names}" if names else "Lecture de notes",
                         "params": {}}
 

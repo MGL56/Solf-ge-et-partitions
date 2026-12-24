@@ -1,4 +1,4 @@
-"""Marges système (barre d'état, barre de navigation, encoche) sur Android.
+"""Marges système (barre d'état, barre de navigation, encoche) et orientation sur Android.
 
 Depuis Android 15, une appli qui cible l'API 35 est affichée « edge-to-edge » :
 sa fenêtre passe sous la barre d'état et sous la barre de navigation. Il faut
@@ -65,3 +65,47 @@ def use_dark_system_icons():
         apply()
     except Exception as exc:  # pragma: no cover
         Logger.warning(f"Affichage: couleur des barres système non modifiée ({exc})")
+
+
+# ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE / _SENSOR_PORTRAIT
+_LANDSCAPE, _PORTRAIT = 6, 7
+_initial_orientation = None  # réglage d'origine, tant que l'orientation est imposée
+
+
+def _set_orientation(value: int):
+    from android.runnable import run_on_ui_thread  # type: ignore
+    from jnius import autoclass  # type: ignore
+
+    @run_on_ui_thread
+    def apply():
+        autoclass("org.kivy.android.PythonActivity").mActivity.setRequestedOrientation(value)
+
+    apply()
+
+
+def rotate(landscape: bool):
+    """Tourne l'écran, même si la rotation du téléphone est bloquée (sans effet sur desktop)."""
+    global _initial_orientation
+    if not IS_ANDROID:
+        return
+    try:
+        if _initial_orientation is None:
+            from jnius import autoclass  # type: ignore
+
+            activity = autoclass("org.kivy.android.PythonActivity").mActivity
+            _initial_orientation = activity.getRequestedOrientation()
+        _set_orientation(_LANDSCAPE if landscape else _PORTRAIT)
+    except Exception as exc:  # pragma: no cover - dépend de l'appareil
+        Logger.warning(f"Affichage: orientation non modifiée ({exc})")
+
+
+def release_rotation():
+    """Rend l'orientation au téléphone après ``rotate``."""
+    global _initial_orientation
+    if _initial_orientation is None:
+        return
+    try:
+        _set_orientation(_initial_orientation)
+        _initial_orientation = None
+    except Exception as exc:  # pragma: no cover
+        Logger.warning(f"Affichage: orientation non rétablie ({exc})")
