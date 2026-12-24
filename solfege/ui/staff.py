@@ -20,6 +20,7 @@ from kivy.properties import (
 )
 from kivy.uix.widget import Widget
 
+from ..core.keys import signature_positions
 from ..core.notes import (
     BASS, CLEF_ANCHOR_POSITION, MIDDLE_LINE, TOP_LINE, TREBLE, ledger_positions, stem_up,
 )
@@ -31,6 +32,10 @@ GLYPHS = {
     "brace": "\uE000",
     "notehead": "\uE0A4",  # noteheadBlack
 }
+ACCIDENTAL_GLYPHS = {1: "\uE262", -1: "\uE260", 0: "\uE261"}  # dièse, bémol, bécarre
+ACCIDENTAL_WIDTH = {1: 1.0, -1: 0.9, 0: 0.7}
+KEY_SIGN_STEP = 1.0  # espacement des signes de l'armure (interlignes)
+ACCIDENTAL_ROOM = 1.0
 
 # engravingDefaults de Bravura (en interlignes)
 STAFF_LINE = 0.13
@@ -90,6 +95,9 @@ class StaffItem:
     label_color: tuple = theme.MUTED
     alpha: float = 1.0
     show_head: bool = True  # False : seulement le nom sous la portée (écriture)
+    accidental: Optional[int] = None  # signe à dessiner devant la note (1 ♯, -1 ♭, 0 ♮)
+    chord: tuple = ()  # positions des autres notes (intervalle, accord), même hampe
+    head_colors: tuple = ()  # couleur de chaque tête (note puis ``chord``), sinon ``color``
 
 
 class StaffView(Widget):
@@ -103,6 +111,8 @@ class StaffView(Widget):
     items = ListProperty([])
     show_labels = BooleanProperty(True)
     final_barline = BooleanProperty(False)
+    key_fifths = NumericProperty(0)  # armure dessinée après la clé
+    accidental_room = BooleanProperty(False)  # réserve la place d'une altération (1re note)
     hit_line = ObjectProperty(None, allownone=True)  # x (interlignes) de la ligne de lecture
     highlight = ObjectProperty(None, allownone=True)  # x (interlignes) de la colonne à écrire
     clip_left = BooleanProperty(False)  # masque les notes qui passent sur la clé
@@ -114,7 +124,8 @@ class StaffView(Widget):
         super().__init__(**kw)
         self._trigger = Clock.create_trigger(self.redraw, -1)
         for prop in ("pos", "size", "mode", "pos_range", "items", "show_labels",
-                     "final_barline", "hit_line", "highlight", "min_width_spaces", "max_space"):
+                     "final_barline", "hit_line", "highlight", "min_width_spaces", "max_space",
+                     "key_fifths"):
             self.bind(**{prop: self._trigger})
         self._ring_trigger = Clock.create_trigger(self.redraw_ring, -1)
         self.bind(ring=self._ring_trigger, pos=self._ring_trigger, size=self._ring_trigger)
@@ -128,19 +139,25 @@ class StaffView(Widget):
         return LEFT_MARGIN + (BRACE_AREA if self.mode == "grand" else 0)
 
     @property
+    def key_width(self) -> float:
+        n = abs(int(self.key_fifths))
+        return n * KEY_SIGN_STEP + 0.6 if n else 0.0
+
+    @property
     def content_left(self) -> float:
         """Début de la zone des notes, en interlignes depuis le début des lignes."""
-        return CLEF_AREA
+        return CLEF_AREA + self.key_width
 
     @property
     def content_width(self) -> float:
         self.compute_layout()  # la largeur dépend de l'interligne courant
-        return self.width / self.space - self.staff_left - CLEF_AREA - RIGHT_MARGIN - 1.2
+        return self.width / self.space - self.staff_left - self.content_left - RIGHT_MARGIN - 1.2
 
     def slot_x(self, index: int, count: int) -> float:
         width = self.content_width - (1.4 if self.final_barline else 0)
-        step = width / max(1, count)
-        return CLEF_AREA + step * (index + 0.5) - NOTEHEAD_WIDTH / 2
+        room = ACCIDENTAL_ROOM if self.accidental_room else 0.0
+        step = (width - room) / max(1, count)
+        return self.content_left + room + step * (index + 0.5) - NOTEHEAD_WIDTH / 2
 
     def _vertical_layout(self):
         low, high = self.pos_range
@@ -156,7 +173,7 @@ class StaffView(Widget):
 
     def compute_layout(self):
         total, below, offsets = self._vertical_layout()
-        width_needed = self.staff_left + CLEF_AREA + self.min_width_spaces + RIGHT_MARGIN
+        width_needed = self.staff_left + self.content_left + self.min_width_spaces + RIGHT_MARGIN
         self.space = max(1.0, min(self.height / total, self.width / width_needed, self.max_space))
         base = self.y + (self.height - total * self.space) / 2 + below * self.space
         self.staff_bottom = {clef: base + off * self.space for clef, off in offsets.items()}
@@ -200,6 +217,12 @@ class StaffView(Widget):
                 tex, base = glyph(GLYPHS[clef], 4 * s)
                 anchor_y = bottom + CLEF_ANCHOR_POSITION[clef] / 2 * s
                 Rectangle(texture=tex, pos=(left + CLEF_X * s, anchor_y - base), size=tex.size)
+                fifths = int(self.key_fifths)
+                if fifths:
+                    tex, base = glyph(ACCIDENTAL_GLYPHS[1 if fifths > 0 else -1], 4 * s)
+                    for k, p in enumerate(signature_positions(fifths, clef)):
+                        kx = left + (CLEF_AREA - 0.3 + k * KEY_SIGN_STEP) * s
+                        Rectangle(texture=tex, pos=(kx, bottom + p / 2 * s - base), size=tex.size)
 
             if self.mode == "grand":
                 top = self.staff_bottom[TREBLE] + 4 * s
@@ -259,7 +282,7 @@ class StaffView(Widget):
         s = self.space
         alpha = item.alpha
         if self.clip_left:
-            fade_end = CLEF_AREA - 0.6
+            fade_end = self.content_left - 0.6
             if item.x < fade_end - 1.5:
                 return
             if item.x < fade_end:
@@ -276,24 +299,53 @@ class StaffView(Widget):
             self._draw_label(item, x, alpha)
             return
 
+        positions = [item.position, *item.chord]
+        colors = list(item.head_colors) or [color] * len(positions)
         Color(*color[:3], alpha)
-        for lp in ledger_positions(item.position):
+        ledgers = set(ledger_positions(min(positions))) | set(ledger_positions(max(positions)))
+        seconds = any(abs(a - b) == 1 for a in positions for b in positions)
+        ext = LEDGER_EXTENSION + (NOTEHEAD_WIDTH - STEM if seconds else 0)
+        for lp in sorted(ledgers):
             ly = bottom + lp / 2 * s
-            Rectangle(pos=(x - LEDGER_EXTENSION * s, ly - LEDGER_LINE * s / 2),
-                      size=((NOTEHEAD_WIDTH + 2 * LEDGER_EXTENSION) * s, LEDGER_LINE * s))
+            Rectangle(pos=(x - ext * s, ly - LEDGER_LINE * s / 2),
+                      size=((NOTEHEAD_WIDTH + LEDGER_EXTENSION + ext) * s, LEDGER_LINE * s))
 
+        # Sens de la hampe : selon la note la plus éloignée de la ligne du milieu.
+        far = max(positions, key=lambda p: (abs(p - MIDDLE_LINE), -p))
+        up = stem_up(far) if len(positions) > 1 else stem_up(item.position)
+        # Secondes : la tête d'une note voisine passe de l'autre côté de la hampe.
+        shift = (NOTEHEAD_WIDTH - STEM) * s
+        order = sorted(range(len(positions)), key=lambda i: positions[i], reverse=not up)
+        offsets = {}
+        prev = None
+        for i in order:
+            p = positions[i]
+            displaced = prev is not None and abs(p - positions[prev]) == 1 and not offsets[prev]
+            offsets[i] = (shift if up else -shift) if displaced else 0.0
+            prev = i
         tex, base = glyph(GLYPHS["notehead"], 4 * s)
-        Rectangle(texture=tex, pos=(x, y - base), size=tex.size)
+        for i, p in enumerate(positions):
+            Color(*colors[i][:3], alpha)
+            Rectangle(texture=tex, pos=(x + offsets[i], bottom + p / 2 * s - base), size=tex.size)
+        Color(*color[:3], alpha)
+        if item.accidental is not None:
+            atex, abase = glyph(ACCIDENTAL_GLYPHS[item.accidental], 4 * s)
+            ax = x - (0.25 + ACCIDENTAL_WIDTH[item.accidental]) * s + min(0.0, *offsets.values())
+            Rectangle(texture=atex, pos=(ax, y - abase), size=atex.size)
 
-        # Hampe : longueur 3,5 interlignes, prolongée jusqu'à la ligne du milieu
-        # pour les notes éloignées de la portée.
-        to_middle = abs(MIDDLE_LINE - item.position) / 2
+        # Hampe : longueur 3,5 interlignes depuis la note extrême, prolongée jusqu'à la
+        # ligne du milieu pour les notes éloignées de la portée.
+        lo, hi = min(positions), max(positions)
+        start, end = (lo, hi) if up else (hi, lo)
+        to_middle = abs(MIDDLE_LINE - end) / 2
         length = max(STEM_LENGTH, to_middle) * s
-        if stem_up(item.position):
+        y0 = bottom + start / 2 * s
+        y1 = bottom + end / 2 * s
+        if up:
             sx = x + (NOTEHEAD_WIDTH - STEM) * s
-            Rectangle(pos=(sx, y + STEM_ANCHOR_Y * s), size=(STEM * s, length - STEM_ANCHOR_Y * s))
+            Rectangle(pos=(sx, y0 + STEM_ANCHOR_Y * s), size=(STEM * s, y1 - y0 + length - STEM_ANCHOR_Y * s))
         else:
-            Rectangle(pos=(x, y - length), size=(STEM * s, length - STEM_ANCHOR_Y * s))
+            Rectangle(pos=(x, y1 - length), size=(STEM * s, y0 - y1 + length - STEM_ANCHOR_Y * s))
 
         self._draw_label(item, x, alpha)
 

@@ -1,0 +1,327 @@
+"""Apprendre une partition : découpage en passages, avec un avancement pour chaque main.
+
+Un passage est une suite de mesures (index à partir de 0, bornes comprises).
+"""
+from __future__ import annotations
+
+import json
+from bisect import bisect_right
+from dataclasses import replace
+from datetime import date
+from fractions import Fraction
+from typing import Optional
+
+from .musicxml import Part, Score
+from .playback import Timeline
+from .practice import GOOD, due_date, next_interval
+
+LEFT, RIGHT, BOTH = "left", "right", "both"
+HAND_TITLES = {LEFT: "Main gauche", RIGHT: "Main droite", BOTH: "Mains ensemble"}
+NEW, LEARNING, AT_TEMPO = 0, 1, 2
+STATUS_TITLES = {NEW: "À commencer", LEARNING: "En cours", AT_TEMPO: "Au tempo"}
+DEFAULT_TEMPO = 90
+START_RATIO = 0.6  # tempo proposé au début : 60 % du tempo visé
+
+
+def split_measures(count: int, size: int) -> list[tuple[int, int]]:
+    """Découpe ``count`` mesures en passages de ``size`` ; un reste trop court (moins de la
+    moitié d'un passage) rejoint le passage précédent."""
+    out = [(i, min(i + size, count) - 1) for i in range(0, count, size)]
+    if len(out) > 1 and (out[-1][1] - out[-1][0] + 1) * 2 < size:
+        out[-2:] = [(out[-2][0], out[-1][1])]
+    return out
+
+
+def _hand_staves(score: Score) -> dict[str, tuple[int, int]]:
+    """Main → ``(partie, portée)`` ; vide si la musique n'est pas écrite sur deux portées."""
+    staves = [(i, st) for i, part in enumerate(score.parts) for st in range(1, part.staves + 1)]
+    return {RIGHT: staves[0], LEFT: staves[1]} if len(staves) == 2 else {}
+
+
+def hand_measures(score: Score) -> dict[str, str]:
+    """Pour chaque main, un caractère par mesure : ``1`` si elle a des notes, ``0`` sinon."""
+    out = {}
+    for hand, (part, staff) in _hand_staves(score).items():
+        played = {n.measure for m in score.parts[part].measures for n in m.notes
+                  if n.staff == staff and not n.rest}
+        out[hand] = "".join("1" if i in played else "0" for i in range(score.measure_count))
+    return out
+
+
+def _only_staff(m, staff: int):
+    """Mesure réduite à une portée, qui devient la première."""
+    return replace(m, notes=[replace(n, staff=1) for n in m.notes if n.staff == staff],
+                   clefs={1: m.clefs[staff]} if staff in m.clefs else {},
+                   clef_changes=[(pos, 1, clef) for pos, st, clef in m.clef_changes
+                                 if st == staff])
+
+
+def excerpt(score: Score, first: int, last: int, hand: str = BOTH) -> Score:
+    """Partition réduite aux mesures ``first`` à ``last``, et à la portée d'une main :
+    l'armure, le chiffrage et les clés en vigueur sont rappelés au début."""
+    out = Score()
+    only = _hand_staves(score).get(hand)
+    for index, part in enumerate(score.parts):
+        chosen = part.measures[first:last + 1]
+        if not chosen or (only and only[0] != index):
+            continue
+        key = time = symbol = None
+        for m in part.measures[:first + 1]:
+            key = m.key if m.key is not None else key
+            if m.time:
+                time, symbol = m.time, m.time_symbol
+        measures = []
+        for i, m in enumerate(chosen):
+            if only:
+                m = _only_staff(m, only[1])
+            notes = [replace(n, measure=i) for n in m.notes]
+            m = replace(m, index=i, notes=notes)
+            if i == 0:
+                m.key, m.time, m.time_symbol = key, time, symbol
+            measures.append(m)
+        out.parts.append(Part(id=part.id, name=part.name, staves=1 if only else part.staves,
+                              measures=measures))
+    return out
+
+
+def _beat(time: Optional[tuple]) -> Fraction:
+    """Durée d'une pulsation en noires (6/8 : noire pointée ; 2/2 : blanche)."""
+    beats, unit = time or (4, 4)
+    if unit >= 8 and beats % 3 == 0 and beats > 3:
+        return Fraction(12, unit)
+    return Fraction(4, unit)
+
+
+COUNT_IN = 3  # compte à rebours : 3, 2, 1
+
+
+class PassageClock:
+    """Positions d'un extrait joué une fois, dans l'ordre où il est écrit, comptées en noires
+    depuis le début. Le compte à rebours (3 pulsations) occupe les positions négatives."""
+
+    def __init__(self, score: Score):
+        measures = score.parts[0].measures if score.parts else []
+        self.lengths = [score.measure_length(i) for i in range(score.measure_count)]
+        self.starts, self.clicks = [], []  # clicks : [(position, accent)]
+        q, time = Fraction(0), None
+        for i, length in enumerate(self.lengths):
+            time = (measures[i].time if i < len(measures) else None) or time
+            beat = _beat(time)
+            if i == 0:
+                self.count_in = COUNT_IN * beat
+                self.clicks += [(-k * beat, False) for k in range(COUNT_IN, 0, -1)]
+            self.starts.append(q)
+            k = 0
+            while k * beat < length:
+                self.clicks.append((q + k * beat, k == 0))
+                k += 1
+            q += length
+        self.total = q
+
+    def locate(self, q: float) -> tuple[int, float]:
+        """``(mesure, position dans la mesure)``."""
+        i = max(0, bisect_right(self.starts, q) - 1)
+        return i, float(q - self.starts[i])
+
+
+def listen_segments(timeline: Timeline, first: int, last: int) -> list[tuple[float, float]]:
+    """Portions ``(début, fin)`` de la chronologie du morceau à jouer pour entendre une fois
+    chaque mesure de ``first`` à ``last`` : les reprises sont sautées."""
+    ends = timeline.occurrence_start[1:] + [timeline.duration]
+    out = []
+    m = first
+    while m <= last:
+        if m not in timeline.order:
+            m += 1
+            continue
+        occ = timeline.order.index(m)
+        start = timeline.occurrence_start[occ]
+        while m < last and occ + 1 < len(timeline.order) and timeline.order[occ + 1] == m + 1:
+            occ, m = occ + 1, m + 1
+        out.append((start, ends[occ]))
+        m += 1
+    return out
+
+
+def timeline_place(timeline: Timeline, score: Score, seconds: float) -> tuple[int, float]:
+    """``(mesure, position en noires)`` d'un instant de la chronologie."""
+    occ = max(0, bisect_right(timeline.occurrence_start, seconds + 1e-6) - 1)
+    start = timeline.occurrence_start[occ]
+    end = (timeline.occurrence_start + [timeline.duration])[occ + 1]
+    measure = timeline.order[occ]
+    share = (seconds - start) / (end - start) if end > start else 0.0
+    return measure, min(1.0, max(0.0, share)) * float(score.measure_length(measure))
+
+
+def written_tempo(score: Score) -> int:
+    for part in score.parts:
+        for m in part.measures:
+            if m.tempos:
+                return max(20, min(240, round(m.tempos[0][1])))
+    return DEFAULT_TEMPO
+
+
+def next_status(status: int, bpm: int, target: int, rating: int) -> int:
+    """Avancement après une séance : « Au tempo » dès que c'est réussi au tempo visé, et
+    jusqu'à ce que le passage redevienne difficile."""
+    if rating >= GOOD and (bpm >= target or status == AT_TEMPO):
+        return AT_TEMPO
+    return LEARNING
+
+
+def progress(tracks: list[dict], target: int) -> float:
+    """Avancement d'une main (0 à 1), pondéré par le nombre de mesures : un passage en cours
+    compte pour la part du tempo visé déjà atteinte, sans être complet avant « Au tempo »."""
+    total = done = 0.0
+    for t in tracks:
+        if t["silent"]:
+            continue
+        size = t["last"] - t["first"] + 1
+        share = {NEW: 0.0, AT_TEMPO: 1.0}.get(t["status"])
+        if share is None:
+            share = min(0.9, (t["bpm"] or 0) / target)
+        total += size
+        done += size * share
+    return done / total if total else 0.0
+
+
+def is_due(passage: dict, today: date) -> bool:
+    """Révision arrivée à échéance (un passage jamais travaillé n'en a pas)."""
+    return bool(passage["due"]) and passage["due"] <= today.isoformat()
+
+
+def next_track(tracks: list[dict], today: date) -> Optional[dict]:
+    """Révision échue la plus ancienne, sinon première main jamais travaillée (dans l'ordre
+    des passages : gauche, droite, ensemble), sinon la révision la plus proche."""
+    tracks = [t for t in tracks if not t["silent"]]
+    due = [t for t in tracks if is_due(t, today)]
+    if due:
+        return min(due, key=lambda t: (t["due"], t["status"]))
+    fresh = next((t for t in tracks if not t["due"]), None)
+    return fresh or min(tracks, key=lambda t: t["due"], default=None)
+
+
+class Notebook:
+    """Carnets enregistrés dans la base (tables ``pieces``, ``passages``,
+    ``passage_hands``, ``passage_log``).
+    Supprimer une partition supprime son carnet (clés étrangères)."""
+
+    def __init__(self, storage):
+        self.storage = storage
+
+    @property
+    def db(self):
+        return self.storage.db
+
+    # ------------------------------------------------------------- morceaux
+    def pieces(self) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT p.*, s.title FROM pieces p JOIN scores s ON s.id = p.score_id "
+            "ORDER BY p.created_at DESC, p.score_id DESC")
+        return [dict(r) for r in rows]
+
+    def piece(self, score_id: int) -> Optional[dict]:
+        row = self.db.execute(
+            "SELECT p.*, s.title FROM pieces p JOIN scores s ON s.id = p.score_id "
+            "WHERE p.score_id = ?", (score_id,)).fetchone()
+        return dict(row) if row else None
+
+    def create(self, score_id: int, measures: int, size: int, target: int):
+        """Crée le carnet, ou refait le découpage (l'avancement repart alors de zéro)."""
+        with self.db:
+            self.db.execute(
+                "INSERT INTO pieces(score_id, target_bpm, created_at) VALUES (?,?,?) "
+                "ON CONFLICT(score_id) DO NOTHING",
+                (score_id, target, date.today().isoformat()))
+            self.db.execute("DELETE FROM passages WHERE score_id = ?", (score_id,))
+            self.db.executemany(
+                "INSERT INTO passages(score_id, first, last) VALUES (?,?,?)",
+                [(score_id, a, b) for a, b in split_measures(measures, size)])
+
+    def set_target(self, score_id: int, bpm: int):
+        with self.db:
+            self.db.execute("UPDATE pieces SET target_bpm = ? WHERE score_id = ?", (bpm, score_id))
+
+    def set_hands(self, score_id: int, hands: dict[str, str]):
+        """Mesures jouées par chaque main (voir ``hand_measures``)."""
+        with self.db:
+            self.db.execute("UPDATE pieces SET hands = ? WHERE score_id = ?",
+                            (json.dumps(hands), score_id))
+
+    def remove(self, score_id: int):
+        with self.db:
+            self.db.execute("DELETE FROM pieces WHERE score_id = ?", (score_id,))
+
+    # ------------------------------------------------------------- passages
+    def passages(self, score_id: Optional[int] = None) -> list[dict]:
+        sql, params = "SELECT * FROM passages", ()
+        if score_id is not None:
+            sql, params = sql + " WHERE score_id = ?", (score_id,)
+        return [dict(r) for r in self.db.execute(sql + " ORDER BY score_id, first, last, id", params)]
+
+    def passage(self, passage_id: int) -> Optional[dict]:
+        row = self.db.execute("SELECT * FROM passages WHERE id = ?", (passage_id,)).fetchone()
+        return dict(row) if row else None
+
+    def tracks(self, score_id: Optional[int] = None) -> list[dict]:
+        """Une entrée par passage et par main, avec son avancement. ``silent`` : cette main n'a
+        rien à jouer. Une musique sur une seule portée n'a que « mains ensemble »."""
+        hands = {r["score_id"]: json.loads(r["hands"] or "{}")
+                 for r in self.db.execute("SELECT score_id, hands FROM pieces")}
+        states = {(r["passage_id"], r["hand"]): dict(r)
+                  for r in self.db.execute("SELECT * FROM passage_hands")}
+        out = []
+        for p in self.passages(score_id):
+            played = hands[p["score_id"]]
+            for hand in (*(h for h in (LEFT, RIGHT) if h in played), BOTH):
+                state = states.get((p["id"], hand), {})
+                out.append({**p, "hand": hand, "status": state.get("status", NEW),
+                            "bpm": state.get("bpm"), "due": state.get("due"),
+                            "interval_days": state.get("interval_days", 0),
+                            "silent": hand != BOTH
+                            and "1" not in played[hand][p["first"]:p["last"] + 1]})
+        return out
+
+    def track(self, passage_id: int, hand: str = BOTH) -> Optional[dict]:
+        p = self.passage(passage_id)
+        tracks = self.tracks(p["score_id"]) if p else []
+        return next((t for t in tracks if t["id"] == passage_id and t["hand"] == hand), None)
+
+    def add_passage(self, score_id: int, first: int, last: int, name: str = "") -> int:
+        with self.db:
+            return self.db.execute(
+                "INSERT INTO passages(score_id, first, last, name) VALUES (?,?,?,?)",
+                (score_id, min(first, last), max(first, last), name)).lastrowid
+
+    def edit_passage(self, passage_id: int, first: int, last: int, name: str = ""):
+        with self.db:
+            self.db.execute("UPDATE passages SET first = ?, last = ?, name = ? WHERE id = ?",
+                            (min(first, last), max(first, last), name, passage_id))
+
+    def delete_passage(self, passage_id: int):
+        with self.db:
+            self.db.execute("DELETE FROM passages WHERE id = ?", (passage_id,))
+
+    def record(self, passage_id: int, hand: str, bpm: int, rating: int, duration_s: float,
+               today: Optional[date] = None):
+        """Enregistre une séance sur un passage et fixe sa prochaine révision."""
+        today = today or date.today()
+        track = self.track(passage_id, hand)
+        if track is None:
+            return
+        target = self.piece(track["score_id"])["target_bpm"]
+        status = next_status(track["status"], bpm, target, rating)
+        interval = next_interval(track["interval_days"], rating)
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO passage_hands"
+                "(passage_id, hand, status, bpm, due, interval_days) VALUES (?,?,?,?,?,?)",
+                (passage_id, hand, status, int(bpm), due_date(today, interval), interval))
+            self.db.execute(
+                "INSERT INTO passage_log(passage_id, day, status, bpm, rating, duration_s, hand) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (passage_id, today.isoformat(), status, int(bpm), rating, duration_s, hand))
+
+    def next(self, today: Optional[date] = None) -> Optional[dict]:
+        """Passage et main à travailler maintenant, tous morceaux confondus."""
+        return next_track(self.tracks(), today or date.today())

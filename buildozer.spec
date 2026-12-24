@@ -2,7 +2,7 @@
 title = Lecture de notes
 package.name = pianonotes
 package.domain = org.solfege
-version = 0.4.0
+version = 0.6.0
 
 source.dir = .
 source.include_exts = py,png,otf,txt,wav,ogg,mxl,mscz,mpos,json
@@ -32,7 +32,7 @@ android.allow_backup = True
 
 # Notifications (Android 13+) et reprogrammation des rappels au démarrage.
 # INTERNET : envoi des PDF au serveur de conversion (omr_server/).
-android.permissions = POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, INTERNET
+android.permissions = POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, INTERNET, RECORD_AUDIO
 
 # Code Java du receiver de rappels, et hook qui le déclare dans le manifeste.
 android.add_src = android_src

@@ -1,0 +1,259 @@
+"""Gammes, carnet de travail, révision espacée et séance guidée."""
+import os
+from datetime import date, timedelta
+from fractions import Fraction
+
+import pytest
+
+from solfege.core import daily, pieces, practice, scales
+from solfege.core.engrave import engrave
+from solfege.core.library import Library
+from solfege.core.musicxml import load
+from solfege.core.playback import Timeline, build_timeline
+from solfege.core.storage import Storage
+
+TODAY = date(2026, 12, 22)
+EXAMPLE = os.path.join(os.path.dirname(__file__), "..", "assets", "examples",
+                       "partition_piano", "score.mxl")
+
+
+def test_intervals_and_timer():
+    assert practice.next_interval(8, practice.HARD) == 1
+    assert [practice.next_interval(p, practice.GOOD) for p in (0, 2, 4, 50)] == [2, 4, 8, 60]
+    assert practice.next_interval(0, practice.EASY) == 4
+    t = practice.PracticeTimer()
+    t.start(10)
+    t.pause(15)
+    assert t.elapsed(100) == 5
+    t.start(100)
+    assert t.elapsed(102) == 7
+
+
+@pytest.mark.parametrize("item", scales.ITEMS, ids=lambda i: i.key)
+def test_scale_notes_and_fingers(item):
+    semitones = {("scale", "major"): [0, 2, 4, 5, 7, 9, 11, 12],
+                 ("scale", "minor"): [0, 2, 3, 5, 7, 8, 11, 12],
+                 ("arpeggio", "major"): [0, 4, 7, 12],
+                 ("arpeggio", "minor"): [0, 3, 7, 12]}[(item.kind, item.mode)]
+    all_black = item.kind == "arpeggio" and item.fifths in (6, -6)
+    for hand in (scales.RIGHT, scales.LEFT):
+        one = item.notes(hand, 1)
+        assert [n.note.midi - one[0].note.midi for n in one] == semitones
+        for octaves in (1, 2):
+            notes = item.notes(hand, octaves)
+            assert len(notes) == octaves * (len(semitones) - 1) + 1
+            assert all(abs(n.note.alter) <= 1 for n in notes)
+            assert all(30 <= n.note.midi <= 89 for n in notes)  # sons embarqués
+            for a, b in zip(notes, notes[1:]):
+                up, down = (a, b) if hand == scales.RIGHT else (b, a)
+                # Vers l'extérieur de la main : doigt suivant, ou passage du pouce.
+                assert down.finger > up.finger or down.finger == 1
+                assert a.finger != b.finger
+            if not all_black:
+                assert not any(n.finger == 1 and scales.key_of(n.note)[1] for n in notes)
+
+
+def test_known_fingerings():
+    def fingers(key, hand, octaves=1):
+        return "".join(str(n.finger) for n in scales.BY_KEY[key].notes(hand, octaves))
+    assert fingers("scale:major:0", "right", 2) == "123123412312345"
+    assert fingers("scale:major:0", "left", 2) == "543213214321321"
+    assert fingers("scale:major:-1", "right") == "12341234"
+    assert fingers("scale:major:5", "left") == "43214321"
+    assert fingers("arpeggio:major:0", "left", 2) == "5421421"
+
+
+def test_keys_and_direction():
+    n = scales.BY_KEY["scale:minor:4"].notes("right")[6].note  # si dièse = touche do
+    assert scales.key_of(n) == (n.step + 1, 0)
+    assert [scales.up_and_down(4, t) for t in range(8)] == [0, 1, 2, 3, 2, 1, 0, 1]
+
+
+def test_scale_of_the_day():
+    log = scales.ScaleLog(Storage())
+    first = scales.pick_of_the_day(log.states(), TODAY)
+    assert first == scales.ITEMS[0]
+    log.add(first.key, "right", 1, 60, practice.GOOD, 60, TODAY)
+    assert scales.pick_of_the_day(log.states(), TODAY) == scales.ITEMS[1]
+    assert scales.pick_of_the_day(log.states(), TODAY + timedelta(days=2)) == first
+    log.add(first.key, "right", 1, 90, practice.HARD, 60, TODAY)
+    assert log.best_bpm(first.key) == 60
+
+
+def test_split_measures():
+    assert pieces.split_measures(16, 4) == [(0, 3), (4, 7), (8, 11), (12, 15)]
+    assert pieces.split_measures(9, 4) == [(0, 3), (4, 8)]
+    assert pieces.split_measures(10, 4) == [(0, 3), (4, 7), (8, 9)]
+    assert pieces.split_measures(1, 8) == [(0, 0)]
+
+
+def test_excerpt_can_be_engraved():
+    score = load(EXAMPLE)
+    count = score.measure_count
+    assert count > 4
+    part = pieces.excerpt(score, 2, 4)
+    assert part.measure_count == 3
+    assert part.parts[0].measures[0].time is not None
+    assert part.parts[0].measures[0].number == score.parts[0].measures[2].number
+    assert {n.measure for n in part.notes()} <= {0, 1, 2}
+    assert engrave(part, 50).systems
+    assert score.parts[0].measures[2].notes[0].measure == 2  # l'original est intact
+    for i in range(count):
+        engrave(pieces.excerpt(score, i, i), 50)
+
+
+def test_one_hand():
+    score = load(EXAMPLE)
+    count = score.measure_count
+    hands = pieces.hand_measures(score)
+    assert set(hands) == {pieces.LEFT, pieces.RIGHT}
+    for hand, staff in ((pieces.RIGHT, 1), (pieces.LEFT, 2)):
+        assert len(hands[hand]) == count
+        part = pieces.excerpt(score, 0, count - 1, hand)
+        assert part.parts[0].staves == 1 and {n.staff for n in part.notes()} == {1}
+        assert ([n.id for n in part.notes()] == [n.id for n in score.notes() if n.staff == staff])
+        assert part.parts[0].measures[0].clefs[1] == score.parts[0].measures[0].clefs[staff]
+        for i in range(count):
+            one = pieces.excerpt(score, i, i, hand)
+            assert (hands[hand][i] == "1") == (one.note_count > 0)
+            assert pieces.PassageClock(one).total == score.measure_length(i)
+            engrave(one, 50)
+    # Une seule portée : pas de travail par main.
+    single = pieces.excerpt(score, 0, 3, pieces.LEFT)
+    assert pieces.hand_measures(single) == {}
+
+
+def test_notebook(tmp_path):
+    storage = Storage(str(tmp_path / "a.db"))
+    lib = Library(storage, str(tmp_path / "scores"))
+    sid = lib.import_musicxml(EXAMPLE)
+    book = pieces.Notebook(storage)
+    L, R, B = pieces.LEFT, pieces.RIGHT, pieces.BOTH
+    assert book.next(TODAY) is None
+    book.create(sid, 12, 4, 100)
+    a, b, c = book.passages(sid)
+    assert [t["hand"] for t in book.tracks(sid)] == [B] * 3  # une seule portée
+    book.set_hands(sid, {L: "1" * 12, R: "0000" + "1" * 8})  # droite muette au début
+
+    def todo(day=TODAY):
+        t = book.next(day)
+        return t["id"], t["hand"]
+
+    assert len(book.tracks(sid)) == 9
+    assert todo() == (a["id"], L)
+    book.record(a["id"], L, 60, practice.GOOD, 120, TODAY)
+    assert todo() == (a["id"], B)  # la main droite n'a rien à jouer ici
+    book.record(a["id"], B, 100, practice.GOOD, 120, TODAY)
+    assert todo() == (b["id"], L)
+    left, both = book.track(a["id"], L), book.track(a["id"], B)
+    assert (left["status"], both["status"]) == (pieces.LEARNING, pieces.AT_TEMPO)
+    assert book.track(b["id"], L)["status"] == pieces.NEW
+    rows = {h: [t for t in book.tracks(sid) if t["hand"] == h] for h in (L, R, B)}
+    assert pieces.progress(rows[L], 100) == pytest.approx(0.6 / 3)
+    assert pieces.progress(rows[B], 100) == pytest.approx(1 / 3)
+    assert pieces.progress(rows[R], 100) == 0
+    book.record(b["id"], R, 100, practice.GOOD, 60, TODAY)  # le passage muet ne compte pas
+    rows = [t for t in book.tracks(sid) if t["hand"] == R]
+    assert pieces.progress(rows, 100) == pytest.approx(1 / 2)
+    assert not pieces.is_due(left, TODAY + timedelta(days=1))
+    assert pieces.is_due(left, TODAY + timedelta(days=2))
+    assert todo(TODAY + timedelta(days=2)) == (a["id"], L)
+    lib.delete(sid)  # le suivi part avec la partition
+    assert book.tracks() == [] and book.pieces() == []
+    for table in ("passage_log", "passage_hands"):
+        assert storage.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_status_after_practice():
+    assert pieces.next_status(pieces.NEW, 50, 100, practice.EASY) == pieces.LEARNING
+    assert pieces.next_status(pieces.LEARNING, 100, 100, practice.HARD) == pieces.LEARNING
+    assert pieces.next_status(pieces.LEARNING, 100, 100, practice.GOOD) == pieces.AT_TEMPO
+    assert pieces.next_status(pieces.AT_TEMPO, 80, 100, practice.GOOD) == pieces.AT_TEMPO
+    assert pieces.next_status(pieces.AT_TEMPO, 100, 100, practice.HARD) == pieces.LEARNING
+
+
+def test_old_passages_are_migrated(tmp_path):
+    path = str(tmp_path / "old.db")
+    storage = Storage(path)
+    sid = Library(storage, str(tmp_path / "scores")).import_musicxml(EXAMPLE)
+    # Tables telles qu'avant le suivi par main.
+    storage.db.executescript("""
+        DROP TABLE passage_hands; DROP TABLE passage_log; DROP TABLE passages; DROP TABLE pieces;
+        CREATE TABLE pieces (score_id INTEGER PRIMARY KEY REFERENCES scores(id) ON DELETE CASCADE,
+            target_bpm INTEGER NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE passages (id INTEGER PRIMARY KEY,
+            score_id INTEGER NOT NULL REFERENCES pieces(score_id) ON DELETE CASCADE,
+            first INTEGER NOT NULL, last INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '',
+            status INTEGER NOT NULL DEFAULT 0, bpm INTEGER, due TEXT,
+            interval_days INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE passage_log (id INTEGER PRIMARY KEY,
+            passage_id INTEGER NOT NULL REFERENCES passages(id) ON DELETE CASCADE,
+            day TEXT NOT NULL, status INTEGER NOT NULL, bpm INTEGER NOT NULL,
+            rating INTEGER NOT NULL, duration_s REAL NOT NULL);""")
+    storage.db.execute("INSERT INTO pieces VALUES (?, 90, '2026-12-22')", (sid,))
+    storage.db.executemany(
+        "INSERT INTO passages VALUES (?, ?, ?, ?, '', ?, ?, ?, ?)",
+        [(1, sid, 0, 3, 1, 60, "2026-12-24", 2), (2, sid, 4, 7, 2, 72, "2026-12-25", 3),
+         (3, sid, 8, 11, 3, 90, "2026-12-26", 4), (4, sid, 12, 15, 0, None, None, 0)])
+    storage.db.execute("INSERT INTO passage_log VALUES (1, 1, '2026-12-22', 1, 60, 1, 30)")
+    storage.db.commit()
+    storage.close()
+    for _ in range(2):  # la seconde ouverture ne change plus rien
+        storage = Storage(path)
+        book = pieces.Notebook(storage)
+        rows = storage.db.execute("SELECT passage_id, hand, status, bpm, due, interval_days "
+                                  "FROM passage_hands ORDER BY passage_id, hand")
+        assert [tuple(r) for r in rows] == [
+            (1, "left", 1, 60, "2026-12-24", 2), (1, "right", 1, 60, "2026-12-24", 2),
+            (2, "both", 1, 72, "2026-12-25", 3), (3, "both", 2, 90, "2026-12-26", 4)]
+        assert len(book.passages(sid)) == 4 and book.piece(sid)["hands"] is None
+        storage.close()
+    storage = Storage(path)
+    book = pieces.Notebook(storage)
+    book.add_passage(sid, 16, 19)
+    book.record(4, "both", 60, practice.GOOD, 30, TODAY)
+    assert book.track(4)["status"] == pieces.LEARNING
+
+
+def test_daily_session():
+    for total in daily.DURATIONS:
+        for kinds in (list(daily.SHARES), list(daily.SHARES)[:3]):
+            minutes = daily.split_minutes(total, kinds)
+            assert sum(minutes.values()) == total and min(minutes.values()) >= 2
+    s = daily.compose("2026-12-22", 15, {k: {"detail": "", "params": {}} for k in daily.SHARES})
+    assert [x["minutes"] for x in s["steps"]] == [3, 4, 3, 5]
+    assert not daily.started(s) and daily.next_step(s) == 0
+    s["steps"][0]["done"] = True
+    assert daily.started(s) and daily.next_step(s) == 1
+    assert daily.rhythm_level(1, [(1, 0.95), (1, 0.92)]) == 2
+    assert daily.rhythm_level(1, [(1, 0.95), (1, 0.5)]) == 1
+    assert daily.rhythm_level(3, [(3, 1), (3, 1)]) == 3
+
+
+def test_passage_clock():
+    score = load(EXAMPLE)
+    clock = pieces.PassageClock(pieces.excerpt(score, 4, 7))
+    assert clock.count_in == 3 and clock.total == 16
+    assert [(float(q), a) for q, a in clock.clicks[:5]] == [
+        (-3, False), (-2, False), (-1, False), (0, True), (1, False)]
+    assert len(clock.clicks) == 19
+    assert clock.locate(5.5) == (1, 1.5)
+    assert pieces._beat((6, 8)) == Fraction(3, 2)
+    assert pieces._beat((2, 2)) == 2 and pieces._beat((3, 8)) == Fraction(1, 2)
+
+
+def test_listen_only_the_passage():
+    score = load(EXAMPLE)
+    timeline = build_timeline(score)
+    starts = timeline.occurrence_start + [timeline.duration]
+    last = score.measure_count - 1
+    for first in range(last):
+        for end in range(first, last + 1):
+            heard = [timeline.order[i] for a, b in pieces.listen_segments(timeline, first, end)
+                     for i in range(len(timeline.order)) if a <= starts[i] < b]
+            assert heard == list(range(first, end + 1))  # chaque mesure une fois, rien d'autre
+    # Reprise au milieu du passage : 0 1 | 0 1 | 2
+    t = Timeline(order=[0, 1, 0, 1, 2], occurrence_start=[0, 1, 2, 3, 4], duration=5)
+    assert pieces.listen_segments(t, 0, 2) == [(0, 2), (4, 5)]
+    measure, onset = pieces.timeline_place(timeline, score, timeline.occurrence_start[1])
+    assert (measure, onset) == (timeline.order[1], 0)

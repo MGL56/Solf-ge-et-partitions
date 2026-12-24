@@ -104,7 +104,8 @@ Builder.load_string(
     Label:
         text: root.title
         color: theme.INK
-        font_size: '19sp'
+        font_size: root.title_size
+        max_lines: 2
         bold: True
         text_size: self.size
         halign: 'left'
@@ -152,12 +153,102 @@ def secondary(text, on_release=None, **kw):
     return primary(text, on_release, **kw)
 
 
+# Icônes au trait : une seule épaisseur partout. Kivy attend la demi-épaisseur (``width``),
+# le trait visible fait donc le double.
+ICON_STROKE = 0.8  # dp
+
+
+class TaskButton(AppButton):
+    """Bouton avec une petite icône au trait, de la couleur du texte, à sa gauche.
+
+    ``icon`` : ``read`` (touches de piano) ou ``write`` (crayon sur une ligne de portée).
+    """
+
+    ICONS = ("read", "write")
+    icon = StringProperty("")
+
+    def __init__(self, **kw):
+        # La marge gauche décale le texte pour que l'ensemble icône + texte soit centré.
+        kw.setdefault("padding", (dp(28), 0, 0, 0))
+        super().__init__(**kw)
+        self.bind(pos=self._draw_icon, size=self._draw_icon, fg=self._draw_icon,
+                  text=self._draw_icon, font_size=self._draw_icon, icon=self._draw_icon)
+        self._draw_icon()
+
+    def _draw_icon(self, *_):
+        from kivy.core.text import Label as CoreLabel
+        from kivy.graphics import Line
+
+        text_w = CoreLabel(font_size=self.font_size, bold=self.bold,
+                           font_name=self.font_name).get_extents(self.text)[0]
+        # Icône de 20 dp de large, séparée du texte par 8 dp.
+        cx = self.center_x + dp(14) - text_w / 2 - dp(18)
+        self.canvas.after.clear()
+        with self.canvas.after:
+            Color(*self.fg)
+            getattr(self, f"_draw_{self.icon}")(Line, cx, self.center_y)
+
+    def _draw_read(self, Line, cx, cy):  # trois touches blanches, deux noires
+        w, h, lw = dp(9), dp(7.5), dp(ICON_STROKE)
+        Line(rounded_rectangle=(cx - w, cy - h, 2 * w, 2 * h, dp(2.5)), width=lw)
+        for dx in (-dp(3), dp(3)):
+            Line(points=[cx + dx, cy - h, cx + dx, cy], width=lw)
+            RoundedRectangle(pos=(cx + dx - dp(1.5), cy - dp(0.5)), size=(dp(3), h + dp(0.5)),
+                             radius=[dp(0.8)])
+
+    def _draw_write(self, Line, cx, cy):
+        draw_pencil(Line, cx, cy)
+
+
+class RunButton(AppButton):
+    """Lance ou arrête un passage. ``mode`` : ``start`` (« Commencer »), ``stop``
+    (« Arrêter ») ou ``replay`` (flèche en boucle, passage déjà joué)."""
+
+    TITLES = {"start": "Commencer", "stop": "Arrêter", "replay": ""}
+    mode = StringProperty("start")
+
+    def __init__(self, on_release, **kw):
+        super().__init__(text=self.TITLES["start"], **kw)
+        self.bind(on_release=lambda *_: on_release())
+        self.bind(pos=self._draw_loop, size=self._draw_loop, mode=self._draw_loop)
+
+    def _draw_loop(self, *_):
+        from kivy.graphics import Line, Triangle
+
+        self.text = self.TITLES[self.mode]
+        self.canvas.after.clear()
+        if self.mode != "replay":
+            return
+        cx, cy, r = self.center_x, self.center_y, dp(10)
+        with self.canvas.after:
+            Color(*self.fg)
+            Line(circle=(cx, cy, r, 65, 360), width=dp(1.2), cap="round")
+            Triangle(points=[cx - dp(1), cy + r - dp(5), cx - dp(1), cy + r + dp(5),
+                             cx + dp(6), cy + r])
+
+
+def draw_pencil(Line, cx, cy):
+    """Crayon incliné sur une ligne, au trait."""
+    def pt(along, across):  # repère du crayon : pointe en bas à gauche, axe à 45°
+        k = 0.7071
+        return (cx - dp(6) + dp(along - across) * k, cy - dp(5) + dp(along + across) * k)
+
+    lw = dp(ICON_STROKE)
+    body = [pt(0, 0), pt(4.5, 2.4), pt(17, 2.4), pt(17, -2.4), pt(4.5, -2.4)]
+    Line(points=[v for p in body for v in p], width=lw, close=True, joint="round")
+    Line(points=[cx - dp(1), cy - dp(8), cx + dp(8), cy - dp(8)], width=lw, cap="round")
+
+
 class TopBar(BoxLayout):
     title = StringProperty("")
+    title_size = NumericProperty("19sp")
 
 
 class Segmented(BoxLayout):
-    """Sélecteur à choix unique (ou multiple avec ``multi=True``)."""
+    """Sélecteur à choix unique (ou multiple avec ``multi=True``).
+
+    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône.
+    """
 
     options = ListProperty([])  # [(valeur, libellé), …]
     value = ObjectProperty(None)
@@ -176,7 +267,8 @@ class Segmented(BoxLayout):
         self.clear_widgets()
         self._buttons = []
         for val, label in self.options:
-            b = AppButton(text=label, font_size="14sp", radius=dp(10), height=self.height)
+            kw = dict(text=label, font_size="14sp", radius=dp(10), height=self.height)
+            b = TaskButton(icon=val, **kw) if val in TaskButton.ICONS else AppButton(**kw)
             b.bind(on_release=lambda _b, v=val: self._select(v))
             b.value = val
             self._buttons.append(b)
@@ -315,6 +407,66 @@ class LevelBar(Widget):
                 RoundedRectangle(pos=self.pos, size=(max(self.height, self.width * v), self.height), radius=[r])
 
 
+class SeekBar(Widget):
+    """Progression d'un lecteur audio : toucher ou glisser pour se déplacer.
+    ``on_seek(valeur)`` est envoyé au lâcher, entre 0 et 1."""
+
+    value = NumericProperty(0)
+    dragging = BooleanProperty(False)
+
+    __events__ = ("on_seek",)
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, value=self._draw, dragging=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        margin, h = dp(8), dp(4)
+        x0, width = self.x + margin, max(1, self.width - 2 * margin)
+        x = x0 + width * max(0.0, min(1.0, self.value))
+        r = dp(9) if self.dragging else dp(7)
+        with self.canvas:
+            Color(*theme.BORDER)
+            RoundedRectangle(pos=(x0, self.center_y - h / 2), size=(width, h), radius=[h / 2])
+            Color(*theme.ACCENT)
+            RoundedRectangle(pos=(x0, self.center_y - h / 2), size=(max(h, x - x0), h),
+                             radius=[h / 2])
+            Ellipse(pos=(x - r, self.center_y - r), size=(2 * r, 2 * r))
+
+    def _move(self, touch):
+        margin = dp(8)
+        self.value = max(0.0, min(1.0, (touch.x - self.x - margin)
+                                  / max(1, self.width - 2 * margin)))
+
+    def on_touch_down(self, touch):
+        if self.dragging or not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
+        touch.grab(self)
+        self.dragging = True
+        self._move(touch)
+        return True
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is not self:
+            return super().on_touch_move(touch)
+        self._move(touch)
+        return True
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is not self:
+            return super().on_touch_up(touch)
+        touch.ungrab(self)
+        self._move(touch)
+        self.dragging = False
+        self.dispatch("on_seek", self.value)
+        return True
+
+    def on_seek(self, value):
+        pass
+
+
 class DotRow(Widget):
     """Rangée de pastilles (jours de la semaine, vies…)."""
 
@@ -395,8 +547,20 @@ def confirm(title, message, actions):
                 cb()
 
         card.add_widget(maker(label, run))
-    view.add_widget(card)
-    card.bind(minimum_height=lambda w, h: setattr(view, "height", h))
+    # Trop haute pour l'écran (menu long en paysage), la fenêtre défile.
+    from kivy.core.window import Window
+    from kivy.uix.scrollview import ScrollView
+    card.size_hint_y = None
+    scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
+    scroll.add_widget(card)
+    view.add_widget(scroll)
+
+    def fit(*_):
+        card.height = card.minimum_height
+        view.height = min(card.height, Window.height * 0.94)
+
+    card.bind(minimum_height=fit)
+    fit()
     view.open()
     return view
 
@@ -492,6 +656,31 @@ class GearButton(ButtonBehavior, Widget):
                      width=dp(2.1), cap="square")
 
 
+class PencilButton(ButtonBehavior, Widget):
+    """Crayon : passe en mode correction. ``active`` : mode en cours."""
+
+    active = BooleanProperty(False)
+
+    def __init__(self, **kw):
+        kw.setdefault("size_hint", (None, None))
+        kw.setdefault("size", (dp(44), dp(44)))
+        kw.setdefault("pos_hint", {"center_y": 0.5})
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, active=self._draw, state=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        from kivy.graphics import Line
+        self.canvas.clear()
+        cx, cy = self.center
+        with self.canvas:
+            if self.active or self.state == "down":
+                Color(*(theme.ACCENT if self.active else theme.with_alpha(theme.INK, 0.08)))
+                Ellipse(pos=(cx - dp(18), cy - dp(18)), size=(dp(36), dp(36)))
+            Color(*(theme.WHITE if self.active else theme.INK))
+            draw_pencil(Line, cx, cy)
+
+
 class ChevronButton(ButtonBehavior, Widget):
     """Chevron dessiné : vers le bas (``up=False``) ou vers le haut."""
 
@@ -526,7 +715,9 @@ class ModeIcon(Widget):
     """Petite icône dessinée sur une pastille arrondie (types d'exercice, partitions, aide).
 
     ``kind`` : ``timed`` (sablier), ``scroll`` (notes qui défilent), ``count`` (liste de
-    notes), ``tempo`` (métronome), ``score`` (partition) ou ``help`` (point d'interrogation).
+    notes), ``tempo`` (métronome), ``score`` (partition), ``path`` (parcours), ``help``
+    (point d'interrogation), ``stats`` (histogramme), ``plan`` (calendrier) ou
+    ``settings`` (curseurs de réglage).
     """
 
     kind = StringProperty("")
@@ -551,58 +742,78 @@ class ModeIcon(Widget):
             Color(*self.color)
             draw = getattr(self, f"_draw_{self.kind}", None)
             if draw:
-                draw(Line, *self.center, dp(1.8))
+                draw(Line, *self.center, dp(ICON_STROKE))
 
-    def _head(self, x, y, r=dp(3.2)):
-        Ellipse(pos=(x - r * 1.2, y - r), size=(r * 2.4, r * 2))
+    def _dot(self, x, y, r=dp(1.8)):
+        Ellipse(pos=(x - r, y - r), size=(r * 2, r * 2))
 
     def _draw_timed(self, Line, cx, cy, lw):  # sablier
-        from kivy.graphics import Triangle
-
-        w, h = dp(7), dp(10)
-        Line(points=[cx - w - dp(2), cy + h, cx + w + dp(2), cy + h], width=lw, cap="round")
-        Line(points=[cx - w - dp(2), cy - h, cx + w + dp(2), cy - h], width=lw, cap="round")
-        Line(points=[cx - w, cy + h, cx, cy, cx + w, cy + h], width=lw, joint="round")
-        Line(points=[cx - w, cy - h, cx, cy, cx + w, cy - h], width=lw, joint="round")
-        Triangle(points=[cx - w * 0.55, cy - h + dp(1.5), cx + w * 0.55, cy - h + dp(1.5),
-                         cx, cy - h * 0.35])
+        w, h = dp(6), dp(9)
+        for y in (cy - h, cy + h):
+            Line(points=[cx - w - dp(2), y, cx + w + dp(2), y], width=lw, cap="round")
+        for d in (-h, h):
+            Line(points=[cx - w, cy + d, cx, cy, cx + w, cy + d], width=lw, joint="round")
 
     def _draw_scroll(self, Line, cx, cy, lw):  # notes qui défilent vers la gauche
-        for i, dy in enumerate((dp(-1), dp(5), dp(1))):
-            self._head(cx - dp(7) + i * dp(7), cy + dy)
-        y = cy - dp(8)
-        Line(points=[cx + dp(10), y, cx - dp(10), y], width=lw, cap="round")
-        Line(points=[cx - dp(6), y + dp(4), cx - dp(10), y, cx - dp(6), y - dp(4)],
+        for dx, dy in ((-7, 2), (0, 7), (7, 4)):
+            self._dot(cx + dp(dx), cy + dp(dy))
+        y = cy - dp(6)
+        Line(points=[cx + dp(9), y, cx - dp(9), y], width=lw, cap="round")
+        Line(points=[cx - dp(5.5), y + dp(3.5), cx - dp(9), y, cx - dp(5.5), y - dp(3.5)],
              width=lw, cap="round", joint="round")
 
     def _draw_count(self, Line, cx, cy, lw):  # liste de notes à trouver
-        for i in range(3):
-            y = cy + dp(7) - i * dp(7)
-            self._head(cx - dp(6), y, dp(2.6))
-            Line(points=[cx - dp(1), y, cx + dp(10), y], width=lw, cap="round")
+        for dy in (dp(6.5), 0, -dp(6.5)):
+            self._dot(cx - dp(8), cy + dy, dp(1.6))
+            Line(points=[cx - dp(2.5), cy + dy, cx + dp(9), cy + dy], width=lw, cap="round")
 
     def _draw_tempo(self, Line, cx, cy, lw):  # métronome
-        w, h = dp(8), dp(10)
+        w, h = dp(7.5), dp(9)
         Line(points=[cx - w, cy - h, cx + w, cy - h, cx + w * 0.4, cy + h, cx - w * 0.4, cy + h],
              width=lw, close=True, joint="round")
-        Line(points=[cx, cy - h * 0.55, cx + dp(7), cy + h * 0.9], width=lw, cap="round")
-        Ellipse(pos=(cx + dp(1.6), cy + dp(0.5)), size=(dp(4.5), dp(4.5)))
+        Line(points=[cx, cy - dp(4), cx + dp(8), cy + dp(6)], width=lw, cap="round")
 
-    def _draw_score(self, Line, cx, cy, lw):  # page de partition
-        w, h, f = dp(8.5), dp(11), dp(4)
+    def _draw_score(self, Line, cx, cy, lw):  # page portant une note
+        w, h, f = dp(7.5), dp(10), dp(4.5)
         Line(points=[cx - w, cy - h, cx + w, cy - h, cx + w, cy + h - f, cx + w - f, cy + h,
                      cx - w, cy + h], width=lw, close=True, joint="round")
-        for i in range(3):
-            y = cy + dp(4) - i * dp(4)
-            Line(points=[cx - w + dp(3.5), y, cx + w - dp(3.5), y], width=dp(1))
-        self._head(cx + dp(1), cy - dp(6), dp(2.4))
+        self._dot(cx - dp(1), cy - dp(4), dp(2.2))
+        Line(points=[cx + dp(1), cy - dp(4), cx + dp(1), cy + dp(4)], width=lw, cap="round")
+
+    def _draw_path(self, Line, cx, cy, lw):  # marches montantes vers une note
+        s = dp(6)
+        x0, y0 = cx - 1.5 * s, cy - dp(8)
+        Line(points=[x0, y0, x0 + s, y0, x0 + s, y0 + s, x0 + 2 * s, y0 + s, x0 + 2 * s,
+                     y0 + 2 * s, x0 + 3 * s, y0 + 2 * s], width=lw, cap="round", joint="round")
+        self._dot(x0 + 2.5 * s, y0 + 2 * s + dp(4.5))
+
+    def _draw_stats(self, Line, cx, cy, lw):  # trois barres
+        base = cy - dp(8)
+        for dx, h in ((-7, 6), (0, 11), (7, 16)):
+            Line(points=[cx + dp(dx), base, cx + dp(dx), base + dp(h)], width=lw, cap="round")
+
+    def _draw_plan(self, Line, cx, cy, lw):  # calendrier, un jour marqué
+        w, h = dp(9), dp(8.5)
+        cy -= dp(1)
+        Line(rounded_rectangle=(cx - w, cy - h, 2 * w, 2 * h, dp(3)), width=lw)
+        Line(points=[cx - w, cy + dp(3.5), cx + w, cy + dp(3.5)], width=lw)
+        for dx in (-dp(4.5), dp(4.5)):
+            Line(points=[cx + dx, cy + h - dp(2), cx + dx, cy + h + dp(2)], width=lw, cap="round")
+        self._dot(cx + dp(4), cy - dp(3.5), dp(1.6))
+
+    def _draw_settings(self, Line, cx, cy, lw):  # deux curseurs de réglage
+        r, w = dp(2.8), dp(9)
+        for dy, dx in ((4.5, 3.5), (-4.5, -3.5)):
+            y, x = cy + dp(dy), cx + dp(dx)
+            Line(points=[cx - w, y, x - r, y], width=lw, cap="round")
+            Line(points=[x + r, y, cx + w, y], width=lw, cap="round")
+            Line(circle=(x, y, r), width=lw)
 
     def _draw_help(self, Line, cx, cy, lw):  # point d'interrogation
-        from kivy.core.text import Label as CoreLabel
-        from kivy.graphics import Rectangle
-
-        Line(circle=(cx, cy, dp(11)), width=lw)
-        cl = CoreLabel(text="?", font_size=dp(15), bold=True)
-        cl.refresh()
-        tex = cl.texture
-        Rectangle(texture=tex, pos=(cx - tex.width / 2, cy - tex.height / 2), size=tex.size)
+        Line(circle=(cx, cy, dp(10)), width=lw)
+        # Boucle du « ? » : de la gauche au bas en passant par le haut, puis la hampe.
+        r, y = dp(3), cy + dp(2.2)
+        Line(circle=(cx, y, r, -80, 150), width=lw, cap="round")
+        Line(points=[cx + r * 0.5, y - r * 0.866, cx, y - r * 1.25, cx, y - r * 1.6],
+             width=lw, cap="round", joint="round")
+        self._dot(cx, cy - dp(5.4), dp(1.1))

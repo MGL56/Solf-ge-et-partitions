@@ -1,0 +1,40 @@
+{
+  "name": "piano-tickets",
+  "displayName": "Tickets",
+  "description": "Parcourt les tickets de développement du dossier tickets/ (lecture seule).",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": ["workspaceContains:tools/ticket.py"],
+  "scripts": { "test": "node --test test/model.test.js" },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "tickets", "title": "Tickets", "icon": "icon.svg" }]
+    },
+    "views": {
+      "tickets": [{ "id": "tickets.list", "name": "Tickets", "icon": "icon.svg", "when": "tickets.available" }]
+    },
+    "commands": [
+      { "command": "tickets.search", "title": "Rechercher un ticket", "category": "Tickets", "icon": "$(search)" },
+      { "command": "tickets.refresh", "title": "Actualiser", "category": "Tickets", "icon": "$(refresh)" },
+      { "command": "tickets.openSource", "title": "Ouvrir le fichier Markdown", "category": "Tickets", "icon": "$(edit)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "tickets.search", "when": "view == tickets.list", "group": "navigation@1" },
+        { "command": "tickets.refresh", "when": "view == tickets.list", "group": "navigation@2" }
+      ],
+      "view/item/context": [
+        { "command": "tickets.openSource", "when": "view == tickets.list && viewItem == ticket", "group": "inline" }
+      ],
+      "commandPalette": [
+        { "command": "tickets.search", "when": "tickets.available" },
+        { "command": "tickets.refresh", "when": "tickets.available" },
+        { "command": "tickets.openSource", "when": "false" }
+      ]
+    }
+  }
+}

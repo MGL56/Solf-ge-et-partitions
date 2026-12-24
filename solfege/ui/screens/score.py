@@ -1,11 +1,12 @@
 """Lecture d'une partition : affichage gravé, curseur qui suit la musique,
 export MuseScore / MusicXML.
 
-Le son est l'audio rendu par MuseScore sur le serveur. Chaque tempo est un
-rendu distinct : changer le tempo fait rendre une nouvelle version, et la
-lecture bascule dessus au même endroit dès qu'elle est prête.
+Le son est l'audio rendu par MuseScore sur le serveur. Changer le tempo étire
+tout de suite le son en cours, puis fait rendre une version exacte par le
+serveur ; la lecture bascule dessus à la pause suivante, pour ne pas couper le son.
 
-Toucher une note place la lecture à cet endroit.
+Toucher une note place la lecture à cet endroit. En mode correction, cela la choisit
+pour changer sa hauteur ou son altération, ou la supprimer.
 """
 from __future__ import annotations
 
@@ -13,7 +14,10 @@ import os
 
 from kivy.animation import Animation
 from kivy.clock import Clock
+from kivy.core.window import Window
+from kivy.graphics import Color, Line, Rectangle, Triangle
 from kivy.metrics import dp
+from kivy.properties import StringProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
@@ -21,18 +25,25 @@ from kivy.uix.scrollview import ScrollView
 
 from ...core import library as lib
 from ...core.audio_sync import parse_mpos
+from ...core.exercise import COUNT, ExerciseConfig
 from ...core.musicxml import ScoreError
+from ...core.notes import NAMINGS
+from ...core.pieces import Notebook
 from ...core.playback import build_timeline
+from ...core.score_drill import extract
+from ...core.score_edit import ScoreEditor
 from ...platform import files
 from .. import theme
 from ..player import AudioTrackPlayer
-from ..score_view import ScoreView
+from ..score_view import ScoreView, glyph_texture
 from ..widgets import (
-    AppButton, ChevronButton, LevelBar, Stepper, TopBar, app, ask_text, confirm, primary,
-    secondary,
+    AppButton, ChevronButton, PencilButton, SeekBar, Stepper, TopBar, app, ask_text, confirm,
+    primary, secondary,
 )
 from .base import fmt_clock
+from .pieces import ask_split
 
+ALTERS = {-2: "bb", -1: "b", 0: "", 1: "#", 2: "##"}  # la police n'a pas les signes ♯ et ♭
 ZOOMS = (0.75, 0.9, 1.0, 1.2, 1.45, 1.75)
 
 
@@ -41,6 +52,64 @@ def _icon_button(text, size, on_release):
                   pos_hint={"center_y": 0.5}, bg=(0, 0, 0, 0), fg=theme.INK)
     b.bind(on_release=lambda *_: on_release())
     return b
+
+
+class IconButton(AppButton):
+    """Bouton dessiné. ``icon`` : ``play``, ``pause`` ou ``restart`` (lecteur audio),
+    ``up`` ou ``down`` (note et flèche), ``flat``, ``natural`` ou ``sharp`` (signes de la
+    police de gravure)."""
+
+    icon = StringProperty("")
+
+    # signe SMuFL, décalage vertical (en corps) pour centrer le dessin
+    SIGNS = {"flat": ("\ue260", -0.13), "natural": ("\ue261", 0), "sharp": ("\ue262", 0)}
+    NOTEHEAD = "\ue0a4"
+
+    def __init__(self, icon, on_release, **kw):
+        kw.setdefault("bg", theme.CARD)
+        kw.setdefault("fg", theme.INK)
+        kw.setdefault("border_color", theme.BORDER)
+        if "size" in kw:  # le style des boutons impose sa hauteur si elle n'est pas nommée
+            kw["width"], kw["height"] = kw.pop("size")
+        super().__init__(**kw)
+        self.icon = icon
+        self.bind(on_release=lambda *_: on_release())
+        self.bind(pos=self._draw_icon, size=self._draw_icon, fg=self._draw_icon,
+                  icon=self._draw_icon)
+        self._draw_icon()
+
+    def _glyph(self, char, cx, cy, px):
+        tex, base = glyph_texture(char, px)
+        Rectangle(texture=tex, pos=(cx - tex.width / 2, cy - base), size=tex.size)
+
+    def _draw_icon(self, *_):
+        cx, cy = self.center
+        self.canvas.after.clear()
+        with self.canvas.after:
+            Color(*self.fg)
+            if self.icon in self.SIGNS:
+                char, shift = self.SIGNS[self.icon]
+                px = dp(34)
+                self._glyph(char, cx, cy + shift * px, px)
+                return
+            h = dp(9)
+            if self.icon == "play":  # un peu à droite : le triangle paraît centré
+                Triangle(points=[cx - dp(6), cy - h, cx - dp(6), cy + h, cx + dp(10), cy])
+                return
+            if self.icon == "pause":
+                for x in (cx - dp(7), cx + dp(2)):
+                    Rectangle(pos=(x, cy - h), size=(dp(5), 2 * h))
+                return
+            if self.icon == "restart":
+                Rectangle(pos=(cx - dp(9), cy - h), size=(dp(3), 2 * h))
+                Triangle(points=[cx + dp(9), cy - h, cx + dp(9), cy + h, cx - dp(5), cy])
+                return
+            self._glyph(self.NOTEHEAD, cx - dp(11), cy, dp(38))
+            way = 1 if self.icon == "up" else -1
+            x, tip = cx + dp(11), cy + way * dp(10)
+            Line(points=[x, cy - way * dp(10), x, tip], width=dp(1.2), cap="round")
+            Line(points=[x - dp(6), tip - way * dp(6), x, tip, x + dp(6), tip - way * dp(6)],
+                 width=dp(1.2), cap="round", joint="round")
 
 
 class ScoreScreen(Screen):
@@ -53,18 +122,26 @@ class ScoreScreen(Screen):
         self._follow_system = None
         self._ui_event = None
         self._tempo_event = None
+        self._message_event = None
         self._tempo_lock = False
+        self._swap_on_pause = False  # une version plus proche du tempo attend la pause
 
         root = BoxLayout(orientation="vertical")
-        self.topbar = TopBar(title="Partition")
+        self.topbar = TopBar(title="Partition", title_size="15sp")
+        self.pencil = PencilButton()
+        self.pencil.bind(on_release=lambda *_: self._toggle_edit())
+        self.topbar.add_widget(self.pencil)
         self.topbar.add_widget(_icon_button("A\u2212", "15sp", lambda: self._zoom(-1)))
         self.topbar.add_widget(_icon_button("A+", "17sp", lambda: self._zoom(1)))
         self.topbar.add_widget(_icon_button("\u2022\u2022\u2022", "13sp", self._menu))
         root.add_widget(self.topbar)
+        self._topbar_height = self.topbar.height
+        # Léger délai : changer de version audio coupe la lecture un instant.
+        self._topbar_trigger = Clock.create_trigger(self._update_topbar, 0.2)
 
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         self.view = ScoreView()
-        self.view.bind(on_seek=self._on_seek)
+        self.view.bind(on_seek=self._on_seek, on_pick=self._on_pick)
         self.scroll.add_widget(self.view)
         root.add_widget(self.scroll)
 
@@ -77,7 +154,8 @@ class ScoreScreen(Screen):
         self.bar = BoxLayout(orientation="vertical", size_hint_y=None,
                              padding=(dp(12), dp(4), dp(12), dp(10)), spacing=dp(6))
         self.progress_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
-        self.progress = LevelBar(pos_hint={"center_y": 0.5})
+        self.progress = SeekBar()
+        self.progress.bind(on_seek=self._on_seek_bar)
         self.time_label = self._time_label()
         self.progress_row.add_widget(self.progress)
         self.progress_row.add_widget(self.time_label)
@@ -85,34 +163,246 @@ class ScoreScreen(Screen):
         collapse.bind(on_release=lambda *_: self._set_collapsed(True))
         self.progress_row.add_widget(collapse)
         self.controls = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(8))
-        self.controls.add_widget(secondary("Début", self._restart, height=dp(52), size_hint_x=0.55))
-        self.play_button = primary("Lecture", self._toggle, height=dp(52))
+        self.controls.add_widget(IconButton("restart", self._restart, size_hint=(None, None),
+                                            size=(dp(52), dp(52)), radius=dp(26)))
+        self.play_button = IconButton("play", self._toggle, size_hint=(None, None),
+                                      size=(dp(52), dp(52)), radius=dp(26), bg=theme.ACCENT,
+                                      fg=theme.WHITE)
         self.controls.add_widget(self.play_button)
         self.tempo = Stepper(minimum=20, maximum=240, step=5, value=90, height=dp(52),
-                             fmt=lambda v: f"Tempo {int(v)}", size_hint_x=1.6)
+                             fmt=lambda v: f"Tempo {int(v)}")
         self.tempo.bind(value=self._on_tempo)
         self.controls.add_widget(self.tempo)
         # Version repliée
-        self.compact = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(10))
-        self.compact_play = primary("Lecture", self._toggle, height=dp(46), size_hint_x=None,
-                                    width=dp(120))
+        self.compact = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(4))
+        self.compact_play = IconButton("play", self._toggle, size_hint=(None, None),
+                                       size=(dp(44), dp(36)), bg=(0, 0, 0, 0),
+                                       border_color=(0, 0, 0, 0), fg=theme.ACCENT)
         self.compact.add_widget(self.compact_play)
-        self.compact_time = self._time_label(width=None)
+        self.compact_progress = SeekBar()
+        self.compact_progress.bind(on_seek=self._on_seek_bar)
+        self.compact.add_widget(self.compact_progress)
+        self.compact_time = self._time_label()
         self.compact.add_widget(self.compact_time)
         expand = ChevronButton(up=True)
         expand.bind(on_release=lambda *_: self._set_collapsed(False))
         self.compact.add_widget(expand)
         # Remplace les commandes quand l'audio MuseScore n'existe pas encore.
-        self.audio_action = primary("Créer le son MuseScore", self._request_audio, height=dp(52))
-        self._bar_mode = "controls"  # controls | action | none
+        self.audio_action = primary("Créer le son", self._request_audio, height=dp(52))
+        self._build_edit_bar()
+        self._bar_mode = "controls"  # controls | action | edit | none
         self.collapsed = bool(app().settings_get("score_bar_collapsed", False))
         root.add_widget(self.bar)
         self._layout_bar()
         self.add_widget(root)
 
+    # ----------------------------------------------------------- correction
+    def _build_edit_bar(self):
+        self.editor = None
+        self._picked = None
+        height = dp(46)
+
+        self.edit_label = Label(text="", color=theme.INK, font_size="14sp", halign="left",
+                                valign="middle")
+        self.edit_label.bind(size=lambda w, s: setattr(w, "text_size", s))
+        self.undo_button = secondary("Annuler", self._undo_edit, height=height,
+                                     size_hint_x=None, width=dp(92))
+        done = primary("Terminer", self._finish_edit, height=height, size_hint_x=None,
+                       width=dp(100))
+        self.note_buttons = [
+            IconButton("down", lambda: self._edit("move", -1), height=height),
+            IconButton("up", lambda: self._edit("move", 1), height=height)]
+        self.alter_buttons = {
+            alter: IconButton(icon, lambda alter=alter: self._edit("set_alter", alter),
+                                  height=height)
+            for alter, icon in ((-1, "flat"), (0, "natural"), (1, "sharp"))}
+        self.add_button = secondary("Ajouter une note", self._add_note, height=height)
+        self.delete_button = secondary("Supprimer", lambda: self._edit("delete"), height=height)
+        self.edit_groups = [[self.edit_label, self.undo_button, done], self.note_buttons,
+                            list(self.alter_buttons.values()),
+                            [self.add_button, self.delete_button]]
+        self.edit_rows = []
+        Window.bind(size=lambda *_: self._bar_mode == "edit" and self._layout_bar())
+
+    def _layout_edit_rows(self):
+        """Quatre lignes en portrait, deux en paysage pour laisser voir la partition."""
+        for box in self.edit_rows:
+            box.clear_widgets()
+        groups = self.edit_groups
+        if Window.width > Window.height:
+            groups = [groups[0], groups[1] + groups[2] + groups[3]]
+        self.edit_rows = []
+        for widgets in groups:
+            box = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(8))
+            for w in widgets:
+                box.add_widget(w)
+            self.edit_rows.append(box)
+            self.bar.add_widget(box)
+
+    def _toggle_edit(self):
+        if self.editor is not None:
+            self._finish_edit()
+        elif self.score is not None:
+            self._start_edit()
+
+    def _start_edit(self):
+        try:
+            with open(app().library.score_path(self.row), "rb") as f:
+                self.editor = ScoreEditor(f.read())
+        except (ScoreError, OSError) as exc:
+            self._show_message(f"Correction impossible : {exc}")
+            return
+        if self._tempo_event is not None:
+            self._tempo_event.cancel()
+        self._release()
+        self.view.set_playhead(None, None, ())
+        self.view.picking = self.pencil.active = True
+        self._show_message("")
+        self._bar_mode = "edit"
+        self._layout_bar()
+        self._pick(None)
+
+    def _on_pick(self, _view, note_id):
+        if self.editor is None:
+            return
+        self._pick(note_id)
+        self._play_picked()
+
+    def _pick(self, note_id, redraw=True):
+        note = self.editor.note(note_id)
+        self._picked = note_id if note else None
+        self.view.select(self._picked, redraw)
+        if note is None:
+            text = "Touchez une note ou un silence à corriger."
+        elif note.rest:
+            text = f"Silence, mesure {self._measure_number(note)}"
+        else:
+            octave, letter = divmod(note.step, 7)
+            text = (f"{NAMINGS[app().naming][letter]}{ALTERS.get(note.alter, '')}{octave}, "
+                    f"mesure {self._measure_number(note)}")
+        self.edit_label.text = text
+        pitched = note is not None and not note.rest
+        for b in (*self.note_buttons, self.delete_button):
+            self._enable(b, pitched)
+        for alter, b in self.alter_buttons.items():
+            self._enable(b, pitched)
+            active = pitched and note.alter == alter
+            b.bg = theme.ACCENT if active else theme.CARD
+            b.fg = theme.WHITE if active else theme.INK
+        self.add_button.text = "Mettre une note" if note and note.rest else "Ajouter une note"
+        self._enable(self.add_button, note is not None)
+        self._enable(self.undo_button, self.editor.can_undo)
+
+    @staticmethod
+    def _enable(button, enabled):
+        button.disabled = not enabled
+        button.disabled_color = theme.INK  # blanc par défaut : illisible sur fond clair
+        button.opacity = 1 if enabled else 0.4
+
+    def _measure_number(self, note):
+        for part in self.editor.score.parts:
+            if note.measure < len(part.measures) and note in part.measures[note.measure].notes:
+                return part.measures[note.measure].number
+        return note.measure + 1
+
+    def _play_picked(self):
+        note = self.editor.note(self._picked)
+        if note is not None and note.midi is not None:
+            app().play_note(note.midi)
+
+    def _edit(self, operation, *args):
+        if self.editor is None or self._picked is None:
+            return
+        picked = getattr(self.editor, operation)(self._picked, *args)
+        if picked is None:  # rien à changer (bord du clavier, signe déjà en place…)
+            return
+        self.view.score = self.editor.score
+        self._pick(picked, redraw=False)
+        if operation != "delete":
+            self._play_picked()
+
+    def _add_note(self):
+        note = self.editor.note(self._picked) if self.editor else None
+        if note is not None:
+            self._edit("rest_to_note" if note.rest else "add_to_chord")
+
+    def _undo_edit(self):
+        if self.editor is not None and self.editor.undo():
+            self.view.score = self.editor.score
+            self._pick(None, redraw=False)
+
+    def ask_leave(self) -> bool:
+        """Bouton retour : en correction, propose d'abord d'enregistrer."""
+        if self.editor is None:
+            return False
+        self._finish_edit()
+        return True
+
+    def _finish_edit(self):
+        if not self.editor.can_undo:
+            self._close_edit(self.row["id"])
+            return
+        confirm("Enregistrer les corrections ?",
+                "Le son sera refait par le serveur. La version d'origine est "
+                "conservée : le menu permet d'y revenir.",
+                [("Enregistrer", self._save_edit, True),
+                 ("Enregistrer dans une copie", lambda: self._save_edit(True), False),
+                 ("Abandonner les corrections", lambda: self._close_edit(self.row["id"]), False),
+                 ("Continuer à corriger", None, False)])
+
+    def _save_edit(self, as_copy=False):
+        library = app().library
+        score_id = self.row["id"]
+        try:
+            if as_copy:
+                score_id = library.duplicate(score_id)
+            library.save_edit(score_id, self.editor.to_mxl())
+        except (ScoreError, OSError) as exc:
+            if as_copy and score_id != self.row["id"]:
+                library.delete(score_id)
+            self._show_message(f"Enregistrement impossible : {exc}")
+            return
+        self._close_edit(score_id)
+
+    def _stop_edit(self):
+        self.editor = None
+        self._picked = None
+        self.view.picking = self.pencil.active = False
+        self.view.select(None)
+
+    def _close_edit(self, score_id):
+        """Revient à la lecture, au même endroit de la page."""
+        scroll_y = self.scroll.scroll_y
+        self.open(score_id)
+        Clock.schedule_once(lambda *_: setattr(self.scroll, "scroll_y", scroll_y), 0.15)
+
+    def _duplicate(self):
+        try:
+            copy_id = app().library.duplicate(self.row["id"])
+        except OSError as exc:
+            self._show_message(f"Copie impossible : {exc}")
+            return
+        self.open(copy_id)
+        confirm("Copie créée", f"Vous êtes maintenant dans « {self.row['title']} ».",
+                [("Corriger les notes", self._start_edit, True), ("OK", None, False)])
+
+    def _restore(self):
+        def do():
+            try:
+                app().library.restore_original(self.row["id"])
+            except (ScoreError, OSError, StopIteration) as exc:
+                self._show_message(f"Retour impossible : {exc}")
+                return
+            self.open(self.row["id"])
+
+        confirm("Revenir à la version d'origine ?",
+                "Toutes les corrections enregistrées dans cette partition seront perdues.",
+                [("Revenir à l'origine", do, True), ("Annuler", None, False)])
+
     # ------------------------------------------------------------ ouverture
     def open(self, score_id: int):
         a = app()
+        self._stop_edit()
         self._release()
         self.row = a.library.get(score_id)
         self.topbar.title = self.row["title"] if self.row else "Partition"
@@ -142,6 +432,8 @@ class ScoreScreen(Screen):
             return
         audio_was = (self.row.get("has_audio"), self.row.get("audio_status"))
         self.row = row
+        if self.editor is not None:
+            return  # le son sera rechargé en quittant la correction
         if (row.get("has_audio"), row.get("audio_status")) == audio_was \
                 or self.timeline is None:
             return
@@ -154,6 +446,12 @@ class ScoreScreen(Screen):
     def _show_message(self, text):
         self.message.text = text
         self.message.height = dp(52) if text else 0
+        if self._message_event is not None:
+            self._message_event.cancel()
+            self._message_event = None
+        if text and self.collapsed and self._bar_mode == "controls":
+            # Barre réduite : le message ne fait que passer.
+            self._message_event = Clock.schedule_once(lambda *_: self._show_message(""), 4)
 
     def on_enter(self, *_):
         if self._ui_event is None:
@@ -167,9 +465,11 @@ class ScoreScreen(Screen):
             self.player.pause()
 
     def _release(self):
+        self._swap_on_pause = False
         if self.player is not None:
             self.player.release()
             self.player = None
+            self._topbar_trigger()
 
     # ------------------------------------------------------------------ son
     def _start_sound(self):
@@ -213,7 +513,9 @@ class ScoreScreen(Screen):
         current = getattr(self.player, "version", None)
         if versions:
             chosen = self._nearest_version(versions, wanted)
-            if self.player is None or chosen != current:
+            if self.player and self.player.playing and self.player.can_stretch:
+                self._swap_on_pause = chosen != current
+            elif self.player is None or chosen != current:
                 ogg, mpos = versions[chosen]
                 with open(mpos, "rb") as f:
                     events = parse_mpos(f.read())
@@ -221,15 +523,17 @@ class ScoreScreen(Screen):
                 player.prepare()
                 if not player.ready:
                     player.release()
-                    self._no_sound("Audio MuseScore illisible sur cet appareil.")
+                    self._no_sound("Audio illisible sur cet appareil.")
                     return
                 player.version = chosen
                 player.audio_tempo = round(self.timeline.base_tempo * player.tempo_ratio)
                 self._swap_player(player)
-            exact = abs(self.player.audio_tempo - wanted) <= 1
+            self._apply_tempo()
+            exact = abs(self._version_tempo(chosen) - wanted) <= 1
         else:
             exact = False
-        if exact:
+        stretched = bool(versions) and self.player.can_stretch
+        if exact or (stretched and not a.omr_configured()):
             self._show_message("")
             return
         if not a.omr_configured():
@@ -245,7 +549,8 @@ class ScoreScreen(Screen):
             return
         a.start_audio_render(self.row["id"], wanted)
         self.row = a.library.get(self.row["id"])
-        self._show_message(f"MuseScore prépare le son au tempo {wanted}…")
+        self._show_message(f"Tempo {wanted} appliqué. Un son plus fidèle se prépare…"
+                           if stretched else f"Le son au tempo {wanted} se prépare…")
         if not versions:
             self._no_sound(self.message.text)
 
@@ -254,14 +559,26 @@ class ScoreScreen(Screen):
         self._release()
         self._show_controls(False, button=False)
         self.view.set_playhead(None, None, ())
-        self.progress.value = 0
+        self.progress.value = self.compact_progress.value = 0
         self.time_label.text = self.compact_time.text = ""
         self._show_message(message)
 
+    def _apply_tempo(self):
+        """Étire le son en cours pour obtenir le tempo affiché."""
+        p = self.player
+        if p is None:
+            return
+        wanted = int(self.tempo.value)
+        exact = abs(p.audio_tempo - wanted) <= 1
+        p.set_speed(1.0 if exact else wanted / (self.timeline.base_tempo * p.tempo_ratio))
+
+    def _version_tempo(self, key):
+        if self.player is not None and key == self.player.version:
+            return self.player.audio_tempo
+        return key if key else round(self.timeline.base_tempo)  # tempo inconnu : écrit
+
     def _nearest_version(self, versions, wanted):
-        def actual(key):
-            return key if key else round(self.timeline.base_tempo)  # tempo inconnu : écrit
-        return min(versions, key=lambda k: abs(actual(k) - wanted))
+        return min(versions, key=lambda k: abs(self._version_tempo(k) - wanted))
 
     def _audio_failed(self, versions):
         self._show_message(f"Échec : {self.row.get('audio_error') or 'erreur inconnue'}")
@@ -284,13 +601,15 @@ class ScoreScreen(Screen):
     def _set_collapsed(self, collapsed):
         self.collapsed = collapsed
         app().settings_set("score_bar_collapsed", collapsed)
+        if collapsed:
+            self._show_message("")
         self._layout_bar()
 
     def _layout_bar(self):
         bar = self.bar
         bar.clear_widgets()
         if self._bar_mode == "controls" and self.collapsed:
-            bar.padding = (dp(12), dp(6), dp(6), dp(8))
+            bar.padding = (dp(4), 0, dp(4), 0)
             bar.add_widget(self.compact)
         elif self._bar_mode == "controls":
             bar.padding = (dp(12), dp(2), dp(6), dp(10))
@@ -299,6 +618,9 @@ class ScoreScreen(Screen):
         elif self._bar_mode == "action":
             bar.padding = (dp(12), dp(6), dp(12), dp(10))
             bar.add_widget(self.audio_action)
+        elif self._bar_mode == "edit":
+            bar.padding = (dp(12), dp(6), dp(12), dp(10))
+            self._layout_edit_rows()
         children = bar.children
         bar.height = (sum(c.height for c in children) + bar.spacing * (len(children) - 1)
                       + bar.padding[1] + bar.padding[3]) if children else 0
@@ -322,19 +644,33 @@ class ScoreScreen(Screen):
             self._update_ui()
 
     def _on_playing(self, player, playing):
-        self.play_button.text = self.compact_play.text = "Pause" if playing else "Lecture"
+        self.play_button.icon = self.compact_play.icon = "pause" if playing else "play"
+        self._topbar_trigger()
+        if not playing and self._swap_on_pause:
+            self._swap_on_pause = False
+            Clock.schedule_once(lambda *_: self.player and self._use_musescore(), 0)
+
+    def _update_topbar(self, *_):
+        """Le bandeau s'efface pendant la lecture : toute la hauteur va aux portées."""
+        hidden = bool(self.player and self.player.playing)
+        self.topbar.disabled = hidden
+        Animation.cancel_all(self.topbar)
+        Animation(height=0 if hidden else self._topbar_height, opacity=0 if hidden else 1,
+                  d=0.2, t="out_quad").start(self.topbar)
 
     def _on_tempo(self, _w, value):
         if getattr(self, "_tempo_lock", False) or self.timeline is None or not self.row:
             return
         app().library.update(self.row["id"], tempo=int(value))
         self.row["tempo"] = int(value)
-        # On attend que le réglage se stabilise avant de changer de version.
+        self._apply_tempo()
+        # On attend que le réglage se stabilise avant de demander un rendu.
         if self._tempo_event is not None:
             self._tempo_event.cancel()
         self._tempo_event = Clock.schedule_once(lambda *_: self._use_musescore(), 1.0)
-        if not app().library.audio_versions(self.row).get(int(value)):
-            self._show_message(f"Tempo {int(value)} : son MuseScore demandé dans un instant…")
+        if not (self.player and self.player.can_stretch) \
+                and not app().library.audio_versions(self.row).get(int(value)):
+            self._show_message(f"Tempo {int(value)} : son demandé dans un instant…")
 
     def _on_seek(self, _view, measure, onset):
         if not self.player:
@@ -342,12 +678,22 @@ class ScoreScreen(Screen):
         self.player.seek(self.timeline.time_of(measure, onset))
         self._update_ui()
 
+    def _on_seek_bar(self, _bar, value):
+        if not self.player:
+            return
+        self.player.seek(value * self.timeline.duration)
+        self._follow_system = None
+        self._update_ui()
+        self._follow()
+
     def _update_ui(self):
         p = self.player
         if p is None or self.timeline is None:
             return
         duration = self.timeline.duration
-        self.progress.value = p.position / duration if duration else 0
+        for bar in (self.progress, self.compact_progress):
+            if not bar.dragging:
+                bar.value = p.position / duration if duration else 0
         now, total = p.clock()
         self.time_label.text = self.compact_time.text = f"{fmt_clock(now)} / {fmt_clock(total)}"
         current = self.timeline.slice_at(p.position)
@@ -389,11 +735,14 @@ class ScoreScreen(Screen):
     def _menu(self):
         if not self.row:
             return
+        if self.editor is not None:
+            self._finish_edit()
+            return
         a = app()
         actions = []
         mscz = a.library.mscz_path(self.row)
         if mscz:
-            actions.append(("Exporter pour MuseScore (.mscz)",
+            actions.append(("Exporter en .mscz",
                             lambda: self._export(mscz, ".mscz", "application/octet-stream"), True))
         source = a.library.score_path(self.row)
         if source:
@@ -403,14 +752,54 @@ class ScoreScreen(Screen):
                             lambda: self._export(source, ext, mime), not mscz))
         if self.player is not None:
             path, tempo = self.player.audio_path, self.player.audio_tempo
-            actions.append((f"Exporter l'audio MuseScore (.ogg, tempo {tempo})",
+            actions.append((f"Exporter l'audio (.ogg, tempo {tempo})",
                             lambda: self._export(path, f" - tempo {tempo}.ogg", "audio/ogg"),
                             False))
+        actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True))
+        if self.score is not None:
+            actions.insert(1, ("Apprendre cette partition", self._notebook, False))
+            actions.insert(2, ("Faire une copie", self._duplicate, False))
+            if a.library.is_edited(self.row["id"]):
+                actions.append(("Revenir à la version d'origine", self._restore, False))
         actions.append(("Renommer", self._rename, False))
         actions.append(("Supprimer la partition", self._delete, False))
         actions.append(("Fermer", None, False))
-        confirm(self.row["title"], "MuseScore ouvre les deux formats ; le .mscz garde la mise "
-                "en page de la conversion.", actions)
+        confirm(self.row["title"], "Les exports s'ouvrent dans un logiciel de partition sur "
+                "ordinateur.", actions)
+
+    def _notebook(self):
+        """Ouvre le carnet du morceau, en le créant au besoin."""
+        score_id = self.row["id"]
+
+        def show():
+            app().open_notebook(score_id)
+
+        if Notebook(app().storage).piece(score_id):
+            show()
+        else:
+            ask_split(score_id, show)
+
+    def _drill(self):
+        """Exercice de lecture sur les notes de cette partition."""
+        drill = extract(self.score) if self.score else None
+        if not drill or len(drill.notes) < 4:
+            self._show_message("Pas assez de notes en clé de sol ou de fa dans cette partition.")
+            return
+        hands = [("Main droite, dans l'ordre", 1), ("Main gauche, dans l'ordre", 2)]
+        actions = [("Notes au hasard", lambda: self._start_drill(0), True)]
+        for title, staff in hands:
+            if drill.line(staff):
+                actions.append((title, lambda staff=staff: self._start_drill(staff), False))
+        actions.append(("Annuler", None, False))
+        confirm("S'entraîner sur ce morceau",
+                f"{len(drill.notes)} notes lisibles. Au hasard : les notes du morceau, les plus "
+                "fréquentes plus souvent. Dans l'ordre : on lit la partition page après page, "
+                "comme un déchiffrage.", actions)
+
+    def _start_drill(self, order):
+        cfg = ExerciseConfig(mode=COUNT, note_count=30, page_size=6, score_id=self.row["id"],
+                             score_order=order)
+        app().start_exercise(cfg)
 
     def _rename(self):
         def done(title):

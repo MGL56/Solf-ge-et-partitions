@@ -16,6 +16,7 @@ from kivy.logger import Logger
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.gridlayout import GridLayout
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
@@ -23,11 +24,16 @@ from kivy.uix.widget import Widget
 
 from ...core.exercise import (
     CORRECT, COUNT, CURRENT, MISSED, MODE_TITLES, PENDING, SCROLL, TASK_TITLES, TEMPO, TIMED, WRITE, WRONG,
-    Exercise,
+    READ, CHORDS, CONTENT_TITLES, EAR, REFERENCE_MIDI, INTERVAL_NAMES, INTERVAL_SHORT, INTERVALS, NOTES, Exercise, spell,
 )
 from ...core.notes import (
-    NAMINGS, Note, NoteGenerator, adaptive_weights, note_at, position_range, staff_position,
+    NAMINGS, Note, NoteGenerator, note_at, position_range, staff_position,
 )
+from ...core.keys import displayed_accidentals
+from ...core.mastery import mastery_weights, note_mastery
+from ...core.score_drill import extract, generator_for
+from ...platform.note_input import MIC, SCREEN, midi_to_key
+from ...core.path import TRACKS_BY_KEY, answers_task, landmark_hint, level_notes, practice_weights
 from .. import theme
 from ..keyboard import PianoKeyboard
 from ..staff import StaffItem, StaffView
@@ -138,17 +144,35 @@ class ExerciseScreen(Screen):
                              size_hint=(1, 1), pos_hint={"x": 0, "y": 0})
         area.add_widget(self.overlay)
         # Message (erreur, note manquée) par-dessus le bas de la zone de portée.
-        self.feedback = Label(text="", color=theme.MUTED, font_size="15sp",
-                              size_hint=(1, None), height=dp(28), pos_hint={"x": 0, "y": 0})
+        self.feedback = Label(text="", color=theme.MUTED, font_size="15sp", halign="center",
+                              valign="middle", size_hint=(1, None), height=dp(28),
+                              pos_hint={"x": 0, "y": 0})
+        self.feedback.bind(size=lambda w, s: setattr(w, "text_size", s))
         area.add_widget(self.feedback)
+        # Oreille : réécouter la note à trouver.
+        self.replay_btn = AppButton(text="Réécouter", font_size="15sp", bold=True,
+                                    size_hint=(None, None), size=(dp(128), dp(42)),
+                                    pos_hint={"right": 0.97, "top": 0.97},
+                                    bg=theme.ACCENT_SOFT, fg=theme.ACCENT)
+        self.replay_btn.bind(on_release=lambda *_: self._play_question(force=True))
+        area.add_widget(self.replay_btn)
         root.add_widget(area)
         self.kb_box = BoxLayout(size_hint_y=0.38, padding=(dp(8), 0))
         self.keyboard = PianoKeyboard()
-        self.keyboard.bind(on_key=lambda _w, letter: self.on_answer(letter))
+        self.keyboard.bind(on_key=lambda _w, step, alter: self.on_answer(step, alter))
         self.kb_box.add_widget(self.keyboard)
         root.add_widget(self.kb_box)
+        # Intervalles : on répond par le nom de l'intervalle, sans clavier.
+        self.interval_bar = GridLayout(cols=4, spacing=dp(8), padding=(0, dp(10)))
+        self.interval_buttons = {}
+        for size in range(2, 9):
+            b = AppButton(text=INTERVAL_SHORT[size], font_size="20sp", bold=True,
+                          bg=theme.ACCENT_SOFT, fg=theme.ACCENT)
+            b.bind(on_release=lambda _b, size=size: self.on_interval(size))
+            self.interval_bar.add_widget(b)
+            self.interval_buttons[size] = b
         # Écriture : réglage fin et confirmation de la note en attente.
-        self.write_bar = BoxLayout(size_hint_y=None, height=0, spacing=dp(10), padding=(dp(16), dp(6)))
+        self.write_bar = BoxLayout(size_hint_y=None, height=dp(64), spacing=dp(10), padding=(dp(16), dp(6)))
         down = AppButton(text="\u25BC", font_size="22sp", size_hint_x=None, width=dp(72),
                          bg=theme.ACCENT_SOFT, fg=theme.ACCENT)
         down.bind(on_release=lambda *_: self.nudge(-1))
@@ -159,7 +183,8 @@ class ExerciseScreen(Screen):
         up.bind(on_release=lambda *_: self.nudge(1))
         for w in (down, self.validate_btn, up):
             self.write_bar.add_widget(w)
-        root.add_widget(self.write_bar)
+        # Ajoutée seulement quand elle sert (voir ``_show_write_bar``).
+        self.root_box = root
         self.add_widget(root)
         Window.bind(size=lambda *_: self._fit_keyboard())
 
@@ -170,17 +195,45 @@ class ExerciseScreen(Screen):
         else:
             self.kb_box.size_hint_y = 0.75 if Window.width > Window.height else 0.42
 
+    def _show_write_bar(self, visible):
+        """Retire la barre de l'écran au lieu de la réduire à une hauteur nulle : ses boutons
+        gardaient leur taille et, invisibles, avalaient les appuis sur le bas du clavier."""
+        shown = self.write_bar.parent is not None
+        if visible and not shown:
+            self.root_box.add_widget(self.write_bar)
+        elif not visible and shown:
+            self.root_box.remove_widget(self.write_bar)
+
     # ------------------------------------------------------------- démarrage
     def start(self, config):
         a = app()
         self.writing = config.task == WRITE
-        if self.writing:
-            config.exact_octave = bool(a.settings_get("write_exact_octave", False))
-        weights = None
-        if config.adaptive:
-            weights = adaptive_weights(
-                (c, s, n, acc) for c, s, n, acc, _ in a.storage.note_stats(task=config.task))
-        gen = NoteGenerator(config.clefs, config.octaves, weights=weights)
+        if config.task == WRITE:  # altérations, intervalles et accords : en lecture seulement
+            config.key, config.accidentals = 0, 0.0
+            config.content, config.melodic = NOTES, False
+        if config.content in (INTERVALS, CHORDS):  # armure seulement, sans altération accidentelle
+            config.accidentals, config.melodic = 0.0, False
+        key = "write_exact_octave" if config.task == WRITE else "read_exact_octave"
+        config.exact_octave = bool(a.settings_get(key, False))
+        weights, pool = None, None
+        if config.path:
+            track = TRACKS_BY_KEY[config.path]
+            mastery = note_mastery(a.storage.answer_rows(task=answers_task(config.to_dict())))
+            weights = practice_weights(track, config.level, mastery)
+            pool = level_notes(track, config.level)
+        elif config.adaptive:
+            weights = mastery_weights(a.storage.answer_rows(task=answers_task(config.to_dict())))
+        if config.score_id:  # notes de la partition (armure et étendue du morceau)
+            drill = extract(a.library.load(a.library.get(config.score_id)))
+            config.clefs = drill.clefs or config.clefs
+            config.octaves, config.key, config.task = drill.octaves, drill.key, READ
+            config.content, config.accidentals, config.melodic = NOTES, 0.0, False
+            gen = generator_for(drill, config.score_order)
+            used = {c for c, _ in gen.pool}  # une main dans l'ordre : sa portée seulement
+            config.clefs = tuple(c for c in config.clefs if c in used) or config.clefs
+        else:
+            gen = NoteGenerator(config.clefs, config.octaves, weights=weights, pool=pool,
+                                melodic=config.melodic)
         self.exercise = Exercise(config, gen)
         self.config = config
         self.started_at = datetime.now()
@@ -193,9 +246,7 @@ class ExerciseScreen(Screen):
         self.confirm_write = self.writing and self.write_delay != 0
         self._cancel_auto()
         self._tap = None
-        self.write_bar.height = dp(64) if self.confirm_write else 0
-        self.write_bar.opacity = 1 if self.confirm_write else 0
-        self.write_bar.disabled = not self.confirm_write
+        self._show_write_bar(self.confirm_write)
         self._update_validate()
         # En écriture, le clavier laisse toute la place à la portée.
         self._fit_keyboard()
@@ -208,7 +259,11 @@ class ExerciseScreen(Screen):
         self.kb_box.disabled = self.writing
 
         self._step_range = (min(n.step for _, n in gen.pool), max(n.step for _, n in gen.pool))
-        threading.Thread(target=a.prepare_sounds, args=([n.midi for _, n in gen.pool],),
+        chromatic = self.exercise.uses_alterations and not self.writing
+        midis = [n.midi + d for _, n in gen.pool for d in ((-1, 0, 1) if chromatic else (0,))]
+        if config.content == EAR and config.reference:
+            midis.append(REFERENCE_MIDI)
+        threading.Thread(target=a.prepare_sounds, args=(midis,),
                          daemon=True).start()
 
         self.staff.mode = "grand" if len(config.clefs) == 2 else config.clefs[0]
@@ -218,6 +273,12 @@ class ExerciseScreen(Screen):
             # supplémentaires de chaque côté, plus si l'étendue choisie l'exige.
             self.staff.pos_range = list(position_range(max(2, config.octaves)))
         self.staff.final_barline = config.mode != SCROLL
+        self.staff.key_fifths = config.key if not self.writing else 0
+        ear = config.content == EAR
+        self.replay_btn.opacity = 1 if ear else 0
+        self.replay_btn.disabled = not ear
+        self._heard = None  # oreille : dernière question jouée
+        self.staff.accidental_room = bool(config.accidentals) and not self.writing
         # Interligne le plus grand possible pour la page (≈ 2,4 interlignes par note).
         self.staff.min_width_spaces = 16 if config.mode == SCROLL else max(10, config.page_size * 2.4)
         if self.writing:  # viser au doigt : portée aussi grande que possible
@@ -229,19 +290,54 @@ class ExerciseScreen(Screen):
         self.staff.show_labels = True
         self.staff.items = []
         self.keyboard.labels = list(NAMINGS[a.naming])
+        self.keyboard.chromatic = chromatic  # touches noires actives (dièses et bémols)
+        # Intervalles : boutons à la place du clavier.
+        answer_widget = self.interval_bar if config.content == INTERVALS else self.keyboard
+        if answer_widget.parent is not self.kb_box:
+            self.kb_box.clear_widgets()
+            self.kb_box.add_widget(answer_widget)
+        for b in self.interval_buttons.values():
+            b.disabled = False
+        if config.exact_octave and not self.writing:  # le clavier couvre toute l'étendue
+            low, high = self._step_range
+            if chromatic:  # une touche de plus de chaque côté : mi♭ le plus grave, sol♯ le plus aigu
+                low, high = low - 1, high + 1
+            self.keyboard.set_range(low, high)
+        else:
+            self.keyboard.set_range(28, 34)  # une octave Do–Si : seule la lettre compte
         self.keyboard.show_labels = a.settings_get("key_labels", True)
         self.keyboard.enabled = False
         self.feedback.text = ""
+        # Parcours : l'erreur est suivie d'un indice sur une 2e ligne.
+        self.feedback.height = dp(48) if config.path or config.content == INTERVALS else dp(28)
         self.sub_label.text = f"{TASK_TITLES[config.task]} · {MODE_TITLES[config.mode]}"
+        if config.score_id:
+            row = a.library.get(config.score_id) or {}
+            how = {0: "au hasard", 1: "main droite", 2: "main gauche"}[config.score_order]
+            self.sub_label.text = f"{row.get('title', 'Partition')} · {how}"
+        elif config.content != NOTES or config.melodic:
+            what = CONTENT_TITLES[config.content] if config.content != NOTES else "Groupes de notes"
+            self.sub_label.text = f"{what} · {MODE_TITLES[config.mode]}"
+        if config.path:
+            track = TRACKS_BY_KEY[config.path]
+            prefix = "Écriture · " if self.writing else ""
+            self.sub_label.text = f"{prefix}Parcours {track.title.lower()} · niveau {config.level + 1}"
         self.lives.dots = []
         self.bar.color = theme.ACCENT
         self._update_header()
+        # Répondre sur un vrai instrument (lecture au clavier seulement ; pas de micro pour
+        # l'oreille, il entendrait la note jouée par l'appli).
+        source = a.settings_get("input", SCREEN)
+        if self.writing or config.content == INTERVALS or (source == MIC and config.content == EAR):
+            source = SCREEN
+        a.note_input.start(source, on_status=lambda msg: self._say(msg))
         self._countdown(3)
 
     def _countdown(self, n):
         if self.exercise is None:
             return  # abandonné pendant le décompte
         if n == 0:
+            app().note_input.poll()  # notes jouées pendant le décompte : ignorées
             self.overlay.text = ""
             self.keyboard.enabled = True
             self.exercise.start()
@@ -253,6 +349,7 @@ class ExerciseScreen(Screen):
 
     def on_leave(self, *_):
         self._stop_clock()
+        app().note_input.stop()
 
     def _stop_clock(self):
         if self._event is not None:
@@ -260,40 +357,100 @@ class ExerciseScreen(Screen):
             self._event = None
 
     # ----------------------------------------------------------------- jeu
-    def on_answer(self, letter):
+    def on_answer(self, step, alter=0, external=False):
+        """Touche appuyée : ``(step, 0)`` blanche, ``(step, 1)`` noire (dièse de ``step``).
+
+        ``external`` : note jouée sur un vrai instrument (il sonne déjà : l'appli se tait)."""
         ex = self.exercise
         if ex is None or ex.finished:
             return
-        ev = ex.answer(letter)
-        Logger.info(f"Clavier: réponse {letter} → {ev.kind if ev else 'ignorée'} "
-                    f"(courante={ex.current.note.letter if ex.current else None}, pause={ex.paused})")
+        exact = self.config.exact_octave
+        target = ex.current.note if ex.current else None
+        ev = ex.answer_key(step, alter)
+        Logger.info(f"Clavier: réponse {step}/{alter} → {ev.kind if ev else 'ignorée'} "
+                    f"(courante={target}, pause={ex.paused})")
         if ev is None:
             return
         a = app()
         naming = a.naming
+        target = ev.question.note
+        if ev.kind == "repeat":
+            return
+        if ev.kind == "partial":  # accord : une note de plus, il en reste à trouver
+            self.keyboard.flash((step, alter), theme.GOOD)
+            self._sound(external, Note(step, alter).midi)
+            self.feedback.text = ""
+            self.render(force=True)
+            return
         if ev.kind == "correct":
-            self.keyboard.flash(letter, theme.GOOD)
-            a.play_note(ev.question.note.midi)
+            self.keyboard.flash((step, alter), theme.GOOD)
+            if ev.question.others:
+                for n in ev.question.notes:
+                    self._sound(external, n.midi)
+            else:
+                self._sound(external, target.midi)
             self.feedback.text = ""
         else:
-            self.keyboard.flash(letter, theme.BAD)
+            self.keyboard.flash((step, alter), theme.BAD)
             # Comme sur un vrai piano : on entend la touche appuyée ; l'erreur se voit en rouge.
-            a.play_note(self._pressed_note(letter, ev.question.note).midi)
-            given = NAMINGS[naming][letter]
-            if self.config.mode == TEMPO:
-                self._say(f"C'était un {ev.question.note.name(naming)}, pas un {given}", theme.BAD)
+            pressed = spell(Note(step, alter), target)
+            if not exact:
+                pressed = self._pressed_note(pressed, target)
+            self._sound(external, pressed.midi)
+            given = pressed.label(naming) if exact else pressed.name(naming)
+            expected = target.label(naming) if exact else target.name(naming)
+            detail = ""
+            if pressed.letter == target.letter:
+                detail = (" (bonne note, mauvaise octave)" if pressed.alter == target.alter
+                          else " (attention à l'altération)")
+            if ev.question.others:  # accord
+                expected = "-".join(n.name(naming) for n in ev.question.notes)
+                self._say(f"{given} n'est pas dans l'accord" + (
+                    f" ({expected})" if self.config.mode == TEMPO else ""), theme.BAD)
+            elif self.config.mode == TEMPO:
+                self._say(f"C'était un {expected}, pas un {given}{detail}", theme.BAD)
             else:
-                self._say(f"Ce n'est pas un {given}", theme.BAD)
+                self._say(f"Ce n'est pas un {given}{detail}" + self._hint(ev.question, pressed),
+                          theme.BAD)
         self.render()
         self._check_end()
 
-    def _pressed_note(self, letter, target):
-        """Note de la touche appuyée, à la hauteur la plus proche de la note
-        attendue, sans sortir de l'étendue de l'exercice (sons préchargés)."""
+    def _sound(self, external, midi):
+        if not external:
+            app().play_note(midi)
+
+    def on_interval(self, size):
+        ex = self.exercise
+        if ex is None or ex.finished:
+            return
+        ev = ex.answer_interval(size)
+        if ev is None:
+            return
+        a = app()
+        q = ev.question
+        if ev.kind == "correct":
+            for n in q.notes:
+                a.play_note(n.midi)
+            self.feedback.text = ""
+        else:
+            a.play_error()
+            if self.config.mode == TEMPO:
+                self._say(f"C'était une {INTERVAL_NAMES[q.interval]}, pas une "
+                          f"{INTERVAL_NAMES[size]}", theme.BAD)
+            else:
+                self._say(f"Ce n'est pas une {INTERVAL_NAMES[size]}\nComptez lignes et "
+                          "interlignes, les deux notes comprises", theme.BAD)
+        self.render()
+        self._check_end()
+
+    def _pressed_note(self, pressed, target):
+        """Touche appuyée (clavier d'une octave), ramenée à l'octave la plus proche de la
+        note attendue, sans sortir de l'étendue de l'exercice (sons préchargés)."""
+        letter = pressed.letter
         low, high = self._step_range
         candidates = [s for s in range(low, high + 1) if s % 7 == letter]
         best = min(candidates, key=lambda s: abs(s - target.step), default=None)
-        return Note(best if best is not None else target.octave * 7 + letter)
+        return Note(best if best is not None else target.octave * 7 + letter, pressed.alter)
 
     # ------------------------------------------------------------ écriture
     def _can_write(self):
@@ -431,9 +588,22 @@ class ExerciseScreen(Screen):
             if self.config.mode == TEMPO:
                 self._say(f"Vous avez écrit un {written} : il fallait un {self._target(q)}", theme.BAD)
             else:
-                self._say(f"Ceci est un {written}, pas un {self._target(q)}", theme.BAD)
+                self._say(f"Ceci est un {written}, pas un {self._target(q)}" + self._hint(q), theme.BAD)
         self.render(force=True)
         self._check_end()
+
+    def _hint(self, q, pressed=None):
+        """Parcours : indice par la note repère la plus proche (sans donner la réponse)."""
+        if not self.config.path:
+            return ""
+        if self.config.content == EAR:  # la note est cachée : pas d'indice sur la portée
+            if pressed is None:
+                return ""
+            way = "haute" if q.note.midi > pressed.midi else "basse"
+            return f"\nLa note à trouver est plus {way}."
+        if self.writing:  # en écriture, on sait quelle note placer : on dit où chercher
+            return "\n" + landmark_hint(q.clef, q.note, app().naming).replace("Repère : ", "Partez du ")
+        return "\n" + landmark_hint(q.clef, q.note, app().naming)
 
     def _target(self, q):
         naming = app().naming
@@ -445,8 +615,12 @@ class ExerciseScreen(Screen):
 
     def tick(self, dt):
         ex = self.exercise
+        played = app().note_input.poll()  # clavier MIDI ou micro ; ignoré pendant une pause
         if ex is None or ex.paused:
             return
+        for midi in played:
+            if self.exercise is not None and not self.exercise.finished:
+                self.on_answer(*midi_to_key(midi), external=True)
         for ev in ex.update():
             app().play_error()
             name = ev.question.note.name(app().naming)
@@ -520,7 +694,7 @@ class ExerciseScreen(Screen):
         bad = "[color=C8463C]" + str(errors) + " erreur" + ("s" if errors > 1 else "") + "[/color]"
         return f"{good}\n{bad}"
 
-    def _item(self, q, x, alpha=1.0):
+    def _item(self, q, x, alpha=1.0, accidental=None):
         naming = app().naming
         color, label, label_color = theme.INK, None, theme.MUTED
         if q.status == CURRENT:
@@ -531,25 +705,64 @@ class ExerciseScreen(Screen):
         elif q.status in (WRONG, MISSED):
             color = label_color = theme.BAD
             label = q.note.name(naming)
+        if self.config.content == EAR and q.status in (PENDING, CURRENT):
+            # Oreille : la note reste cachée tant qu'elle n'est pas trouvée.
+            hidden = q.status == PENDING
+            return StaffItem(q.clef, 0, x, label="" if hidden else "?", show_head=False,
+                             label_color=theme.BAD if q.errors else theme.ACCENT, alpha=alpha)
+        chord = tuple(staff_position(n, q.clef) for n in q.others)
+        heads = ()
+        if q.others:
+            if label:
+                label = (INTERVAL_SHORT[q.interval] if q.interval
+                         else "-".join(n.name(naming) for n in q.notes))
+            if q.status == CURRENT and q.found:  # accord : notes déjà jouées en vert
+                heads = tuple(theme.GOOD if i in q.found else color for i in range(len(q.notes)))
         return StaffItem(q.clef, staff_position(q.note, q.clef), x, color=color,
-                         label=label, label_color=label_color, alpha=alpha)
+                         label=label, label_color=label_color, alpha=alpha, accidental=accidental,
+                         chord=chord, head_colors=heads)
+
+    def _accidentals(self, questions, measure):
+        """Signes à dessiner : une page est une mesure (l'altération vaut jusqu'au bout)."""
+        if not self.exercise.uses_alterations:
+            return [None] * len(questions)
+        return displayed_accidentals([(q.clef, q.note) for q in questions], self.config.key, measure)
+
+    def _play_question(self, force=False):
+        """Oreille : joue la note à trouver (précédée du Do de référence) à chaque nouvelle note."""
+        ex = self.exercise
+        if ex is None or self.config.content != EAR or ex.current is None or ex.paused:
+            return
+        q = ex.current
+        if q.id == self._heard and not force:
+            return
+        self._heard = q.id
+        a = app()
+        if self.config.reference:
+            a.play_note(REFERENCE_MIDI)
+            Clock.schedule_once(lambda *_: a.play_note(q.note.midi), 0.75)
+        else:
+            a.play_note(q.note.midi)
 
     def render(self, force=False):
         ex = self.exercise
         if ex is None:
             return
+        self._play_question()
         if self.config.mode == SCROLL:
             self._render_scroll()
             return
         if self.writing:
             self._render_write(force)
             return
-        sig = tuple((q.id, q.status, q.errors) for q in ex.page)
+        sig = tuple((q.id, q.status, q.errors, q.found) for q in ex.page)
         if sig == self._signature and not force:
             return
         self._signature = sig
         n = self.config.page_size
-        self.staff.items = [self._item(q, self.staff.slot_x(i, n)) for i, q in enumerate(ex.page)]
+        signs = self._accidentals(ex.page, measure=True)
+        self.staff.items = [self._item(q, self.staff.slot_x(i, n), accidental=signs[i])
+                            for i, q in enumerate(ex.page)]
 
     def _render_write(self, force):
         ex = self.exercise
@@ -593,11 +806,13 @@ class ExerciseScreen(Screen):
         travel = st.content_width - SCROLL_HIT_OFFSET - 1
         st.hit_line = hit
         items = []
-        for q in ex.questions[-14:]:
+        recent = ex.questions[-14:]
+        signs = self._accidentals(recent, measure=False)  # pas de mesure : signe à chaque note
+        for q, sign in zip(recent, signs):
             x = hit + (1 - ex.scroll_progress(q)) * travel
             if x > st.content_left + st.content_width + 1:
                 continue
-            items.append(self._item(q, x))
+            items.append(self._item(q, x, accidental=sign))
         st.items = items
 
     # -------------------------------------------------------------- pause
@@ -632,4 +847,4 @@ class ExerciseScreen(Screen):
     def _abandon(self):
         self._stop_clock()
         self.exercise = None
-        app().go("home", history=False)
+        app().leave_exercise()

@@ -7,13 +7,14 @@ ce qui reste léger pendant la lecture.
 from __future__ import annotations
 
 import time
+from bisect import bisect_right
 from fractions import Fraction
 
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, InstructionGroup, Mesh, Rectangle
+from kivy.graphics import Color, Ellipse, InstructionGroup, Mesh, Rectangle
 from kivy.metrics import dp
-from kivy.properties import NumericProperty, ObjectProperty
+from kivy.properties import BooleanProperty, NumericProperty, ObjectProperty
 from kivy.uix.widget import Widget
 
 from ..core.engrave import Glyph, Page, Rect, Strip, Text, engrave
@@ -53,7 +54,9 @@ class ScoreView(Widget):
     zoom = NumericProperty(1.0)
     page = ObjectProperty(None, allownone=True)
 
-    __events__ = ("on_seek",)
+    picking = BooleanProperty(False)  # toucher choisit une note (correction) au lieu d'un instant
+
+    __events__ = ("on_seek", "on_pick")
 
     def __init__(self, **kw):
         kw.setdefault("size_hint_y", None)
@@ -61,8 +64,12 @@ class ScoreView(Widget):
         self.space = dp(7)
         self._layout_width = None
         self._cursor = None  # (mesure, position)
+        self._bar_end = None  # barre continue : longueur de la mesure du curseur
         self._lit: set = set()
+        self._marks: dict = {}  # note jugée → couleur
+        self._marks_group = None
         self._touch = None
+        self._selected = None  # note choisie pour la corriger
         self._trigger = Clock.create_trigger(self.relayout, 0.05)
         self.bind(width=self._trigger, score=self._trigger, zoom=self._trigger)
         self.bind(pos=lambda *_: self._draw())
@@ -92,6 +99,9 @@ class ScoreView(Widget):
             for item in system.items:
                 self._add(group, item)
         self.canvas.add(group)
+        self._marks_group = InstructionGroup()
+        self.canvas.add(self._marks_group)
+        self._add_marks(self._marks)
         self._draw_overlay()
 
     def _xy(self, x, y):
@@ -129,6 +139,50 @@ class ScoreView(Widget):
     # --------------------------------------------------------------- lecture
     def set_playhead(self, measure, onset, lit_ids):
         """Place le curseur ; ``lit_ids`` = notes en train de sonner."""
+        self._bar_end = None
+        self._move(measure, onset, lit_ids)
+
+    def set_bar(self, measure, onset, length, lit_ids=()):
+        """Barre qui avance en continu : ``onset`` peut tomber entre deux notes d'une mesure
+        de ``length`` noires."""
+        self._bar_end = float(length)
+        self._move(measure, onset, lit_ids)
+
+    def select(self, note_id, redraw=True):
+        """Entoure une note. ``redraw=False`` quand la partition va être regravée."""
+        self._selected = note_id
+        if redraw:
+            self._draw_overlay()
+
+    def set_marks(self, marks):
+        """Colore des têtes de notes : ``{note: couleur}``. Elles le restent jusqu'au prochain
+        appel ; seules les nouvelles sont dessinées."""
+        new = {i: c for i, c in marks.items() if self._marks.get(i) != c}
+        if len(marks) < len(self._marks) and self._marks_group is not None:
+            self._marks_group.clear()
+            new = marks
+        self._marks = dict(marks)
+        if new and self._marks_group is not None and self.page is not None:
+            self._add_marks(new)
+
+    def _add_marks(self, marks):
+        for note_id, color in marks.items():
+            self._marks_group.add(Color(*color))
+            for _si, g in self.page.heads.get(note_id, ()):
+                self._add(self._marks_group, g)
+
+    def _draw_selection(self):
+        s = self.space
+        group = InstructionGroup()
+        for _si, g in self.page.heads.get(self._selected, ()):
+            x, y = self._xy(g.x if g.align == "center" else g.x + 0.6, g.y)
+            group.add(Color(*theme.with_alpha(theme.ACCENT, 0.2)))
+            group.add(Ellipse(pos=(x - 1.6 * s, y - 1.6 * s), size=(3.2 * s, 3.2 * s)))
+            group.add(Color(*theme.ACCENT))
+            self._add(group, g)
+        self.canvas.after.add(group)
+
+    def _move(self, measure, onset, lit_ids):
         cursor = (measure, onset) if measure is not None else None
         lit = set(lit_ids)
         if cursor == self._cursor and lit == self._lit:
@@ -136,11 +190,35 @@ class ScoreView(Widget):
         self._cursor, self._lit = cursor, lit
         self._draw_overlay()
 
+    def _locate(self):
+        """(système, x) du curseur."""
+        if self._bar_end is None:
+            return self.page.locate(*self._cursor)
+        measure, onset = self._cursor
+        first = self.page.locate(measure, Fraction(0))
+        if first is None:
+            return None
+        si, x0 = first
+        system = self.page.systems[si]
+        points = {0.0: x0}
+        for (m, at), x in system.slices.items():
+            if m == measure:
+                points[float(at)] = x
+        # Fin de la mesure : la première note de la suivante, ou la barre en fin de ligne.
+        after = self.page.locate(measure + 1, Fraction(0))
+        points[self._bar_end] = (after[1] if after and after[0] == si else
+                                 next(x1 for m, _x0, x1 in system.measures if m == measure))
+        times = sorted(points)
+        i = max(0, min(len(times) - 2, bisect_right(times, onset) - 1))
+        t0, t1 = times[i], times[i + 1]
+        share = min(1.0, max(0.0, (onset - t0) / (t1 - t0)))
+        return si, points[t0] + share * (points[t1] - points[t0])
+
     def cursor_bounds(self):
         """(bas, haut) en pixels du système qui porte le curseur, ou None."""
         if self.page is None or self._cursor is None:
             return None
-        found = self.page.locate(*self._cursor)
+        found = self._locate()
         if found is None:
             return None
         system = self.page.systems[found[0]]
@@ -148,10 +226,14 @@ class ScoreView(Widget):
 
     def _draw_overlay(self):
         self.canvas.after.clear()
-        if self.page is None or self._cursor is None:
+        if self.page is None:
+            return
+        if self._selected is not None:
+            self._draw_selection()
+        if self._cursor is None:
             return
         s = self.space
-        found = self.page.locate(*self._cursor)
+        found = self._locate()
         group = InstructionGroup()
         if found:
             si, x = found
@@ -183,6 +265,9 @@ class ScoreView(Widget):
                 and time.monotonic() - start[2] < 0.5):
             x = (touch.x - self.x) / self.space
             y = (self.top - touch.y) / self.space
+            if self.picking:
+                self.dispatch("on_pick", self.page.note_at(x, y))
+                return True
             hit = self.page.hit(x, y)
             if hit:
                 self.dispatch("on_seek", hit[0], hit[1])
@@ -190,4 +275,7 @@ class ScoreView(Widget):
         return super().on_touch_up(touch)
 
     def on_seek(self, measure: int, onset: Fraction):
+        pass
+
+    def on_pick(self, note_id):
         pass

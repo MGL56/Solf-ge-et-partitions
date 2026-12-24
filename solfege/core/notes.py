@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Iterable, Mapping, Sequence
+from typing import Mapping, Sequence
 
 LETTERS = "CDEFGAB"
 SEMITONES = (0, 2, 4, 5, 7, 9, 11)
@@ -24,15 +24,25 @@ CLEFS = (TREBLE, BASS)
 CLEF_LABELS = {TREBLE: "Clé de sol", BASS: "Clé de fa"}
 
 
+# Dans les textes (la police de l'interface n'a pas ♯ ni ♭) : Fa#4, Sib3.
+ACCIDENTAL_SIGNS = {1: "#", -1: "b", 0: ""}
+
+
 @dataclass(frozen=True, order=True)
 class Note:
     step: int
+    alter: int = 0  # -1 bémol, 0 naturel, +1 dièse
 
     @classmethod
     def parse(cls, text: str) -> "Note":
-        """``Note.parse("E4")`` → mi4."""
-        letter, octave = text[0].upper(), int(text[1:])
-        return cls(octave * 7 + LETTERS.index(letter))
+        """``Note.parse("E4")`` → mi4 ; ``"F#4"`` → fa dièse 4 ; ``"Bb3"`` → si bémol 3."""
+        letter, rest = text[0].upper(), text[1:]
+        alter = 0
+        if rest[:1] in ("#", "♯"):
+            alter, rest = 1, rest[1:]
+        elif rest[:1] in ("b", "♭"):
+            alter, rest = -1, rest[1:]
+        return cls(int(rest) * 7 + LETTERS.index(letter), alter)
 
     @property
     def letter(self) -> int:
@@ -44,14 +54,18 @@ class Note:
 
     @property
     def midi(self) -> int:
-        return 12 * (self.octave + 1) + SEMITONES[self.letter]
+        return 12 * (self.octave + 1) + SEMITONES[self.letter] + self.alter
+
+    @property
+    def natural(self) -> "Note":
+        return Note(self.step)
 
     @property
     def frequency(self) -> float:
         return 440.0 * 2 ** ((self.midi - 69) / 12)
 
     def name(self, naming: str = "latin") -> str:
-        return NAMINGS[naming][self.letter]
+        return NAMINGS[naming][self.letter] + ACCIDENTAL_SIGNS[self.alter]
 
     def label(self, naming: str = "latin") -> str:
         return f"{self.name(naming)}{self.octave}"
@@ -104,12 +118,32 @@ def stem_up(position: int) -> bool:
     return position < MIDDLE_LINE
 
 
+MELODIC_LEAP = 3  # degrés : jusqu'à la quarte
+MELODIC_CLEF_CHANGE = 0.12
+
+
+def note_key(clef: str, note: Note) -> tuple:
+    """``(clef, step)``, ou ``(clef, step, alter)`` pour une note altérée."""
+    return (clef, note.step, note.alter) if note.alter else (clef, note.step)
+
+
+# Orthographe retenue pour chaque touche noire : do#, mib, fa#, sol#, sib (lettre, altération).
+_BLACK_KEYS = {1: (0, 1), 3: (2, -1), 6: (3, 1), 8: (4, 1), 10: (6, -1)}
+
+
+def same_sound(note: Note) -> Note:
+    """Orthographe unique d'un son : solb → fa#, mi# → fa (à l'oreille, rien ne les distingue)."""
+    octave, pitch = note.midi // 12 - 1, note.midi % 12
+    letter, alter = _BLACK_KEYS.get(pitch) or (SEMITONES.index(pitch), 0)
+    return Note(octave * 7 + letter, alter)
+
+
 class NoteGenerator:
     """Tire des notes au hasard dans l'étendue choisie.
 
     ``weights`` (optionnel) associe ``(clef, step)`` à un poids relatif :
     le mode adaptatif l'utilise pour faire revenir plus souvent les notes
-    mal connues.
+    mal connues. Une note altérée a pour clé ``(clef, step, alter)`` (voir note_key).
     """
 
     def __init__(
@@ -118,22 +152,39 @@ class NoteGenerator:
         octaves: int,
         rng: random.Random | None = None,
         weights: Mapping[tuple[str, int], float] | None = None,
+        pool: Sequence[tuple] | None = None,
+        melodic: bool = False,
     ):
         if not clefs:
             raise ValueError("au moins une clé est requise")
         self.rng = rng or random.Random()
-        self.pool: list[tuple[str, Note]] = [
-            (clef, note) for clef in clefs for note in note_range(clef, octaves)
-        ]
+        # ``pool`` (clé, degré[, altération]) remplace l'étendue : le parcours n'utilise que certaines notes.
+        self.pool: list[tuple[str, Note]] = (
+            [(clef, Note(*note)) for clef, *note in pool] if pool else
+            [(clef, note) for clef in clefs for note in note_range(clef, octaves)]
+        )
         self.weights = [
-            max(0.05, (weights or {}).get((clef, note.step), 1.0)) for clef, note in self.pool
+            max(0.05, (weights or {}).get(note_key(clef, note), 1.0)) for clef, note in self.pool
         ]
+        self.has_alterations = any(note.alter for _, note in self.pool)
         self._last: tuple[str, Note] | None = None
+        self.melodic = melodic
+
+    def _near(self, item: tuple[str, Note]) -> bool:
+        """Mouvement mélodique : même clé, par degré conjoint ou petit saut (≤ quarte)."""
+        last = self._last
+        if last is None or not self.melodic:
+            return True
+        return item[0] == last[0] and 0 < abs(item[1].step - last[1].step) <= MELODIC_LEAP
 
     def next(self) -> tuple[str, Note]:
-        candidates = [
-            (item, w) for item, w in zip(self.pool, self.weights) if item != self._last
-        ] or list(zip(self.pool, self.weights))
+        others = [(item, w) for item, w in zip(self.pool, self.weights) if item != self._last]
+        candidates = [(item, w) for item, w in others if self._near(item)]
+        if (self.melodic and self._last is not None and len({c for c, _ in self.pool}) > 1
+                and self.rng.random() < MELODIC_CLEF_CHANGE):
+            # De temps en temps, la mélodie passe à l'autre portée.
+            candidates = [(item, w) for item, w in others if item[0] != self._last[0]]
+        candidates = candidates or others or list(zip(self.pool, self.weights))
         items, weights = zip(*candidates)
         choice = self.rng.choices(items, weights=weights, k=1)[0]
         self._last = choice
@@ -142,18 +193,3 @@ class NoteGenerator:
     def take(self, count: int) -> list[tuple[str, Note]]:
         return [self.next() for _ in range(count)]
 
-
-def adaptive_weights(
-    stats: Iterable[tuple[str, int, int, float]], prior: int = 3
-) -> dict[tuple[str, int], float]:
-    """Poids à partir de ``(clef, step, tentatives, précision)``.
-
-    Lissage bayésien : une note jamais vue garde le poids 1, une note toujours ratée tend
-    vers 6,4 et une note parfaitement maîtrisée vers 0,4.
-    """
-    weights = {}
-    for clef, step, attempts, accuracy in stats:
-        errors = attempts * (1 - accuracy)
-        error_rate = (errors + prior * 0.2) / (attempts + prior)
-        weights[(clef, step)] = 0.4 + 6 * error_rate
-    return weights

@@ -36,7 +36,67 @@ sur le téléphone. Seule la conversion des PDF de partitions passe par un serve
   (« Sol4 ») si l'option est activée dans les Réglages.
 - **Réponse** (lecture) sur un clavier de piano d'une octave (noms des notes affichables ou non,
   notation Do Ré Mi ou C D E). La note trouvée est jouée (son de piano rendu par MuseScore).
-- **Mode adaptatif** : les notes souvent ratées reviennent plus souvent.
+  Avec l'option « Lecture : hauteur exacte », le clavier couvre toute l'étendue de
+  l'exercice (les Do portent leur numéro d'octave, le do central est repéré même sans les
+  noms) et il faut la bonne touche : une erreur d'octave est signalée et comptée à part dans
+  les confusions.
+- **S'entraîner sur ses partitions** : dans la configuration d'un exercice de lecture,
+  « Notes : D'une partition » puis le morceau (ou menu ••• d'une partition), lire ses notes au hasard (les plus fréquentes plus souvent, avec l'armure du morceau)
+  ou dans l'ordre, main droite ou main gauche, page après page comme un déchiffrage.
+- **Oreille** : la note est jouée sans être montrée (précédée du Do4 de référence si
+  souhaité), on la retrouve au clavier ; elle s'affiche sur la portée une fois trouvée.
+- **Lecture rythmique** : mesures à 4/4 (noires et blanches, puis croches, puis notes
+  pointées et silences) à frapper sur la pulsation du métronome, après un compte à
+  rebours ; chaque note passe en vert ou en rouge, écart moyen et précision en fin de
+  séance.
+- **Clavier MIDI ou micro** (Réglages, « Répondre avec ») : jouer la réponse sur un clavier
+  MIDI branché en USB (aussi en lecture rythmique) ou sur un vrai piano, reconnu au micro
+  (une note à la fois, détection de hauteur YIN en Java). Le son de l'appli est alors coupé.
+  « Tester le micro ou le clavier MIDI » affiche les notes entendues.
+- **Séance guidée du jour** : 10, 15, 20 ou 30 minutes réparties entre une gamme, les notes à
+  renforcer, du rythme et un passage d'une partition à apprendre, choisis d'après le suivi. Les étapes
+  s'enchaînent, et une séance interrompue se reprend dans la journée.
+- **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
+  deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
+  sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
+- **Apprendre une partition** : une partition est découpée en passages (modifiables),
+  travaillés en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,
+  par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
+  portée. L'appli propose le passage à travailler maintenant. « Commencer » lance un
+  compte à rebours (3, 2, 1, Go !), puis une barre avance sur l'extrait gravé au tempo choisi ; « Écouter » joue
+  seulement les mesures affichées.
+  Pendant que la barre avance, le piano est écouté, au micro ou en MIDI (au choix avec
+  l'engrenage de la liste des morceaux) : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
+  bilan à la fin. Au micro, les accords sont reconnus parmi les notes attendues, et le
+  métronome se tait après le compte à rebours. Une fois le passage joué, le bouton devient une
+  flèche en boucle pour le rejouer.
+  Les gammes ne sont pas écoutées. À la fin, on indique
+  soi-même « difficile », « réussi » ou « facile », ce qui fixe la date de révision. Le temps
+  passé compte dans l'objectif du jour.
+- **Intervalles, accords, groupes** (lecture) : deux notes superposées dont on nomme
+  l'intervalle (de la seconde à l'octave), accords de trois notes (tierces superposées) à
+  jouer au clavier dans n'importe quel ordre, ou groupes de notes en mouvement mélodique
+  (degrés conjoints et petits sauts, avec passages d'une portée à l'autre) pour lire en
+  avance. Statistiques à part pour les intervalles et les accords.
+- **Armures et altérations** (lecture) : armure de 7 bémols à 7 dièses, et altérations
+  accidentelles (dièses, bémols, bécarres) plus ou moins fréquentes. Une page d'exercice
+  est une mesure : une altération vaut jusqu'à la fin de la page (en défilement continu,
+  chaque note porte son signe). Les touches noires du clavier répondent ; une touche
+  noire vaut pour le dièse comme pour le bémol. Une altération oubliée est signalée et
+  comptée à part dans les confusions.
+- **Parcours par notes repères** (lecture ou écriture) : on apprend d'abord quelques
+  repères (Do4, Sol4, Do5 en clé de sol ; Do3, Fa3, Do4 en clé de fa), puis leurs voisines
+  deux par deux, sur 7 niveaux par clé, et enfin les deux clés ensemble. Un niveau se
+  débloque quand toutes les notes vues sont trouvées justes et sans hésiter ; les nouvelles
+  notes sortent plus souvent. En cas d'erreur, un indice donne l'intervalle depuis le repère
+  le plus proche (« Repère : Sol4 (2e ligne) · une seconde au-dessus ») sans donner la réponse.
+- **Mode adaptatif** : les notes mal connues reviennent plus souvent. Une note n'est
+  considérée comme maîtrisée que trouvée juste **et** vite (une réponse juste mais lente
+  compte en partie comme une erreur), et les réponses anciennes pèsent moins : une note
+  réussie il y a longtemps revient pour être révisée.
+- **Confusions** : les erreurs les plus fréquentes (« Fa3 → répondu Ré ») et des conseils
+  ciblés quand elles trahissent une lecture dans la mauvaise clé ou une confusion
+  ligne / interligne (statistiques et fin de séance).
 - **Statistiques** : précision, temps de réponse et minutes de pratique par jour, maîtrise
   note par note affichée sur la portée, historique des séances.
 - **Planning & rappels** : jours de séance, heure, objectif en minutes, relance si la
@@ -48,11 +108,18 @@ sur le téléphone. Seule la conversion des PDF de partitions passe par un serve
   (`.mxl`/`.musicxml`). La partition est regravée pour l'écran du téléphone (accords,
   plusieurs voix, deux portées, ligatures, liaisons, triolets, armures, changements de
   clé), et un curseur suit la musique pendant la lecture. Le son est l'audio rendu par
-  MuseScore sur le serveur. Changer le tempo fait rendre une nouvelle version par le
-  serveur ; la lecture continue sur l'ancienne puis bascule au même endroit. Les 6
-  derniers tempos rendus sont gardés sur le téléphone.
+  MuseScore sur le serveur. Changer le tempo agit tout de suite, même en cours de
+  lecture : le son est étiré sur l'appareil, sans changer la hauteur des notes, pendant que
+  le serveur rend une version exacte, utilisée à la pause suivante. Les 6 derniers tempos
+  rendus sont gardés sur le téléphone.
 
-  Toucher une note y place la lecture ; reprises et cases de 1re/2e fois sont respectées.
+  Toucher une note, ou glisser sur la barre de progression, y place la lecture ; reprises et cases de 1re/2e fois sont respectées.
+  Le bandeau du haut s'efface pendant la lecture et revient à la pause.
+  **Corriger les notes** (crayon en haut de la partition) rattrape les erreurs de reconnaissance :
+  toucher une note pour la monter, la descendre, l'altérer ou la supprimer, compléter un
+  accord, mettre une note à la place d'un silence. Les corrections s'enregistrent sur la
+  partition ou dans une copie ; la version d'origine est conservée. Les durées ne se
+  corrigent pas dans l'appli : passer par MuseScore, puis réimporter en MusicXML.
   Export `.mscz`, MusicXML ou audio `.ogg` vers le stockage du téléphone.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
@@ -72,18 +139,32 @@ main.py                       application Kivy (navigation, sons, sauvegarde)
 solfege/core/                 logique sans interface, testée
   notes.py                    notes, clés, positions sur la portée, tirage aléatoire
   exercise.py                 moteur des 4 modes (temps injecté)
+  mastery.py                  maîtrise des notes (justesse, vitesse, oubli) et confusions
+  path.py                     parcours par notes repères (pistes, niveaux, indices)
+  keys.py                     armures, altérations affichées (règle de la mesure)
+  score_drill.py              exercices tirés d'une partition (au hasard, dans l'ordre)
+  rhythm.py                   lecture rythmique (mesures, temps attendus, correction)
+  practice.py                 travail au piano : auto-évaluation, révision espacée, minuteur
+  scales.py                   gammes et arpèges : notes, doigtés, niveaux, suivi
+  pieces.py                   apprendre une partition : passages, avancement, extrait de partition
+  listening.py                jeu au piano comparé à la partition (juste, en rythme)
+  daily.py                    composition de la séance guidée du jour
   storage.py                  SQLite : séances, réponses, réglages
   planning.py                 planning, statuts de la semaine, série, assiduité
   synth.py                    génération des sons (WAV) en Python pur
   musicxml.py                 lecture des partitions MusicXML (.mxl, .musicxml)
+  score_edit.py               correction des notes d'une partition MusicXML
   playback.py                 chronologie de lecture (reprises, tempo, nuances, pédale)
   audio_sync.py               correspondance audio MuseScore ↔ partition (curseur)
+  stretch.py                  étirement du son sans changer sa hauteur (ordinateur)
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
   library.py                  bibliothèque de partitions et suivi des conversions
   omr_client.py               client HTTP du serveur de conversion
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
+solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
+solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)
 assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
 assets/sounds/                sons des exercices (piano MuseScore, effets synthétisés), embarqués dans l'APK
 tools/gen_piano_samples.py    rend les notes de assets/sounds avec MuseScore (image Docker du serveur)
@@ -161,10 +242,11 @@ permission spéciale) : ils peuvent arriver avec quelques minutes de décalage.
   de l'hôte une roue Android de `charset_normalizer` et échoue.
 - `p4a.branch` est figé sur une version publiée (master est instable).
 - Une seule architecture (`arm64-v8a`), qui couvre les téléphones 64 bits.
-- `solfege/ui/player.py` appelle directement SDL_mixer (bibliothèque déjà chargée par
-  Kivy, retrouvée dans `/proc/self/maps`) pour lire l'audio MuseScore avec positionnement (`Mix_LoadMUS`, `Mix_SetMusicPosition`,
-  `Mix_GetMusicPosition`), que l'API audio de Kivy ne permet pas. SDL_mixer ≥ 2.6 requis
-  (2.6.3 dans python-for-android).
+- `solfege/platform/media.py` lit l'audio MuseScore sans passer par l'API audio de Kivy, qui
+  ne permet ni positionnement ni changement de vitesse : `MediaPlayer` et `PlaybackParams`
+  sur Android, SDL et `core/stretch.py` sur ordinateur (module `audioop`, donc Python ≤ 3.12).
+  En secours, SDL_mixer (déjà chargé par Kivy, retrouvé dans `/proc/self/maps`) joue à
+  vitesse fixe ; SDL_mixer ≥ 2.6 requis (2.6.3 dans python-for-android).
 - Buildozer veut toujours la dernière version des build-tools Android ; si c'est une
   préversion introuvable, installer la version stable à la main :
   `sdkmanager --sdk_root=~/.buildozer/android/platform/android-sdk "build-tools;35.0.0"`.

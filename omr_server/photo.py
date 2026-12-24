@@ -33,6 +33,10 @@ MARGIN = 150  # px de blanc ajoutés autour de la page
 # plus de notes (158 contre 148 sur ~160) ; 17 px et 23 px font moins bien.
 TARGET_INTERLINE = 20.0
 MAX_SIDE = 6000  # au-delà, la photo est réduite avant traitement
+# Un PDF n'est réduit qu'au-delà de cet interligne (mesuré à 300 dpi). Sur cinq PDF :
+# de 26 à 20 px, Audiveris est environ deux fois plus rapide, sans perte nette de
+# notes ; agrandir les petites portées le ralentit pour un gain minime.
+PDF_MAX_INTERLINE = 22.0
 MAX_SKEW = 15.0  # degrés explorés pour l'inclinaison globale
 MAX_WARP = 0.06  # déformation maximale admise (fraction de la hauteur)
 FIELD_STEP = 16  # px entre deux points de la grille du champ de déformation
@@ -156,6 +160,49 @@ def _interline(line_positions: list[float]) -> float | None:
         return None
     small = gaps[gaps <= np.percentile(gaps, 60) * 1.25]
     return float(np.median(small)) if len(small) else None
+
+
+def _page_interline(gray: np.ndarray) -> float | None:
+    """Interligne (px) d'une page déjà droite ; None si aucune portée n'est trouvée."""
+    ink = _ink(gray)
+    w = ink.shape[1]
+    lines = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (w // 25, 1)))
+    lines = cv2.dilate(lines, cv2.getStructuringElement(cv2.MORPH_RECT, (w // 50, 3)))
+    _, ys, ids, count = _segments(lines, True, int(w * 0.15), 60, 15)
+    return _interline([ys[ids == k].mean() for k in range(count)]) if count else None
+
+
+def shrink_pdf(source: Path, target: Path, work: Path) -> bool:
+    """Réduit les pages d'un PDF dont les portées sont plus grandes que nécessaire.
+
+    Audiveris lit les PDF à 300 dpi : la page est rendue à la résolution qui donne
+    ``TARGET_INTERLINE``. Renvoie False, sans écrire ``target``, si aucune page n'a
+    besoin d'être réduite."""
+    import pypdfium2
+
+    def render(page, dpi):
+        image = page.render(scale=dpi / 72, grayscale=True).to_numpy()
+        return image.reshape(image.shape[:2])
+
+    with pypdfium2.PdfDocument(source) as pdf:
+        resolutions = []
+        for page in pdf:
+            # Une photo enregistrée en PDF peut avoir une page immense : mesure à taille bornée.
+            dpi = min(DPI, MAX_SIDE * 72 / max(page.get_size()))
+            interline = _page_interline(render(page, dpi))
+            full = interline * DPI / dpi if interline else 0
+            resolutions.append(DPI * TARGET_INTERLINE / full if full > PDF_MAX_INTERLINE else dpi)
+            log.info("PDF page %d : interligne %.1f px", len(resolutions), full)
+        if all(dpi == DPI for dpi in resolutions):
+            return False
+        pages = []
+        for number, (page, dpi) in enumerate(zip(pdf, resolutions), start=1):
+            path = work / f"page{number:02d}.png"
+            cv2.imwrite(str(path), render(page, dpi))
+            pages.append(str(path))
+    layout = img2pdf.get_fixed_dpi_layout_fun((DPI, DPI))
+    target.write_bytes(img2pdf.convert(pages, layout_fun=layout))
+    return True
 
 
 def prepare(path: Path) -> np.ndarray:

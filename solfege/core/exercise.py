@@ -23,6 +23,7 @@ import time as _time
 from dataclasses import asdict, dataclass, field
 from typing import Optional
 
+from .keys import alter_note
 from .notes import Note, NoteGenerator
 
 TIMED, SCROLL, COUNT, TEMPO = "timed", "scroll", "count", "tempo"
@@ -32,6 +33,9 @@ MODE_TITLES = {
     SCROLL: "Défilement continu",
     COUNT: "Nombre de notes",
     TEMPO: "Contre-la-montre",
+    "rhythm": "Lecture rythmique",  # écran à part (screens/rhythm.py), hors de MODES
+    "scale": "Gammes et arpèges",  # travail au piano (core/practice.py)
+    "piece": "Travail d'un morceau",
 }
 MODE_DESCRIPTIONS = {
     TIMED: "Une page de notes fixe qui se renouvelle, pendant une durée choisie.",
@@ -43,13 +47,24 @@ MODE_DESCRIPTIONS = {
 # Lecture : on lit la note et on la joue au clavier.
 # Écriture : on lit le nom et on place la note sur la portée.
 READ, WRITE = "read", "write"
-TASK_TITLES = {READ: "Lecture", WRITE: "Écriture"}
+TASK_TITLES = {READ: "Lecture", WRITE: "Écriture", "rhythm": "Rythme"}
 WRITE_MODES = (TIMED, COUNT, TEMPO)  # le défilement n'a pas de sens en écriture
 WRITE_DESCRIPTIONS = {
     TIMED: "Placez sur la portée les notes demandées, pendant une durée choisie.",
     COUNT: "Écrivez un nombre de notes donné, le plus vite possible.",
     TEMPO: "Écrivez chaque note avant la pulsation suivante, avec des vies.",
 }
+
+# Contenu de la lecture : notes isolées, intervalles (deux notes superposées, on nomme
+# l'intervalle) ou accords (trois notes superposées, on joue chaque note).
+# Oreille : la note est jouée sans être montrée ; elle apparaît sur la portée une fois trouvée.
+NOTES, INTERVALS, CHORDS, EAR = "notes", "intervals", "chords", "ear"
+CONTENTS = (NOTES, INTERVALS, CHORDS, EAR)
+CONTENT_TITLES = {NOTES: "Notes", INTERVALS: "Intervalles", CHORDS: "Accords", EAR: "Oreille"}
+REFERENCE_MIDI = 60  # Do4, joué avant chaque note si ``reference``
+INTERVAL_NAMES = {2: "seconde", 3: "tierce", 4: "quarte", 5: "quinte", 6: "sixte",
+                  7: "septième", 8: "octave"}
+INTERVAL_SHORT = {2: "2de", 3: "3ce", 4: "4te", 5: "5te", 6: "6te", 7: "7e", 8: "8ve"}
 
 # Défilement : nombre de notes visibles entre l'apparition et la ligne de lecture.
 SCROLL_VISIBLE_NOTES = 5
@@ -76,7 +91,16 @@ class ExerciseConfig:
     accelerate: bool = False  # tempo
     adaptive: bool = False
     task: str = READ
-    exact_octave: bool = False  # écriture : la hauteur exacte est exigée
+    exact_octave: bool = False  # la hauteur exacte est exigée (pas seulement la lettre)
+    key: int = 0  # armure (lecture) : nombre de quintes, +2 = 2 dièses, -3 = 3 bémols
+    accidentals: float = 0.0  # lecture : part des notes portant une altération accidentelle
+    content: str = NOTES  # lecture : notes, intervalles ou accords
+    melodic: bool = False  # lecture de notes : mouvement mélodique (groupes conjoints)
+    reference: bool = False  # oreille : le Do4 est joué avant chaque note
+    score_id: int = 0  # exercice tiré d'une partition de la bibliothèque (0 = non)
+    score_order: int = 0  # partition : 0 au hasard, 1 main droite / 2 main gauche dans l'ordre
+    path: str = ""  # parcours : piste (voir path.TRACKS), vide hors parcours
+    level: int = 0  # parcours : niveau travaillé
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -102,6 +126,20 @@ class Question:
     status: str = PENDING
     errors: int = 0
     first_wrong: Optional[int] = None  # 1re lettre donnée à tort
+    first_wrong_alter: Optional[int] = None  # et son altération (touche noire)
+    others: tuple = ()  # intervalle / accord : notes au-dessus de ``note`` (même clé)
+    found: frozenset = frozenset()  # accord : index des notes déjà jouées (0 = ``note``)
+
+    @property
+    def notes(self) -> tuple:
+        return (self.note, *self.others)
+
+    @property
+    def interval(self) -> Optional[int]:
+        """Intervalle (2 = seconde … 8 = octave) entre les deux notes d'un intervalle."""
+        if len(self.others) != 1:
+            return None
+        return abs(self.others[0].step - self.note.step) + 1
 
     @property
     def resolved(self) -> bool:
@@ -227,10 +265,34 @@ class Exercise:
 
     def _spawn(self, at: float) -> Question:
         clef, note = self.generator.next()
-        q = Question(self._next_id, clef, note, created_at=at)
+        others: tuple = ()
+        content = self.config.content
+        if content in (INTERVALS, CHORDS):
+            note, others = self._stack(clef, note, content)
+        if (self.config.key or self.config.accidentals) and not self.config.score_id:
+            rng, key, rate = self.generator.rng, self.config.key, self.config.accidentals
+            note = alter_note(note, key, rate, rng)
+            others = tuple(alter_note(n, key, rate, rng) for n in others)
+        q = Question(self._next_id, clef, note, created_at=at, others=others)
         self._next_id += 1
         self.questions.append(q)
         return q
+
+    def _stack(self, clef: str, note: Note, content: str) -> tuple[Note, tuple]:
+        """Intervalle ou accord (tierces superposées) bâti sur ``note``, dans l'étendue."""
+        steps = [n.step for c, n in self.generator.pool if c == clef]
+        low, high = min(steps), max(steps)
+        rng = self.generator.rng
+        if content == INTERVALS:
+            span = rng.randint(1, min(7, high - low))  # 1 = seconde … 7 = octave
+            offsets = (span,)
+        else:
+            offsets = (2, 4)
+            span = 4
+        base = note.step
+        if base + span > high:  # trop haut : on bâtit vers le bas
+            base = max(low, high - span)
+        return Note(base), tuple(Note(base + o) for o in offsets)
 
     def _new_page(self, at: float):
         size = self.config.page_size
@@ -284,8 +346,61 @@ class Exercise:
         q = self.current
         return self._judge(q is not None and letter == q.note.letter, letter, now)
 
+    @property
+    def uses_alterations(self) -> bool:
+        return bool(self.config.key or self.config.accidentals
+                    or getattr(self.generator, "has_alterations", False))
+
+    def answer_key(self, step: int, alter: int = 0, now: Optional[float] = None
+                   ) -> Optional[AnswerEvent]:
+        """Lecture au clavier : touche blanche ``(step, 0)`` ou noire ``(step, +1)``.
+
+        Juste si c'est le même son (une touche noire vaut pour le dièse et le bémol), à
+        n'importe quelle octave ou, avec ``exact_octave``, à la même hauteur.
+        """
+        q = self.current
+        pressed = Note(step, alter)
+        if q is not None and q.others:
+            return self._answer_chord(q, pressed, now)
+        if q is None:
+            ok = False
+        elif self.config.exact_octave:
+            ok = pressed.midi == q.note.midi
+        else:
+            ok = (pressed.midi - q.note.midi) % 12 == 0
+        given = spell(pressed, q.note) if q is not None else pressed
+        return self._judge(ok, given.letter, now, given.alter)
+
+    def _same(self, pressed: Note, target: Note) -> bool:
+        if self.config.exact_octave:
+            return pressed.midi == target.midi
+        return (pressed.midi - target.midi) % 12 == 0
+
+    def _answer_chord(self, q: Question, pressed: Note, now: Optional[float]):
+        """Accord : chaque note jouée (dans n'importe quel ordre) est retenue ; l'accord est
+        trouvé quand toutes l'ont été. Une touche hors de l'accord est une erreur."""
+        if self.finished or self.paused:
+            return None
+        match = next((i for i, n in enumerate(q.notes) if i not in q.found and self._same(pressed, n)),
+                     None)
+        if match is None:
+            if any(self._same(pressed, n) for n in q.notes):
+                return AnswerEvent(q, "repeat", pressed.letter)  # déjà jouée : sans effet
+            given = spell(pressed, q.note)
+            return self._judge(False, given.letter, now, given.alter)
+        q.found = q.found | {match}
+        if len(q.found) < len(q.notes):
+            return AnswerEvent(q, "partial", pressed.letter)
+        return self._judge(True, pressed.letter, now)
+
+    def answer_interval(self, size: int, now: Optional[float] = None) -> Optional[AnswerEvent]:
+        """Intervalles : ``size`` = 2 (seconde) … 8 (octave). L'erreur retient ``size``."""
+        q = self.current
+        ok = q is not None and q.interval == size
+        return self._judge(ok, size, now)
+
     def answer_note(self, note: Note, now: Optional[float] = None) -> Optional[AnswerEvent]:
-        """Écriture : la note placée sur la portée.
+        """Écriture : la note placée sur la portée ; lecture « hauteur exacte » : la touche.
 
         Juste si c'est la même lettre (n'importe quelle octave) ou, avec
         ``exact_octave``, exactement la même hauteur.
@@ -299,7 +414,8 @@ class Exercise:
             ok = note.letter == q.note.letter
         return self._judge(ok, note.letter, now)
 
-    def _judge(self, ok: bool, letter: int, now: Optional[float]) -> Optional[AnswerEvent]:
+    def _judge(self, ok: bool, letter: int, now: Optional[float], alter: int = 0
+               ) -> Optional[AnswerEvent]:
         if self.finished or self.paused:
             return None
         t = self.t(now)
@@ -315,6 +431,7 @@ class Exercise:
             self.error_count += 1
             if q.first_wrong is None:
                 q.first_wrong = letter
+                q.first_wrong_alter = alter
             event = AnswerEvent(q, "wrong", letter)
             if self.config.mode == TEMPO:
                 q.status = WRONG
@@ -424,3 +541,22 @@ class Exercise:
             avg_response_ms=sum(times) / len(times) if times else None,
             questions=resolved,
         )
+
+
+def spell(pressed: Note, target: Note) -> Note:
+    """Nom de la touche appuyée le plus proche de la note attendue.
+
+    Une touche noire est un dièse de la note du dessous ou un bémol de celle du dessus :
+    on garde le nom dont la lettre est la plus proche de la cible (fa♯ pour un fa, sol♭
+    pour un sol), pour reconnaître une altération oubliée.
+    """
+    if pressed.alter == 0:
+        return pressed
+    flat = Note(pressed.step + 1, -1) if pressed.alter == 1 else Note(pressed.step - 1, 1)
+    options = [pressed, flat]
+
+    def distance(n):
+        d = abs(n.step - target.step) % 7
+        return min(d, 7 - d)
+
+    return min(options, key=lambda n: (distance(n), n.alter != 1))

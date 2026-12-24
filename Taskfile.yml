@@ -55,8 +55,26 @@ tasks:
     cmds:
       - ./build_apk.sh {{.CLI_ARGS}}
 
+  wifi:pair:
+    desc: Associe le téléphone en Wi-Fi, une seule fois (task wifi:pair -- 192.168.1.x:port)
+    interactive: true
+    preconditions:
+      - sh: test -n "{{.CLI_ARGS}}"
+        msg: Donner l'adresse affichée avec le code d'association, ex. task wifi:pair -- 192.168.1.20:37123
+    cmds:
+      - '{{.ADB}} pair {{.CLI_ARGS}}'
+
+  wifi:
+    desc: Connecte le téléphone en Wi-Fi (task wifi -- 192.168.1.x:port, adresse de l'écran Débogage sans fil)
+    preconditions:
+      - sh: test -n "{{.CLI_ARGS}}"
+        msg: Donner l'adresse de l'écran « Débogage sans fil », ex. task wifi -- 192.168.1.20:41235
+    cmds:
+      - '{{.ADB}} connect {{.CLI_ARGS}}'
+      - '{{.ADB}} devices'
+
   install:
-    desc: Installe le dernier APK de bin/ sur le téléphone branché en USB
+    desc: Installe le dernier APK de bin/ sur le téléphone (USB ou Wi-Fi)
     aliases: [i]
     vars:
       APK:
@@ -139,6 +157,29 @@ tasks:
     cmds:
       - 'echo "Présentation : http://127.0.0.1:8080/presentation/   Démo : http://127.0.0.1:8080/demo/"'
       - python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
+
+  # --- Suivi du développement ---------------------------------------------
+
+  ticket:
+    desc: Tickets de développement (sans argument, le tableau ; sinon ex. task k -- new "Titre" -t bug)
+    aliases: [k, tickets]
+    silent: true
+    cmds:
+      - python3 tools/ticket.py {{.CLI_ARGS}}
+
+  idea:
+    desc: Note une idée (task idea -- "mon idée") ; liste avec task k -- ideas
+    aliases: [idee]
+    silent: true
+    cmds:
+      - python3 tools/ticket.py idea {{.CLI_ARGS}}
+
+  tickets:vscode:
+    desc: Construit et installe l'extension VS Code qui affiche les tickets
+    dir: tools/vscode-tickets
+    cmds:
+      - npx --yes @vscode/vsce package --skip-license --allow-missing-repository -o tickets.vsix
+      - code --install-extension tickets.vsix --force
 
   # --- Nettoyage ----------------------------------------------------------
 

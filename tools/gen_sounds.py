@@ -24,4 +24,5 @@ for midi in midis:
 cache.error()
 cache.click(True)
 cache.click(False)
-print(f"{len(midis)} notes + 3 effets dans {out}")
+cache.countdown()
+print(f"{len(midis)} notes + 4 effets dans {out}")

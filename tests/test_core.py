@@ -7,8 +7,11 @@ from solfege.core.exercise import (
     COUNT, CORRECT, CURRENT, MISSED, SCROLL, TEMPO, TIMED, Exercise, ExerciseConfig,
 )
 from solfege.core.notes import (
-    BASS, TREBLE, Note, NoteGenerator, adaptive_weights, ledger_positions, note_range,
+    BASS, TREBLE, Note, NoteGenerator, ledger_positions, note_range,
     staff_position, stem_up,
+)
+from solfege.core.mastery import (
+    CLEF_SWAP, NEIGHBOR, OCTAVE, confusions, diagnose, error_kind, mastery_weights,
 )
 from solfege.core.planning import (
     DONE, EXTRA, MISSED as P_MISSED, PENDING, REST, PracticePlan, compliance, streak,
@@ -55,9 +58,86 @@ def test_generator_no_immediate_repeat_and_weights():
     assert sum(n == Note.parse("G4") for _, n in picks) > 100
 
 
-def test_adaptive_weights_order():
-    w = adaptive_weights([(TREBLE, 30, 20, 1.0), (TREBLE, 31, 20, 0.3)])
+def _rows(clef, step, n, correct, ms=1000, day="2026-12-20", given=None, task="read"):
+    return [(clef, step, day, correct, ms if correct else None, None if correct else given, task)] * n
+
+
+def test_mastery_weights_order():
+    rows = _rows(TREBLE, 30, 20, 1) + _rows(TREBLE, 31, 14, 1) + _rows(TREBLE, 31, 6, 0, given=1)
+    w = mastery_weights(rows, today=date(2026, 12, 21))
     assert w[(TREBLE, 31)] > 1 > w[(TREBLE, 30)]
+
+
+def test_mastery_slow_answers_are_not_mastered():
+    today = date(2026, 12, 21)
+    fast = mastery_weights(_rows(TREBLE, 30, 20, 1, ms=900), today)[(TREBLE, 30)]
+    slow = mastery_weights(_rows(TREBLE, 30, 20, 1, ms=5000), today)[(TREBLE, 30)]
+    assert slow > 2 * fast
+    # L'écriture tolère des réponses plus longues que la lecture.
+    write = mastery_weights(_rows(TREBLE, 30, 20, 1, ms=2400, task="write"), today)[(TREBLE, 30)]
+    read = mastery_weights(_rows(TREBLE, 30, 20, 1, ms=2400), today)[(TREBLE, 30)]
+    assert write < read
+
+
+def test_mastery_fades_with_time():
+    today = date(2026, 12, 21)
+    recent = mastery_weights(_rows(TREBLE, 30, 20, 1, day="2026-12-20"), today)[(TREBLE, 30)]
+    old = mastery_weights(_rows(TREBLE, 30, 20, 1, day="2026-08-01"), today)[(TREBLE, 30)]
+    assert recent < old < 1.6  # une note oubliée revient vers le poids d'une note inconnue
+
+
+def test_error_kind_clef_swap_and_neighbor():
+    fa3 = Note.parse("F3").step  # 4e ligne en clé de fa, qui est un Ré en clé de sol
+    assert error_kind(BASS, fa3, 1) == CLEF_SWAP  # Ré : deux degrés plus bas
+    sol4 = Note.parse("G4").step  # 2e ligne en clé de sol, qui est un Si en clé de fa
+    assert error_kind(TREBLE, sol4, 6) == CLEF_SWAP
+    assert error_kind(TREBLE, sol4, 6, task="write") is None
+    assert error_kind(TREBLE, sol4, 2, task="write") == CLEF_SWAP
+    assert error_kind(TREBLE, sol4, 5) == NEIGHBOR
+    assert error_kind(TREBLE, sol4, 0) is None
+    assert error_kind(TREBLE, sol4, 4) == OCTAVE  # bonne lettre : seule l'octave est fausse
+
+
+def test_confusions_and_diagnosis():
+    fa3 = Note.parse("F3").step
+    rows = (_rows(BASS, fa3, 4, 0, given=1) + _rows(BASS, fa3, 6, 1)
+            + _rows(BASS, fa3 + 2, 1, 0, given=5))
+    found = confusions(rows)
+    assert len(found) == 1
+    assert (found[0].note.step, found[0].given, found[0].count, found[0].attempts) == (fa3, 1, 4, 10)
+    tips = diagnose(rows)
+    assert [t.kind for t in tips] == [CLEF_SWAP]
+    assert "clé de sol" in tips[0].message
+
+
+def test_octave_errors_are_confusions():
+    c4 = Note.parse("C4").step
+    rows = _rows(TREBLE, c4, 3, 0, given=0) + _rows(TREBLE, c4, 2, 1)
+    assert [(c.given, c.count) for c in confusions(rows)] == [(0, 3)]
+    assert [t.kind for t in diagnose(rows)] == [OCTAVE]
+
+
+def test_exact_pitch_reading():
+    ex = make(COUNT, note_count=2, page_size=2, exact_octave=True)
+    q = ex.current
+    wrong = Note(q.note.step + 7)
+    assert ex.answer_note(wrong, now=0.5).kind == "wrong"
+    assert q.first_wrong == q.note.letter
+    assert ex.answer_note(q.note, now=1.0).kind == "correct"
+
+
+def test_storage_answer_rows(tmp_path):
+    st = Storage(str(tmp_path / "db.sqlite"))
+    ex = make(COUNT, note_count=2, page_size=2)
+    q = ex.current
+    ex.answer((q.note.letter + 1) % 7, now=0.5)
+    ex.answer(q.note.letter, now=1.0)
+    ex.answer(ex.current.note.letter, now=1.8)
+    st.save_session(ex.summary(), started_at=datetime(2026, 12, 21, 10))
+    rows = st.answer_rows(task="read")
+    assert len(rows) == 2
+    assert rows[0][2:] == ("2026-12-21", 0, 1000.0, (q.note.letter + 1) % 7, "read", 0, 0)
+    assert rows[1][3] == 1
 
 
 # --------------------------------------------------------------- exercices

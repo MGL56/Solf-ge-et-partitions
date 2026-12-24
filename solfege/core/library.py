@@ -5,7 +5,8 @@ Chaque partition a son dossier ``<racine>/<id>/`` :
 ``score.musicxml`` (partition lue par l'appli), ``score.mscz`` (fichier
 MuseScore produit par le serveur) et ``audio/<tempo>.ogg`` + ``.mpos``
 (audio rendu par MuseScore à ce tempo et instants de début des mesures ; une
-version par tempo demandé). Les métadonnées sont dans SQLite.
+version par tempo demandé). Une partition corrigée dans l'appli garde sa version
+d'origine, avec son audio, dans ``original/``. Les métadonnées sont dans SQLite.
 
 Les méthodes ``convert`` et ``resume`` sont bloquantes (réseau) : l'interface
 les appelle dans un fil d'exécution séparé.
@@ -28,10 +29,27 @@ UPLOADING, QUEUED, CONVERTING, READY, FAILED = (
     "uploading", "queued", "converting", "ready", "failed")
 AUDIO_PENDING = "pending"
 MAX_AUDIO_VERSIONS = 6  # tempos gardés par partition (environ 1 Mo par minute de musique)
+RENDERS = ("score.mscz", "score.ogg", "score.mpos", "audio")  # tirés de la partition
 UNKNOWN_TEMPO = 0  # audio d'un ancien serveur, tempo non communiqué
 MAX_PHOTOS = 20  # comme le serveur
 PHOTO_TYPES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
-POLL_SECONDS = 4.0
+POLL_SECONDS = 1.0
+
+
+
+def step_text(status: dict) -> Optional[str]:
+    """Étape en cours annoncée par le serveur (None : ancien serveur)."""
+    step = status.get("step")
+    if step == "prepare":
+        return "Préparation des pages…"
+    if step == "recognize":
+        page, pages = status.get("page"), status.get("pages")
+        if page and pages and pages > 1:
+            return f"Lecture des notes, page {page} sur {pages}…"
+        return "Lecture des notes…"
+    if step == "render":
+        return "Création du son…"
+    return None
 
 
 class Library:
@@ -154,6 +172,86 @@ class Library:
         with self.db:
             self.db.execute("DELETE FROM scores WHERE id = ?", (score_id,))
         shutil.rmtree(self.folder(score_id), ignore_errors=True)
+
+    # -------------------------------------------------------- corrections
+    def _original(self, score_id: int) -> str:
+        return os.path.join(self.folder(score_id), "original")
+
+    def is_edited(self, score_id: int) -> bool:
+        return os.path.isdir(self._original(score_id))
+
+    def _drop_renders(self, score_id: int):
+        """Retire le son et le .mscz, qui ne correspondent plus à la partition."""
+        folder = self.folder(score_id)
+        for name in RENDERS:
+            path = os.path.join(folder, name)
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            elif os.path.exists(path):
+                os.remove(path)
+
+    def save_edit(self, score_id: int, data: bytes):
+        """Enregistre une partition corrigée (``.mxl``). La première fois, la version
+        d'origine et ses rendus sont mis de côté pour ``restore_original``."""
+        score = musicxml.parse(data)  # valide avant d'enregistrer
+        row = self.get(score_id)
+        folder, original = self.folder(score_id), self._original(score_id)
+        tmp = os.path.join(folder, "score.tmp")
+        with open(tmp, "wb") as f:
+            f.write(data)
+        if not self.is_edited(score_id):
+            draft = original + ".tmp"  # renommé une fois complet
+            shutil.rmtree(draft, ignore_errors=True)
+            os.makedirs(draft)
+            for name in (row["score_file"], *RENDERS):
+                path = os.path.join(folder, name)
+                if os.path.isdir(path):
+                    shutil.copytree(path, os.path.join(draft, name))
+                elif os.path.exists(path):
+                    shutil.copy2(path, os.path.join(draft, name))
+            os.replace(draft, original)
+        os.replace(tmp, os.path.join(folder, "score.mxl"))
+        self._drop_renders(score_id)
+        self.update(score_id, score_file="score.mxl", measures=score.measure_count, has_mscz=0,
+                    has_audio=0, audio_status=None, audio_job=None, audio_error=None)
+
+    def restore_original(self, score_id: int):
+        """Annule toutes les corrections enregistrées."""
+        folder, original = self.folder(score_id), self._original(score_id)
+        names = os.listdir(original)
+        score_file = next(n for n in names if n in ("score.mxl", "score.musicxml"))
+        self._drop_renders(score_id)
+        for name in names:
+            path = os.path.join(original, name)
+            if os.path.isdir(path):
+                shutil.copytree(path, os.path.join(folder, name))
+            else:
+                shutil.copyfile(path, os.path.join(folder, name))  # date neuve : voir version
+        shutil.rmtree(original)
+        has_audio = bool(self.audio_versions({"id": score_id}))
+        self.update(score_id, score_file=score_file,
+                    measures=musicxml.load(os.path.join(folder, score_file)).measure_count,
+                    has_mscz=int("score.mscz" in names), has_audio=int(has_audio),
+                    audio_status=READY if has_audio else None, audio_job=None, audio_error=None)
+
+    def duplicate(self, score_id: int) -> int:
+        """Copie indépendante d'une partition, avec son audio ; renvoie son identifiant."""
+        row = self.get(score_id)
+        copy_id = self._insert(f"{row['title'][:190]} (copie)", READY)
+        shutil.copytree(self.folder(score_id), self.folder(copy_id), dirs_exist_ok=True)
+        has_audio = bool(self.audio_versions({"id": copy_id}))
+        self.update(copy_id, score_file=row["score_file"], measures=row["measures"],
+                    tempo=row["tempo"], has_mscz=row["has_mscz"], has_audio=int(has_audio),
+                    audio_status=READY if has_audio else None)
+        return copy_id
+
+    def version(self, score_id: int):
+        """Change dès que la partition est corrigée ou restaurée."""
+        path = self.score_path(self.get(score_id) or {})
+        try:
+            return path, os.stat(path).st_mtime_ns
+        except (OSError, TypeError):
+            return None
 
     def import_musicxml(self, path: str, title: Optional[str] = None) -> int:
         """Importe un .mxl/.musicxml ; lève ``ScoreError`` s'il est illisible."""
@@ -297,7 +395,7 @@ class Library:
             def on_status(status):
                 new = CONVERTING if status.get("status") == "running" else QUEUED
                 progress = (f"{status['position']}e dans la file" if status.get("position")
-                            else None)
+                            else step_text(status))
                 current = state["row"]
                 if new != current["status"] or progress != current.get("progress"):
                     self.update(score_id, status=new, progress=progress)
@@ -368,6 +466,7 @@ class Library:
         row = self.get(score_id)
         if row is None:
             return
+        version = self.version(score_id)
         try:
             job_id = row.get("audio_job")
             if not job_id:
@@ -387,8 +486,15 @@ class Library:
             movement = dict((status.get("movements") or [{}])[0])
             movement.setdefault("tempo", self.get(score_id).get("audio_tempo"))
             extras = self._fetch_extras(client, job_id, movement, score_id)
+            if self.get(score_id) is not None and self.version(score_id) != version:
+                # Corrigée pendant le rendu : ce son est périmé, on recommence.
+                self._drop_renders(score_id)
+                self.update(score_id, audio_job=None, has_audio=0, has_mscz=0)
+                client.delete(job_id)
+                self.render_audio(score_id, client, on_change, sleep, should_stop, tempo)
+                return
             if "has_audio" not in extras:
-                raise OmrError("Le serveur n'a pas pu produire l'audio MuseScore")
+                raise OmrError("Le serveur n'a pas pu produire l'audio")
             self.update(score_id, audio_job=None, **extras)
             client.delete(job_id)
         except (OmrError, OSError) as exc:
