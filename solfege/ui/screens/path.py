@@ -75,6 +75,15 @@ def update_progress(task, octaves=DEFAULT_OCTAVES):
     return gained
 
 
+def current_state(mastery, octaves):
+    """Piste de lecture à continuer : la plus avancée, ou ``None`` si tout est acquis."""
+    states = [s for s in track_states(unlocked_levels(READ, octaves), READ, octaves)
+              if s.available and not s.completed]
+    # La piste entamée plutôt que la première : on peut avoir commencé par la clé de fa.
+    return max(states, key=lambda s: level_progress(s.track, s.current, mastery) + s.unlocked,
+               default=None)
+
+
 def mastery_colors(m, fresh):
     if is_mastered(m):
         return theme.GOOD

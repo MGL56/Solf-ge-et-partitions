@@ -1,38 +1,68 @@
-"""Séance guidée du jour : le temps disponible réparti entre quatre étapes.
+"""Séance guidée du jour : le temps disponible réparti entre quelques étapes.
+
+Un débutant commence par une leçon de théorie et le parcours par notes repères ; le rythme et
+les gammes s'ajoutent quand les leçons correspondantes sont acquises (``beginner_steps``).
 
 La séance est recomposée tant qu'elle n'est pas commencée, puis figée jusqu'au lendemain
 (``session`` est un dictionnaire enregistré tel quel dans les réglages).
 """
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from typing import Collection, Iterable, Optional
 
-WARMUP, NOTES, RHYTHM, PASSAGE = "warmup", "notes", "rhythm", "passage"
-STEP_TITLES = {WARMUP: "Échauffement", NOTES: "Notes à renforcer", RHYTHM: "Rythme",
+LESSON, WARMUP, NOTES, RHYTHM, PASSAGE = "lesson", "warmup", "notes", "rhythm", "passage"
+BEGINNER, READER = "beginner", "reader"  # la personne débute, ou lit déjà les notes
+STEP_TITLES = {LESSON: "Leçon", WARMUP: "Échauffement", NOTES: "Notes à renforcer", RHYTHM: "Rythme",
                PASSAGE: "Passage à travailler"}
-SHARES = {WARMUP: 3, NOTES: 4, RHYTHM: 3, PASSAGE: 5}
+SHARES = {LESSON: 4, WARMUP: 3, NOTES: 4, RHYTHM: 3, PASSAGE: 5}
 DURATIONS = (10, 15, 20, 30)
 RHYTHM_PROMOTION = 0.9  # précision à tenir sur deux séances pour monter de niveau
 
 
-def split_minutes(total: int, kinds: Iterable[str]) -> dict[str, int]:
-    """Minutes entières par étape, proportionnelles à ``SHARES`` ; la somme fait ``total``."""
+RHYTHM_LESSON, SCALE_LESSON = "values", "major"  # leçons à acquérir avant l'étape
+SHORT, LONG = 10, 20  # minutes : trop peu pour cinq étapes ; assez pour deux leçons et deux exercices
+
+
+def beginner_steps(total: int, lessons: int, acquired: Collection[str], rhythm: bool = False,
+                   scales: bool = False) -> list[str]:
+    """Étapes d'un débutant, dans l'ordre, sans le passage. ``lessons`` : leçons qu'il reste à
+    apprendre ; ``rhythm`` et ``scales`` : déjà pratiqués, donc gardés sans attendre la leçon."""
+    rhythm = rhythm or RHYTHM_LESSON in acquired
+    scales = scales or SCALE_LESSON in acquired
+    if not rhythm and not scales and lessons >= 2:
+        # Tout début : peu d'exercices possibles, donc deux leçons plutôt que de longues
+        # minutes sur les trois mêmes notes.
+        if total >= LONG:
+            return [LESSON, NOTES, LESSON, NOTES]
+        if total > SHORT:
+            return [LESSON, LESSON, NOTES]
+    steps = [LESSON] if lessons else []
+    if scales and not (lessons and total <= SHORT):
+        steps.append(WARMUP)
+    steps.append(NOTES)
+    if rhythm:
+        steps.append(RHYTHM)
+    return steps
+
+
+def split_minutes(total: int, kinds: Iterable[str]) -> list[int]:
+    """Minutes entières de chaque étape, proportionnelles à ``SHARES`` ; la somme fait ``total``."""
     kinds = list(kinds)
     weight = sum(SHARES[k] for k in kinds)
-    exact = {k: total * SHARES[k] / weight for k in kinds}
-    out = {k: int(v) for k, v in exact.items()}
-    for k in sorted(kinds, key=lambda k: out[k] - exact[k])[:total - sum(out.values())]:
-        out[k] += 1
+    exact = [total * SHARES[k] / weight for k in kinds]
+    out = [int(v) for v in exact]
+    for i in sorted(range(len(kinds)), key=lambda i: out[i] - exact[i])[:total - sum(out)]:
+        out[i] += 1
     return out
 
 
-def compose(day: str, total: int, details: dict[str, dict]) -> dict:
-    """``details`` : étape → ``{"detail": texte, "params": {…}}``, dans l'ordre de la séance.
+def compose(day: str, total: int, steps: list[tuple[str, dict]]) -> dict:
+    """``steps`` : ``(étape, {"detail": texte, "params": {…}})``, dans l'ordre de la séance.
     Une étape absente (aucun morceau dans le carnet) laisse son temps aux autres."""
-    minutes = split_minutes(total, details)
+    minutes = split_minutes(total, (k for k, _ in steps))
     return {"day": day, "total": total,
-            "steps": [{"kind": k, "minutes": minutes[k], "done": False, **details[k]}
-                      for k in details]}
+            "steps": [{"kind": k, "minutes": m, "done": False, **detail}
+                      for (k, detail), m in zip(steps, minutes)]}
 
 
 def started(session: Optional[dict]) -> bool:

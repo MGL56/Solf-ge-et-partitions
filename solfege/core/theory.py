@@ -22,6 +22,7 @@ from .scales import key_of
 QUESTIONS = 5  # par leçon
 PASS_MARK = 4  # bonnes réponses pour que la leçon soit acquise
 PROGRESS_KEY = "theory"
+THEORY = "theory"  # mode des séances enregistrées
 
 _TOKEN = re.compile(r"\{([A-G][#b]?\d?)\}")
 
@@ -1104,9 +1105,12 @@ class Progress:
     def done(self, lesson_id: str) -> bool:
         return self.best().get(lesson_id, 0) >= PASS_MARK
 
-    def done_count(self) -> int:
+    def acquired(self) -> set[str]:
         best = self.best()
-        return sum(1 for lesson in LESSONS if best.get(lesson.id, 0) >= PASS_MARK)
+        return {lesson.id for lesson in LESSONS if best.get(lesson.id, 0) >= PASS_MARK}
+
+    def done_count(self) -> int:
+        return len(self.acquired())
 
     def record(self, lesson_id: str, correct: int):
         best = self.best()

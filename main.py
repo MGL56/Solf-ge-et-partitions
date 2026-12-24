@@ -253,9 +253,10 @@ class PianoNotesApp(App):
         return lesson and {"id": lesson.id, "title": lesson.title, "summary": lesson.summary}
 
     def open_lesson(self, lesson_id):
-        """Leçon de théorie. D'une leçon à la suivante, le retour ramène à la liste."""
+        """Leçon de théorie. D'une leçon à la suivante, le retour ramène à la liste, ou à la
+        séance du jour si la leçon en est une étape."""
         self.sm.get_screen("lesson").open(theory.BY_ID[lesson_id])
-        self.history = ["home", "theory"]
+        self.history = ["home", "theory" if self.daily_index is None else "daily"]
         self.sm.current = "lesson"
 
     def open_quiz(self, lesson):
@@ -295,11 +296,19 @@ class PianoNotesApp(App):
 
     def finish_practice(self, mode, title, duration_s, started_at):
         """Gamme ou passage travaillé au piano : compte dans le temps de pratique."""
+        self._save_practice(mode, title, duration_s, started_at)
+        self.leave_practice()
+
+    def finish_lesson(self, lesson, duration_s, started_at):
+        """Leçon de la séance du jour, questions comprises : l'étape est faite, même si la leçon
+        n'est pas encore acquise (elle reviendra à la prochaine séance)."""
+        self._save_practice(theory.THEORY, lesson.title, duration_s, started_at)
+
+    def _save_practice(self, mode, title, duration_s, started_at):
         self._save_session(SessionSummary(
             mode=mode, config={"task": mode, "mode": mode, "title": title}, duration_s=duration_s,
             answered=0, correct=0, errors=0, end_reason="count", score=0,
             avg_response_ms=None), started_at)
-        self.leave_practice()
 
     def open_setup(self, mode, task="read"):
         self.sm.get_screen("setup").open(mode, task)

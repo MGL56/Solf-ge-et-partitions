@@ -36,6 +36,7 @@ MODE_TITLES = {
     "rhythm": "Lecture rythmique",  # écran à part (screens/rhythm.py), hors de MODES
     "scale": "Gammes et arpèges",  # travail au piano (core/practice.py)
     "piece": "Travail d'un morceau",
+    "theory": "Théorie",  # leçon de la séance du jour (core/theory.py)
 }
 MODE_DESCRIPTIONS = {
     TIMED: "Un maximum de notes dans le temps choisi.",
