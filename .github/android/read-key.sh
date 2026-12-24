@@ -12,6 +12,14 @@ case $text in
     *) fail "ce n'est pas le contenu d'une clé (il doit commencer par MII). Coller le résultat de la commande base64, pas la commande ni le chemin du fichier." ;;
 esac
 base64 -d <<< "$text" > "$1" 2> /dev/null || fail "texte illisible, à recopier."
-keytool -list -keystore "$1" -storepass android -alias androiddebugkey > /tmp/key.txt 2>&1 ||
-    fail "clé incomplète (${#text} caractères reçus, environ 3500 attendus) ou autre que debug.keystore : la recopier en entier."
+if ! keytool -list -keystore "$1" -storepass android -alias androiddebugkey > /tmp/key.txt 2>&1; then
+    got=$(stat -c %s "$1")
+    # L'en-tête (30 82 xx xx) donne la taille du reste du fichier.
+    read -r tag len hi lo < <(od -An -tu1 -N4 "$1")
+    if [ "$tag $len" = "48 130" ] && [ $((hi * 256 + lo + 4)) -ne "$got" ]; then
+        want=$((hi * 256 + lo + 4))
+        fail "copie incomplète ou abîmée : ${#text} caractères lus sur $(((want + 2) / 3 * 4)) attendus. La recopier en entier."
+    fi
+    fail "taille correcte ($got octets), mais clé refusée : $(head -1 /tmp/key.txt)"
+fi
 echo "Clé valide. $(grep -i 'SHA-256' /tmp/key.txt)"
