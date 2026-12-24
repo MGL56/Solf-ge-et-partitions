@@ -28,7 +28,7 @@ L'APK se compile sur GitHub en 3 min 15, signé avec la clé du PC.
 - **Fait** : image de compilation sur ghcr.io (17 min, une seule fois), refaite seulement si la recette change.
 - **Fait** : bouton « Compiler l'APK » (onglet Actions), visible une fois sur main.
 - **Fait** : clé lue dans un secret et vérifiée ; un message dit ce qui manque si la copie est mauvaise.
-- **Tests** : compilation signée réussie sur GitHub, signature de l'APK vérifiée.
+- **Tests** : compilation réussie sur GitHub avec la clé du PC (clé vérifiée, APK non inspecté).
 - **Reste** : installation sur le téléphone à confirmer ; premier essai du bouton après fusion.
 
 ### 2026-12-24 12:28 · Pris (session 5a046e73)
