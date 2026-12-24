@@ -138,6 +138,10 @@ statistiques, le planning et les réglages.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
   déjà rendus) est installée au premier lancement : elle s'écoute sans serveur.
+- **Morceaux à apprendre** (en haut de « Mes partitions ») : 29 morceaux libres de droits, livrés
+  avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ouvrir un
+  morceau l'ajoute à « Mes partitions ». L'écran « Sources et droits » donne l'origine de
+  chacun. Les nuances, les ornements et les doigtés ne sont pas affichés.
 - **Théorie** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
@@ -174,6 +178,7 @@ solfege/core/                 logique sans interface, testée
   stretch.py                  étirement du son sans changer sa hauteur (ordinateur)
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
   library.py                  bibliothèque de partitions et suivi des conversions
+  catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
   omr_client.py               client HTTP du serveur de conversion
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
@@ -184,9 +189,12 @@ solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
 solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)
 assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
+assets/catalogue/             morceaux libres livrés avec l'appli (MusicXML) et leur description
 assets/sounds/                sons des exercices (piano MuseScore, effets synthétisés), embarqués dans l'APK
 tools/gen_piano_samples.py    rend les notes de assets/sounds avec MuseScore (image Docker du serveur)
 tools/gen_sounds.py           régénère les effets (et les notes absentes) de assets/sounds
+tools/build_catalogue.py      construit assets/catalogue depuis Mutopia et tools/catalogue/
+tools/ly2xml.py               convertit une partition de piano LilyPond en MusicXML
 tools/screenshots.py          captures d'écran de l'appli (README et présentation)
 tools/ticket.py, tickets/     suivi du développement : tickets et idées
 tools/vscode-tickets/         extension VS Code qui affiche les tickets
@@ -317,3 +325,9 @@ permission spéciale) : ils peuvent arriver avec quelques minutes de décalage.
 Police Bravura © Steinberg Media Technologies GmbH, SIL Open Font License 1.1
 (`assets/fonts/OFL.txt`). Exemple de partition rendu avec la banque de sons
 MuseScore_General © S. Christian Collins, licence MIT.
+
+Morceaux à apprendre (`assets/catalogue/`) : 24 pièces du projet
+[Mutopia](https://www.mutopiaproject.org/), dont les fichiers sont dans le domaine public (CC0),
+converties en MusicXML par `tools/ly2xml.py` ; `catalogue.json` donne pour chacune la page
+d'origine, l'édition et la personne qui l'a recopiée. Les 5 airs du niveau 1 sont arrangés pour
+l'appli.

@@ -27,6 +27,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
 from solfege.core import dev_code, library
+from solfege.core.catalogue import Catalogue
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
@@ -46,6 +47,7 @@ from solfege.ui.screens.exercises import ExercisesScreen  # noqa: E402
 from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
 from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
+from solfege.ui.screens.catalogue import CatalogueScreen, CatalogueSourcesScreen  # noqa: E402
 from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
@@ -77,6 +79,7 @@ class PianoNotesApp(App):
         self.data_dir = data_dir
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
+        self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
         self.note_input = NoteInput()  # clavier MIDI ou micro (Android)
         try:
             self.library.install_examples(os.path.join(theme.ROOT, "assets", "examples"))
@@ -100,6 +103,8 @@ class PianoNotesApp(App):
                        ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
                        StatsScreen(name="stats"), PlanScreen(name="plan"),
                        SettingsScreen(name="settings"), HelpScreen(name="help"),
+                       CatalogueScreen(name="catalogue"),
+                       CatalogueSourcesScreen(name="catalogue_sources"),
                        LibraryScreen(name="library"), ScoreScreen(name="score"),
                        PathScreen(name="path"), RhythmScreen(name="rhythm"),
                        ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),

@@ -18,6 +18,7 @@ from .. import theme
 from ..server_dialog import open_server_settings
 from ..widgets import Card, GearButton, app, ask_text, confirm, primary, secondary
 from .base import ScrollScreen, label
+from .catalogue import LinkCard
 
 STATUS_TEXT = {
     lib.UPLOADING: "Envoi au serveur…",
@@ -84,6 +85,12 @@ class LibraryScreen(ScrollScreen):
         row.add_widget(secondary("MusicXML", self.import_musicxml, height=dp(52),
                                  size_hint_x=0.9))
         self.set_footer(row)
+        link = BoxLayout(size_hint_y=None, padding=(dp(16), dp(4), dp(16), dp(12)))
+        link.bind(minimum_height=link.setter("height"))
+        link.add_widget(LinkCard("Morceaux à apprendre", "29 morceaux libres, du plus simple "
+                                 "au plus difficile", lambda: app().go("catalogue")))
+        column = self.topbar.parent
+        column.add_widget(link, index=column.children.index(self.topbar))
 
     def on_pre_enter(self, *_):
         self.refresh()
