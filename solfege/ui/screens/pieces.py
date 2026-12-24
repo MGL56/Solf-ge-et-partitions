@@ -505,6 +505,7 @@ class PassageScreen(PracticeScreen):
         self._run = None  # avancée de la barre
         self._listen = None  # suivi de l'écoute
         self._judge = None  # notes jouées comparées à la partition
+        self._played = [0, 0]  # notes écoutées pendant la séance, dont justes
         self._asking = False  # permission du micro demandée
         self.info = label("", size="14sp", color=theme.MUTED)
         self.view = ScoreView()
@@ -531,6 +532,7 @@ class PassageScreen(PracticeScreen):
             return False
         self._release()
         self.passage = p
+        self._played = [0, 0]
         self.hands.hand = hand
         self.score = score
         self.last = min(p["last"], score.measure_count - 1)
@@ -675,7 +677,10 @@ class PassageScreen(PracticeScreen):
                 "vérifiez que le piano est branché au téléphone."), theme.WARN)
         else:
             app().settings_set("play_delay", judge.next_delay(self._delay))
-            perfect = judge.count("good") == len(judge.notes) and not judge.extra
+            good = judge.count("good")
+            self._played[0] += len(judge.notes)
+            self._played[1] += good
+            perfect = good == len(judge.notes) and not judge.extra
             self._say(judge.summary(), theme.GOOD if perfect else theme.INK)
 
     def _bar(self, measure, onset, lit=()):
@@ -815,7 +820,9 @@ class PassageScreen(PracticeScreen):
 
         def save():
             view.dismiss()
-            Notebook(app().storage).record(p["id"], p["hand"], bpm, rating.value, self.elapsed)
+            notes, good = self._played
+            Notebook(app().storage).record(p["id"], p["hand"], bpm, rating.value, self.elapsed,
+                                           notes=notes, good=good)
             self.save(practice.PIECE, f"{self.piece_title} · {self.topbar.title} · "
                                       f"{HAND_TITLES[p['hand']].lower()}")
 

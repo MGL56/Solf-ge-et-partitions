@@ -27,11 +27,14 @@ def fmt_clock(seconds: float) -> str:
 def label(text, size="15sp", color=theme.INK, bold=False, halign="left", height=None, **kw):
     lbl = Label(text=text, font_size=size, color=color, bold=bold, halign=halign,
                 valign="middle", size_hint_y=None, **kw)
+    if height is not None:
+        lbl.height = height
+    if lbl.size_hint_x is None:  # largeur fixe : aucun changement de taille n'alignera le texte
+        lbl.text_size = (lbl.width, height)
     if height is None:
         lbl.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
                  texture_size=lambda w, s: setattr(w, "height", s[1]))
     else:
-        lbl.height = height
         lbl.bind(size=lambda w, s: setattr(w, "text_size", s))
     return lbl
 

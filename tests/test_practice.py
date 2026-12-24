@@ -1,16 +1,17 @@
 """Gammes, carnet de travail, révision espacée et séance guidée."""
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from fractions import Fraction
 
 import pytest
 
 from solfege.core import daily, pieces, practice, scales
 from solfege.core.engrave import engrave
+from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
 from solfege.core.musicxml import load
 from solfege.core.playback import Timeline, build_timeline
-from solfege.core.storage import Storage
+from solfege.core.storage import SOLFEGE, Storage
 
 TODAY = date(2026, 12, 22)
 EXAMPLE = os.path.join(os.path.dirname(__file__), "..", "assets", "examples",
@@ -160,8 +161,60 @@ def test_notebook(tmp_path):
     assert todo(TODAY + timedelta(days=2)) == (a["id"], L)
     lib.delete(sid)  # le suivi part avec la partition
     assert book.tracks() == [] and book.pieces() == []
-    for table in ("passage_log", "passage_hands"):
+    for table in ("piece_log", "passage_hands"):
         assert storage.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_piece_stats(tmp_path):
+    storage = Storage(str(tmp_path / "a.db"))
+    sid = Library(storage, str(tmp_path / "scores")).import_musicxml(EXAMPLE)
+    book = pieces.Notebook(storage)
+    assert book.stats()["sessions"] == 0 and book.stats()["accuracy"] is None
+    book.create(sid, 8, 4, 100)
+    a, b = (p["id"] for p in book.passages(sid))
+    day = [TODAY + timedelta(days=i) for i in range(3)]
+    book.record(a, "both", 50, practice.HARD, 60, day[0])
+    book.record(b, "both", 60, practice.HARD, 60, day[0], notes=10, good=4)
+    book.record(b, "both", 60, practice.HARD, 60, day[1], notes=10, good=6)
+    assert [(t["id"], t["hard"]) for t in book.difficult()] == [(b, 2), (a, 1)]
+    book.record(a, "both", 100, practice.GOOD, 60, day[2])
+    assert [t["id"] for t in book.difficult()] == [b]
+    assert book.stats(sid) == {"sessions": 4, "seconds": 240, "last_day": day[2].isoformat(),
+                               "accuracy": 0.5, "best_bpm": 100}
+    assert book.stats(sid, day[1].isoformat())["accuracy"] == 0.6
+    series = book.progress_by_day(sid)
+    assert list(series) == [d.isoformat() for d in day]
+    assert series[day[0].isoformat()] == pytest.approx(0.55)
+    assert series[day[2].isoformat()] == pytest.approx(pieces.progress(book.tracks(sid), 100))
+    book.create(sid, 8, 8, 100)  # nouveau découpage : le temps passé reste compté
+    assert book.stats(sid)["seconds"] == 240 and book.difficult() == []
+    storage.reset()
+    assert book.stats()["sessions"] == 0
+    book.record(book.passages(sid)[0]["id"], "both", 50, practice.GOOD, 60, TODAY)
+    book.remove(sid)
+    assert book.stats()["sessions"] == 0
+
+
+def test_time_by_kind():
+    storage = Storage()
+
+    def add(mode, answered=0, correct=0, ms=None, **config):
+        storage.save_session(SessionSummary(
+            mode=mode, config=config, duration_s=60, answered=answered, correct=correct,
+            errors=0, end_reason="count", score=0, avg_response_ms=ms), datetime(2026, 12, 22, 9))
+
+    add("timed", 10, 5, 1000, task="read")
+    add("count", 10, 10, 2000, task="read", content="chords")
+    add("rhythm", 20, 15, -50, task="rhythm")
+    add(practice.SCALE)
+    add(practice.PIECE)
+    minutes = {k: storage.totals(kind=k)["minutes"] for k in (None, SOLFEGE, *practice.PRACTICE_MODES)}
+    assert minutes == {None: 5, SOLFEGE: 3, practice.SCALE: 1, practice.PIECE: 1}
+    # Au rythme, l'écart avec le temps n'est pas un temps de réponse.
+    assert storage.totals()["avg_ms"] == pytest.approx((5 * 1000 + 10 * 2000) / 15)
+    assert storage.daily_series(None, kind=practice.PIECE)[0]["minutes"] == 1
+    assert [s["mode"] for s in storage.recent_sessions(kind=practice.PIECE)] == [practice.PIECE]
+    assert storage.exercise_stats() == {"read": (10, 0.5), "chords": (10, 1), "rhythm": (20, 0.75)}
 
 
 def test_status_after_practice():
@@ -178,7 +231,8 @@ def test_old_passages_are_migrated(tmp_path):
     sid = Library(storage, str(tmp_path / "scores")).import_musicxml(EXAMPLE)
     # Tables telles qu'avant le suivi par main.
     storage.db.executescript("""
-        DROP TABLE passage_hands; DROP TABLE passage_log; DROP TABLE passages; DROP TABLE pieces;
+        DROP TABLE piece_log; DROP TABLE passage_hands; DROP TABLE passage_log;
+        DROP TABLE passages; DROP TABLE pieces;
         CREATE TABLE pieces (score_id INTEGER PRIMARY KEY REFERENCES scores(id) ON DELETE CASCADE,
             target_bpm INTEGER NOT NULL, created_at TEXT NOT NULL);
         CREATE TABLE passages (id INTEGER PRIMARY KEY,
@@ -206,6 +260,7 @@ def test_old_passages_are_migrated(tmp_path):
         assert [tuple(r) for r in rows] == [
             (1, "left", 1, 60, "2026-12-24", 2), (1, "right", 1, 60, "2026-12-24", 2),
             (2, "both", 1, 72, "2026-12-25", 3), (3, "both", 2, 90, "2026-12-26", 4)]
+        assert book.stats(sid)["seconds"] == 30  # l'historique suit, sans doublon
         assert len(book.passages(sid)) == 4 and book.piece(sid)["hands"] is None
         storage.close()
     storage = Storage(path)
