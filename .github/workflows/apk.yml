@@ -54,11 +54,7 @@ jobs:
         run: |
           ks="$RUNNER_TEMP/debug.keystore"
           if [ -n "$KEYSTORE" ]; then
-            if ! echo "$KEYSTORE" | base64 -di > "$ks" 2> /dev/null ||
-               ! keytool -list -keystore "$ks" -storepass android -alias androiddebugkey; then
-              echo "::error::Le secret ANDROID_DEBUG_KEYSTORE_B64 n'est pas une clé debug.keystore valide : le recopier en entier (voir le README)."
-              exit 1
-            fi
+            .github/android/read-key.sh "$ks"
             echo "SIGNED=true" >> "$GITHUB_ENV"
           elif [ "$GITHUB_EVENT_NAME" = push ]; then  # essai de l'image : clé jetable, APK non publié
             keytool -genkeypair -keystore "$ks" -storetype PKCS12 -storepass android \
