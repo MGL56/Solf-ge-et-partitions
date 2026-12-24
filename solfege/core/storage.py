@@ -6,7 +6,15 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
-from .exercise import SessionSummary
+from .exercise import NOTES, READ, SessionSummary
+from .practice import PRACTICE_MODES
+
+SOLFEGE = "solfege"  # séances qui ne sont pas du travail au piano
+
+# Au rythme, ``avg_response_ms`` est un écart avec le temps, pas un temps de réponse.
+AVG_MS = ("SUM(CASE WHEN mode <> 'rhythm' THEN avg_response_ms * correct END) / "
+          "NULLIF(SUM(CASE WHEN mode <> 'rhythm' AND avg_response_ms IS NOT NULL "
+          "THEN correct END), 0)")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -102,6 +110,20 @@ CREATE TABLE IF NOT EXISTS passage_log (
     duration_s REAL NOT NULL,
     hand TEXT NOT NULL DEFAULT 'both'
 );
+CREATE TABLE IF NOT EXISTS piece_log (
+    id INTEGER PRIMARY KEY,
+    score_id INTEGER NOT NULL REFERENCES pieces(score_id) ON DELETE CASCADE,
+    passage_id INTEGER REFERENCES passages(id) ON DELETE SET NULL,
+    day TEXT NOT NULL,
+    hand TEXT NOT NULL,
+    bpm INTEGER NOT NULL,
+    rating INTEGER NOT NULL,
+    duration_s REAL NOT NULL,
+    notes INTEGER NOT NULL DEFAULT 0,
+    good INTEGER NOT NULL DEFAULT 0,
+    progress REAL
+);
+CREATE INDEX IF NOT EXISTS piece_log_score ON piece_log(score_id, day);
 """
 
 
@@ -131,6 +153,7 @@ class Storage:
                 with self.db:
                     self.db.execute(f"ALTER TABLE scores ADD COLUMN {name} {decl}")
         self._migrate_passages()
+        self._migrate_piece_log()
 
     def _migrate_passages(self):
         """Bases créées avant le suivi par main : l'étape unique d'un passage (1 mains
@@ -148,6 +171,17 @@ class Storage:
                     f"FROM passages WHERE due IS NOT NULL AND bpm IS NOT NULL AND status {old}",
                     (hand,))
             self.db.execute("ALTER TABLE passage_log ADD COLUMN hand TEXT NOT NULL DEFAULT 'both'")
+
+    def _migrate_piece_log(self):
+        """``passage_log`` disparaissait avec le découpage du morceau : ses séances passent dans
+        ``piece_log``, qui la remplace."""
+        if self.db.execute("SELECT 1 FROM piece_log LIMIT 1").fetchone():
+            return
+        with self.db:
+            self.db.execute(
+                "INSERT INTO piece_log(score_id, passage_id, day, hand, bpm, rating, duration_s) "
+                "SELECT p.score_id, l.passage_id, l.day, l.hand, l.bpm, l.rating, l.duration_s "
+                "FROM passage_log l JOIN passages p ON p.id = l.passage_id ORDER BY l.id")
 
     def close(self):
         self.db.close()
@@ -218,6 +252,8 @@ class Storage:
         with self.db:
             self.db.execute("DELETE FROM answers")
             self.db.execute("DELETE FROM sessions")
+            self.db.execute("DELETE FROM piece_log")
+            self.db.execute("DELETE FROM passage_log")
 
     # ---------------------------------------------------------- requêtes
     @staticmethod
@@ -227,20 +263,30 @@ class Storage:
         today = today or date.today()
         return (today - timedelta(days=days - 1)).isoformat()
 
+    @staticmethod
+    def _kind(kind: Optional[str]) -> tuple[str, tuple]:
+        """Filtre SQL : ``SOLFEGE``, un des ``PRACTICE_MODES``, ou ``None`` pour tout."""
+        if kind is None:
+            return "", ()
+        if kind == SOLFEGE:
+            return f" AND mode NOT IN ({','.join('?' * len(PRACTICE_MODES))})", PRACTICE_MODES
+        return " AND mode = ?", (kind,)
+
     def minutes_by_day(self) -> dict[str, float]:
         rows = self.db.execute(
             "SELECT day, SUM(duration_s) / 60.0 AS minutes FROM sessions GROUP BY day"
         )
         return {r["day"]: r["minutes"] for r in rows}
 
-    def daily_series(self, days: Optional[int] = 30, today: Optional[date] = None) -> list[dict]:
+    def daily_series(self, days: Optional[int] = 30, today: Optional[date] = None,
+                     kind: Optional[str] = None) -> list[dict]:
+        where, params = self._kind(kind)
         rows = self.db.execute(
             "SELECT day, SUM(duration_s) / 60.0 AS minutes, SUM(answered) AS answered, "
             "SUM(correct) AS correct, COUNT(*) AS sessions, "
-            "SUM(avg_response_ms * correct) / NULLIF(SUM(CASE WHEN avg_response_ms "
-            "IS NOT NULL THEN correct END), 0) AS avg_ms "
-            "FROM sessions WHERE day >= ? GROUP BY day ORDER BY day",
-            (self._since(days, today),),
+            f"{AVG_MS} AS avg_ms "
+            f"FROM sessions WHERE day >= ?{where} GROUP BY day ORDER BY day",
+            (self._since(days, today), *params),
         )
         out = []
         for r in rows:
@@ -250,18 +296,35 @@ class Storage:
             out.append(d)
         return out
 
-    def totals(self, days: Optional[int] = None, today: Optional[date] = None) -> dict:
+    def totals(self, days: Optional[int] = None, today: Optional[date] = None,
+               kind: Optional[str] = None) -> dict:
+        where, params = self._kind(kind)
         r = self.db.execute(
             "SELECT COUNT(*) AS sessions, COALESCE(SUM(duration_s), 0) / 60.0 AS minutes, "
             "COALESCE(SUM(answered), 0) AS answered, COALESCE(SUM(correct), 0) AS correct, "
-            "SUM(avg_response_ms * correct) / NULLIF(SUM(CASE WHEN avg_response_ms "
-            "IS NOT NULL THEN correct END), 0) AS avg_ms "
-            "FROM sessions WHERE day >= ?",
-            (self._since(days, today),),
+            f"{AVG_MS} AS avg_ms "
+            f"FROM sessions WHERE day >= ?{where}",
+            (self._since(days, today), *params),
         ).fetchone()
         d = dict(r)
         d["accuracy"] = d["correct"] / d["answered"] if d["answered"] else None
         return d
+
+    def exercise_stats(self, days: Optional[int] = None, today: Optional[date] = None
+                       ) -> dict[str, tuple[int, float]]:
+        """``{exercice: (réponses, précision)}`` ; un exercice est un contenu (intervalles,
+        accords, oreille) ou, pour les notes, une tâche (lecture, écriture, rythme)."""
+        where, params = self._kind(SOLFEGE)
+        counts: dict[str, list[int]] = {}
+        for r in self.db.execute(
+                f"SELECT config, answered, correct FROM sessions WHERE day >= ?{where}",
+                (self._since(days, today), *params)):
+            cfg = json.loads(r["config"])
+            content = cfg.get("content", NOTES)
+            total = counts.setdefault(cfg.get("task", READ) if content == NOTES else content, [0, 0])
+            total[0] += r["answered"]
+            total[1] += r["correct"]
+        return {k: (n, good / n) for k, (n, good) in counts.items() if n}
 
     def note_stats(
         self, clef: Optional[str] = None, days: Optional[int] = None, today: Optional[date] = None,
@@ -301,9 +364,11 @@ class Storage:
             params.append(clef)
         return [tuple(r) for r in self.db.execute(sql, params)]
 
-    def recent_sessions(self, limit: int = 20) -> list[dict]:
+    def recent_sessions(self, limit: int = 20, kind: Optional[str] = None) -> list[dict]:
+        where, params = self._kind(kind)
         rows = self.db.execute(
-            "SELECT * FROM sessions ORDER BY started_at DESC, id DESC LIMIT ?", (limit,)
+            f"SELECT * FROM sessions WHERE 1{where} ORDER BY started_at DESC, id DESC LIMIT ?",
+            (*params, limit),
         )
         out = []
         for r in rows:
