@@ -38,7 +38,7 @@ from ...core.path import answers_task, landmark_hint, level_notes, practice_weig
 from .. import theme
 from ..keyboard import PianoKeyboard
 from ..staff import NOTEHEAD_WIDTH, StaffItem, StaffView
-from ..widgets import AppButton, DotRow, LevelBar, app, confirm
+from ..widgets import AppButton, DotRow, LevelBar, RotateButton, app, confirm
 from .base import fmt_clock
 
 SCROLL_HIT_OFFSET = 1.2  # ligne de lecture, en interlignes après la clé
@@ -108,7 +108,7 @@ class ExerciseScreen(Screen):
         self._placed = {}  # id de question → (clef, position) de la note écrite
         root = BoxLayout(orientation="vertical", padding=(0, 0, 0, dp(8)))
 
-        header = BoxLayout(size_hint_y=None, height=dp(60), padding=(dp(4), dp(4), dp(16), 0))
+        header = BoxLayout(size_hint_y=None, height=dp(60), padding=(dp(4), dp(4), dp(8), 0))
         quit_btn = AppButton(text="\u00D7", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
                              bg=(0, 0, 0, 0), fg=theme.INK, pos_hint={"center_y": 0.5})
         quit_btn.bind(on_release=lambda *_: self.ask_pause())
@@ -125,6 +125,7 @@ class ExerciseScreen(Screen):
                                 size_hint_x=0.9, markup=True)
         self.side_label.bind(size=lambda w, s: setattr(w, "text_size", s))
         header.add_widget(self.side_label)
+        header.add_widget(RotateButton())
         root.add_widget(header)
 
         bar_box = BoxLayout(size_hint_y=None, height=dp(14), padding=(dp(16), dp(4)))

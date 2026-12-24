@@ -30,11 +30,11 @@ progrès, le planning et les réglages.
   3 octaves (jusqu'à 4).
 - **4 exercices**
   - *Chrono* : durée fixée, page statique de 4, 5, 8 ou 10 notes qui se renouvelle.
-  - *Défilement continu* : les notes défilent, il faut les trouver avant la ligne de lecture.
-  - *Nombre de notes* : trouver N notes le plus vite possible.
+  - *Notes qui défilent* : les notes défilent, il faut les trouver avant la ligne de lecture.
+  - *Série de notes* : trouver N notes le plus vite possible.
   - *Survie* : tempo (bpm), 1, 2 ou 4 temps par note sur la pulsation (avec clic
     de métronome), nombre de vies, accélération optionnelle, record.
-- **Écriture de notes** : les mêmes exercices (chrono, nombre de notes,
+- **Écriture de notes** : les mêmes exercices (chrono, série de notes,
   survie) à l'envers. Le nom de la note est affiché sous la portée et on la place
   en touchant la portée : un aperçu suit le doigt et s'aimante sur la ligne ou l'interligne,
   et la note est posée au relâchement, y compris sur les lignes supplémentaires (au moins
@@ -148,7 +148,8 @@ progrès, le planning et les réglages.
 - **Aide-mémoire** (dans Théorie) : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
-  pendant un exercice. Les marges des barres système d'Android 15 (edge-to-edge) sont
+  pendant un exercice : l'icône en haut à droite fait basculer l'écran, même si la rotation
+  du téléphone est bloquée. Les marges des barres système d'Android 15 (edge-to-edge) sont
   respectées.
 - **Gravure** : police SMuFL [Bravura](https://github.com/steinbergmedia/bravura) et cotes de
   gravure officielles (épaisseur des lignes, hampes, lignes supplémentaires).

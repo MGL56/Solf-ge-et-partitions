@@ -22,7 +22,7 @@ from ...core.rhythm import (
 from .. import theme
 from ..countdown import with_countdown
 from ..rhythm_view import RhythmView
-from ..widgets import Card, Segmented, Stepper, TopBar, app, primary
+from ..widgets import Card, RotateButton, Segmented, Stepper, TopBar, app, primary
 from .base import label, section
 
 RHYTHM = "rhythm"
@@ -65,6 +65,7 @@ class RhythmScreen(Screen):
         self.cfg = dict(app().storage.get("config_rhythm", {"bpm": 70, "level": 1, "measures": 8}))
         root = BoxLayout(orientation="vertical")
         self.topbar = TopBar(title="Lecture rythmique")
+        self.topbar.add_widget(RotateButton())
         root.add_widget(self.topbar)
         self.body = BoxLayout(orientation="vertical")
         root.add_widget(self.body)

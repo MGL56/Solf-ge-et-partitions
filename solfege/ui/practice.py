@@ -16,7 +16,7 @@ from ..core.practice import PracticeTimer
 from . import theme
 from .countdown import with_countdown
 from .metronome import Metronome
-from .widgets import Card, RunButton, Stepper, TopBar, app, confirm, secondary
+from .widgets import Card, RotateButton, RunButton, Stepper, TopBar, app, confirm, secondary
 from .screens.base import fmt_duration, label
 
 MIN_SAVED = 15  # secondes : en dessous, on quitte sans demander d'enregistrer
@@ -49,9 +49,10 @@ class PracticeScreen(Screen):
         root = BoxLayout(orientation="vertical")
         self.topbar = TopBar(title="")
         self.time_label = Label(color=theme.MUTED, font_size="15sp", bold=True, size_hint_x=None,
-                                width=dp(120), halign="right", valign="middle")
+                                width=dp(84), halign="right", valign="middle")
         self.time_label.bind(size=lambda w, s: setattr(w, "text_size", s))
         self.topbar.add_widget(self.time_label)
+        self.topbar.add_widget(RotateButton())
         root.add_widget(self.topbar)
         # always_overscroll : l'effet ressort laissait parfois un vide au-dessus d'un contenu
         # plus court que l'écran.

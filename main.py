@@ -60,6 +60,9 @@ from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
 from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
 
+# Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
+ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage"}
+
 
 class PianoNotesApp(App):
     title = "Lecture de notes"
@@ -96,6 +99,7 @@ class PianoNotesApp(App):
         self._score_cache = (None, None)
 
         self.sm = ScreenManager(transition=FadeTransition(duration=0.12))
+        self.sm.bind(current=self._keep_rotation)
         for screen in (HomeScreen(name="home"), ExercisesScreen(name="exercises"),
                        SetupScreen(name="setup"),
                        ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
@@ -183,6 +187,11 @@ class PianoNotesApp(App):
         reminders.apply_plan(plan)
 
     # ---------------------------------------------------------- navigation
+    def _keep_rotation(self, _sm, name):
+        """L'orientation choisie avec l'icône vaut pour les exercices, pas pour le reste."""
+        if name not in ROTATED_SCREENS:
+            display.release_rotation()
+
     def go(self, name, history=True):
         if history and self.sm.current != name:
             self.history.append(self.sm.current)

@@ -10,7 +10,7 @@ from ...core.score_drill import ORDER_TITLES, available_orders, extract
 from ...core.notes import BASS, TREBLE, note_range, position_range, staff_position
 from ..staff import StaffItem, StaffView
 from .. import theme
-from ..widgets import Card, Segmented, Stepper, SwitchRow, app, primary, secondary
+from ..widgets import Card, RotateButton, Segmented, Stepper, SwitchRow, app, primary, secondary
 from .base import ScrollScreen, label, section
 
 CLEF_OPTIONS = [("treble", "Sol"), ("bass", "Fa"), ("both", "Les deux")]
@@ -45,6 +45,7 @@ class SetupScreen(ScrollScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.mode = TIMED
+        self.topbar.add_widget(RotateButton())
         self.set_footer(primary("Commencer", self.start, height=dp(54)))
 
     def open(self, mode, task=READ):
