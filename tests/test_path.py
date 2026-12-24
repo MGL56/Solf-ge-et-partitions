@@ -8,6 +8,7 @@ from solfege.core.notes import (
 from solfege.core.storage import Storage
 from solfege.core.path import (
     EAR_TRACK, GRAND, TRACKS, TRACKS_BY_KEY, advance, answers_task, describe_position, landmark_hint, level_notes,
+    TRACKS_BY_OCTAVES, carry_over, track_for,
     level_progress, new_notes, practice_weights, track_states,
 )
 
@@ -19,12 +20,14 @@ def answers(notes, n=8, correct=1, ms=900):
             for clef, step in notes for _ in range(n)]
 
 
-def test_clef_tracks_cover_two_octaves_once():
-    for key in (TREBLE, BASS):
-        track = TRACKS_BY_KEY[key]
-        notes = level_notes(track, len(track.levels) - 1)
-        assert len(notes) == len(set(notes))
-        assert sorted(s for _, s in notes) == [n.step for n in note_range(key, track.octaves)]
+def test_clef_tracks_cover_their_range_once():
+    for octaves in (1, 2, 3):
+        for key in (TREBLE, BASS):
+            track = track_for(key, octaves)
+            assert track.octaves == octaves
+            introduced = [n for i in range(len(track.levels)) for n in new_notes(track, i)]
+            assert len(introduced) == len(set(introduced))
+            assert sorted(s for _, s in introduced) == [n.step for n in note_range(key, octaves)]
     assert OCTAVE_HALF_SPAN[TRACKS_BY_KEY[TREBLE].octaves] == 7
 
 
@@ -153,3 +156,37 @@ def test_ear_path_from_exercise_to_unlocking(tmp_path):
     mastery = note_mastery(st.answer_rows(task=EAR))
     assert any(n.alter == 1 for _, n in gen.pool) and any(n.alter == -1 for _, n in gen.pool)
     assert advance(EAR_TRACK, level, mastery) == level + 1
+
+
+def test_grand_track_follows_the_range():
+    for octaves, count in ((1, 18), (2, 30), (3, 46)):
+        assert len(level_notes(track_for(GRAND, octaves), 1)) == count
+
+
+def test_carry_over_between_ranges():
+    # 2 octaves terminées : les 7 premiers niveaux des 3 octaves et toute la portée sont acquis.
+    saved = {2: {TREBLE: 7}}
+    assert carry_over(saved, 2) == {TREBLE: 7}
+    assert carry_over(saved, 3) == {TREBLE: 7}
+    assert carry_over(saved, 1) == {TREBLE: 5}
+    # La portée seule n'apprend pas le do central, repère du 1er niveau sur 2 octaves.
+    assert carry_over({1: {TREBLE: 5}}, 2) == {}
+    assert carry_over({3: {TREBLE: 9}}, 2) == {TREBLE: 7}
+    # Un niveau débloqué reste débloqué.
+    assert carry_over({1: {TREBLE: 2}, 2: {BASS: 1}}, 1) == {TREBLE: 2, BASS: 1}
+    # Les deux clés sur 2 octaves : pas de Do2 ni de Do6, à apprendre sur 3 octaves.
+    assert carry_over({2: {GRAND: 2}}, 3) == {}
+    assert carry_over({3: {GRAND: 2}}, 1) == {GRAND: 2}
+
+
+def test_track_states_use_the_range():
+    done = {t.key: len(t.levels) for t in TRACKS if t.key != GRAND}
+    assert track_states(done, octaves=2)[2].available
+    assert not track_states(done, octaves=3)[2].available
+    assert all(s.track in TRACKS_BY_OCTAVES[1] for s in track_states({}, octaves=1))
+
+
+def test_one_octave_hints_stay_on_the_staff():
+    assert landmark_hint(TREBLE, Note.parse("E4")).startswith("Repère : Do4")
+    assert landmark_hint(TREBLE, Note.parse("E4"), octaves=1) == (
+        "Repère : Sol4 (2e ligne) · une tierce en dessous")
