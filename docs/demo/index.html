@@ -94,7 +94,8 @@ h2{font-size:13px;font-weight:700;color:var(--muted);margin:20px 0 0}
 .link{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px}
 .link:active{background:var(--blue-soft)}
 .link:disabled{opacity:.45;cursor:default;background:var(--card)}
-.link svg{flex:none;width:44px;height:44px;padding:10px;border-radius:12px;background:var(--blue-soft);fill:none;stroke:var(--blue);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.link svg{flex:none;width:44px;height:44px;padding:10px;border-radius:12px;background:#DDEFEC;fill:none;stroke:#0F6E68;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#openTheory svg{background:#F6EBD3;stroke:#85560B}
 .link span{flex:1}
 .link b{display:block;font-size:16px}
 .link small{display:block;font-size:13px;color:var(--muted)}
@@ -132,7 +133,7 @@ h2{font-size:13px;font-weight:700;color:var(--muted);margin:20px 0 0}
 
 <section id="home">
   <div class="top"><h1>Lecture de notes · démo</h1><a class="back" href="../presentation/">Présentation</a></div>
-  <p class="intro">Une version web simplifiée de l'application Android, pour l'essayer sans rien installer.</p>
+  <p class="intro">Une version web simplifiée de l'application Android, pour l'essayer sans rien installer. Le cours de théorie, le rythme, les gammes, les partitions et le suivi sont dans l'application.</p>
   <h2>Exercices de solfège</h2>
   <div class="seg" data-k="mode" style="margin-top:8px"><button data-v="lire">Lecture</button><button data-v="ecrire">Écriture</button></div>
   <p class="help" id="modeHelp"></p>
@@ -307,10 +308,10 @@ const all=(sel,root=document)=>[...root.querySelectorAll(sel)];
 const mod7=n=>((n%7)+7)%7;
 
 const EX={
-  timed:{t:'Chrono',lire:'Une page de notes fixe qui se renouvelle, pendant une durée choisie.',ecrire:'Placez sur la portée les notes demandées, pendant une durée choisie.',i:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'},
-  scroll:{t:'Notes qui défilent',lire:'Les notes défilent : trouvez-les avant la ligne de lecture.',i:'<path d="M7 4v16M21 12H11M15 8l-4 4 4 4"/>'},
-  count:{t:'Série de notes',lire:'Trouvez un nombre de notes donné, le plus vite possible.',ecrire:'Écrivez un nombre de notes donné, le plus vite possible.',i:'<path d="M9 4L7 20M17 4l-2 16M4 9h16M4 15h16"/>'},
-  tempo:{t:'Survie',lire:'Un tempo, un temps limité par note et un nombre de vies.',ecrire:'Écrivez chaque note avant la pulsation suivante, avec des vies.',i:'<path d="M8 3h8l3 18H5zM12 16l5-10M6.500 14h11"/>'}
+  timed:{t:'Chrono',lire:'Un maximum de notes dans le temps choisi.',ecrire:'Un maximum de notes à écrire en temps limité.',i:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'},
+  scroll:{t:'Notes qui défilent',lire:'Trouvez-les avant la ligne de lecture.',i:'<path d="M12 5l-8 7 8 7v-4h2V9h-2zM17 9v6M20 9v6"/>'},
+  count:{t:'Série de notes',lire:'Un nombre de notes fixé, le plus vite possible.',ecrire:'Un nombre de notes à écrire, le plus vite possible.',i:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'},
+  tempo:{t:'Survie',lire:'Un temps limité par note et un nombre de vies.',ecrire:'Chaque note à temps, avec un nombre de vies.',i:'<path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.500C21 12 19 15 12 20z"/>'}
 };
 const CONTENT_HELP={
   notes:'Une note à la fois, à jouer au clavier.',

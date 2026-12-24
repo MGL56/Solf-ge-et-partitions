@@ -1,6 +1,6 @@
 ---
 name: nouvel-apk
-description: Publier une nouvelle version de l'appli Android - monter la version, mettre à jour le README, la présentation HTML (docs/presentation) et les captures, vérifier les partitions d'exemple (assets/examples), compiler l'APK, committer et taguer. À utiliser dès qu'on parle de faire / compiler / sortir un nouvel APK, une nouvelle version ou une release, ou de `task b` pour une version à distribuer.
+description: Publier une nouvelle version de l'appli Android - monter la version, mettre à jour le README, la présentation HTML (docs/presentation), la démo web (docs/demo) et les captures, vérifier les partitions d'exemple (assets/examples), compiler l'APK, committer et taguer. À utiliser dès qu'on parle de faire / compiler / sortir un nouvel APK, une nouvelle version ou une release, ou de `task b` pour une version à distribuer.
 ---
 
 # Nouvel APK : version, README, présentation, exemples
@@ -56,12 +56,12 @@ Les captures du README et de la présentation sont dans `docs/presentation/ecran
 ```
 
 - L'outil lance l'appli dans Xvfb avec une base neuve (seuls les exemples sont présents).
-  Pour un écran qui demande une préparation (exercice en cours, résultats, statistiques
-  avec données), ajouter un cas dans `_show` de `tools/screenshots.py`.
+  Avec `--demo`, un suivi d'exemple est ajouté, avec des écrans en situation (exercice en
+  cours, résultats, statistiques, passage joué). Pour un autre écran, ajouter un cas dans
+  `show` de `tools/demo_data.py`.
 - **Regarder chaque capture** (outil Read) avant de l'utiliser : rien de coupé, pas de
   message d'erreur ou de diagnostic à l'écran, contenu représentatif.
-- Les captures `ecran1`…`ecran9` ont été faites sur le téléphone : ne les remplacer que si
-  l'écran correspondant a changé, et alors au même format.
+- Toutes les captures viennent de `--demo`. Ne remplacer que celles dont l'écran a changé.
 - Numéroter les nouvelles à la suite (`ls docs/presentation`).
 
 ## 5. Partitions d'exemple (`assets/examples/`)
@@ -96,8 +96,17 @@ Page statique publiée sur GitHub Pages ; `docs/index.html` redirige dessus.
 - Pied de page : `version X.Y.Z`.
 - Vérifier le rendu : `task docs` puis ouvrir http://127.0.0.1:8080/presentation/
   (ou une capture avec un navigateur sans tête si disponible).
-- La démo web (`docs/demo/`) est une réimplémentation séparée : ne pas la modifier ici.
-  Si un exercice qu'elle reproduit a changé, créer un ticket « Démo web : … ».
+
+### Démo web (`docs/demo/index.html`)
+
+Mettre à jour le README comprend toujours la présentation **et** la démo web, même hors d'une
+nouvelle version. La démo est une réimplémentation séparée, en une seule page.
+- Reprendre ce qui a changé dans ce qu'elle reproduit : noms, descriptions et icônes des
+  exercices (`core/exercise.py`, `ui/widgets.py`), réglages, règles, aide-mémoire.
+- La phrase d'introduction dit ce qui n'existe que dans l'application : la tenir à jour.
+- Une grande fonctionnalité absente de la démo n'y est pas ajoutée d'office : créer un ticket
+  « Démo web : … » et le dire à l'utilisateur.
+- L'essayer au format téléphone : lancer chaque exercice modifié, sans erreur JavaScript.
 
 ## 8. Compilation
 
