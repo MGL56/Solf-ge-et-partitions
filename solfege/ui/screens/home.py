@@ -9,9 +9,9 @@ from kivy.uix.scrollview import ScrollView
 
 from ...core import planning
 from .. import theme
-from ..widgets import Card, DotRow, LevelBar, ModeIcon, app, primary, secondary
+from ..widgets import Card, DotRow, LevelBar, ModeIcon, app, primary
 from .daily import current_session
-from .base import french_date, label, section
+from .base import label
 from .exercises import link_card
 
 STATUS_STYLE = {
@@ -27,13 +27,13 @@ STATUS_STYLE = {
 # Rubriques de l'accueil : icône, titre, description, écran.
 RUBRICS = (
     ("score", "Lire et écouter une partition",
-     "Importez une partition : elle est jouée avec un curseur qui suit la musique.", "library"),
+     "Un curseur suit la musique sur la portée.", "library"),
     ("piano", "Travailler une partition",
-     "Passage par passage : main gauche, main droite, puis ensemble.", "pieces"),
+     "Passage par passage, main par main.", "pieces"),
     ("notes", "Exercices de solfège",
-     "Lecture et écriture des notes, rythme, oreille, gammes.", "exercises"),
+     "Notes, rythme, oreille et gammes.", "exercises"),
     ("book", "Théorie",
-     "Les notes sur la portée, en clé de sol et de fa, et des repères pour les retenir.", "help"),
+     "Les notes en clé de sol et en clé de fa.", "help"),
 )
 
 
@@ -45,7 +45,7 @@ class NavTile(ButtonBehavior, Card):
     """Tuile de navigation : icône au-dessus d'un court libellé."""
 
     def __init__(self, icon, text, screen, **kw):
-        kw.setdefault("padding", (dp(4), dp(12), dp(4), dp(8)))
+        kw.setdefault("padding", (dp(4), dp(10), dp(4), dp(6)))
         kw.setdefault("spacing", dp(6))
         super().__init__(**kw)
         self.screen = screen
@@ -61,47 +61,54 @@ class NavTile(ButtonBehavior, Card):
 
 
 class HomeScreen(Screen):
+    """Accueil : tient sur une page de téléphone. Il ne défile que sur un petit écran."""
+
     def __init__(self, **kw):
         super().__init__(**kw)
         scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
-        c = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(12),
-                      padding=(dp(16), dp(18), dp(16), dp(24)))
+        c = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10),
+                      padding=(dp(16), dp(12), dp(16), dp(12)))
         c.bind(minimum_height=c.setter("height"))
         scroll.add_widget(c)
         self.add_widget(scroll)
 
-        self.date_label = label("", size="20sp", bold=True)
-        c.add_widget(self.date_label)
-
         # Les grandes rubriques de l'appli
         for icon, title, desc, screen in RUBRICS:
-            c.add_widget(link_card(icon, title, desc, lambda s=screen: app().go(s)))
+            c.add_widget(link_card(icon, title, desc, lambda s=screen: app().go(s),
+                                   padding=(dp(14), dp(12))))
 
         # Objectif du jour et semaine
-        self.goal_card = Card()
+        goal_card = Card(padding=(dp(16), dp(12)), spacing=dp(8))
         head = BoxLayout(size_hint_y=None, height=dp(26))
         head.add_widget(label("Aujourd'hui", size="16sp", bold=True, height=dp(26)))
         self.goal_value = label("", size="15sp", color=theme.MUTED, halign="right", height=dp(26))
         head.add_widget(self.goal_value)
-        self.goal_card.add_widget(head)
+        goal_card.add_widget(head)
         self.goal_bar = LevelBar()
-        self.goal_card.add_widget(self.goal_bar)
+        goal_card.add_widget(self.goal_bar)
         self.week = DotRow()
-        self.goal_card.add_widget(self.week)
+        goal_card.add_widget(self.week)
         self.week_text = label("", size="13sp", color=theme.MUTED)
-        self.goal_card.add_widget(self.week_text)
+        goal_card.add_widget(self.week_text)
         self.daily_button = primary("", lambda: app().go("daily"), height=dp(48))
-        self.goal_card.add_widget(self.daily_button)
-        self.plan_button = secondary("Définir mon planning", lambda: app().go("plan"), height=dp(42))
-        c.add_widget(self.goal_card)
+        goal_card.add_widget(self.daily_button)
+        c.add_widget(goal_card)
 
         nav = GridLayout(cols=3, spacing=dp(8), size_hint_y=None)
         nav.bind(minimum_height=nav.setter("height"))
         nav.add_widget(NavTile("stats", "Statistiques", "stats"))
         nav.add_widget(NavTile("plan", "Planning", "plan"))
         nav.add_widget(NavTile("settings", "Réglages", "settings"))
-        c.add_widget(section("Suivi"))
         c.add_widget(nav)
+
+        def spread(*_):
+            """Aère les blocs sur un grand écran, les resserre sur un petit."""
+            gaps = len(c.children) - 1
+            blocks = c.minimum_height - c.spacing * gaps
+            c.spacing = max(dp(8), min(dp(18), (scroll.height - blocks) / gaps))
+
+        scroll.bind(height=spread)
+        c.bind(minimum_height=spread)
 
     def on_pre_enter(self, *_):
         self.refresh()
@@ -117,7 +124,6 @@ class HomeScreen(Screen):
             self.daily_button.text = (f"Continuer la séance · {left} étape{'s' if left > 1 else ''}"
                                       if left else "Séance du jour terminée")
         today = date.today()
-        self.date_label.text = french_date(today)
         plan = a.plan
         minutes = a.storage.minutes_by_day()
         done = minutes.get(today.isoformat(), 0.0)
@@ -131,13 +137,9 @@ class HomeScreen(Screen):
         planned = sum(plan.days)
         achieved = sum(1 for i, s in enumerate(statuses) if s == planning.DONE)
         streak = planning.streak(plan, minutes, today)
-        parts = [f"Cette semaine : {achieved}/{planned} séances prévues faites"]
+        parts = [f"{achieved}/{planned} séances cette semaine"]
         if streak:
-            parts.append(f"série de {streak} séance{'s' if streak > 1 else ''} respectée{'s' if streak > 1 else ''}")
+            parts.append(f"série de {streak}")
         if done >= goal:
-            parts.insert(0, "Objectif du jour atteint")
+            parts.insert(0, "Objectif atteint")
         self.week_text.text = " · ".join(parts)
-        if self.plan_button.parent:
-            self.goal_card.remove_widget(self.plan_button)
-        if not plan.enabled:
-            self.goal_card.add_widget(self.plan_button)

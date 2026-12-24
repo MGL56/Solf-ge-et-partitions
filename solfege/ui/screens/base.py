@@ -1,5 +1,3 @@
-from datetime import date
-
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -8,14 +6,6 @@ from kivy.uix.scrollview import ScrollView
 
 from .. import theme
 from ..widgets import TopBar
-
-MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
-          "septembre", "octobre", "novembre", "décembre")
-WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-
-
-def french_date(d: date) -> str:
-    return f"{WEEKDAYS[d.weekday()].capitalize()} {d.day} {MONTHS[d.month - 1]}"
 
 
 def fmt_duration(seconds: float) -> str:
