@@ -1,3 +1,4 @@
+import json
 import random
 from datetime import date, datetime
 
@@ -11,7 +12,8 @@ from solfege.core.notes import (
     staff_position, stem_up,
 )
 from solfege.core.mastery import (
-    CLEF_SWAP, NEIGHBOR, OCTAVE, confusions, diagnose, error_kind, mastery_weights,
+    CLEF_SWAP, NEIGHBOR, OCTAVE, confusions, diagnose, error_kind, focus_weights, mastery_weights,
+    note_mastery, weak_group, weakest,
 )
 from solfege.core.planning import (
     DONE, EXTRA, MISSED as P_MISSED, PENDING, REST, PracticePlan, compliance, streak,
@@ -245,6 +247,28 @@ def test_storage_roundtrip():
     assert st.totals()["sessions"] == 0
 
 
+def test_weak_notes_and_focused_exercise():
+    today = date(2026, 12, 20)
+    rows = (_rows(TREBLE, 33, 10, 0) + _rows(TREBLE, 30, 10, 0) + _rows(TREBLE, 30, 5, 1)
+            + _rows(BASS, 20, 8, 0) + _rows(TREBLE, 32, 20, 1))
+    mastery = note_mastery(rows, today)
+    assert weakest(mastery) == [(TREBLE, 33), (BASS, 20), (TREBLE, 30)]
+    assert weakest(mastery, allowed={(TREBLE, 30), (TREBLE, 32)}) == [(TREBLE, 30)]
+    assert weak_group(mastery) == [(TREBLE, 30), (TREBLE, 33)]  # une seule clé, du grave à l'aigu
+    assert weak_group(note_mastery(_rows(TREBLE, 32, 20, 1), today)) == []
+    # Mi4 (ligne du bas) : pas de voisine sous la portée d'une octave.
+    low = Note.parse("E4").step
+    assert set(focus_weights([(TREBLE, low)], 1)) == {(TREBLE, low), (TREBLE, low + 1)}
+    weights = focus_weights([(TREBLE, 33)], 1)
+    assert set(weights) == {(TREBLE, 32), (TREBLE, 33), (TREBLE, 34)}
+    assert weights[(TREBLE, 33)] > weights[(TREBLE, 32)]
+
+
+def test_focus_survives_saving():
+    cfg = ExerciseConfig(focus=((TREBLE, 33), (TREBLE, 35)))
+    assert ExerciseConfig.from_dict(json.loads(json.dumps(cfg.to_dict()))) == cfg
+
+
 # ---------------------------------------------------------------- planning
 def test_planning_statuses_and_streak():
     plan = PracticePlan(days=[True, False, True, False, True, False, False], goal_minutes=10)
@@ -258,7 +282,11 @@ def test_planning_statuses_and_streak():
     assert streak(plan, minutes, today) == 5
     del minutes["2026-12-09"]
     assert streak(plan, minutes, today) == 3
-    assert week_statuses(plan, {}, date(2026, 12, 18))[0] == P_MISSED
+    assert week_statuses(plan, minutes, date(2026, 12, 18))[4] == PENDING
+    assert week_statuses(plan, {"2026-12-07": 12}, date(2026, 12, 18))[0] == P_MISSED
+    # Rien n'est manqué avant la première séance.
+    assert week_statuses(plan, {}, date(2026, 12, 18)) == [REST] * 4 + [PENDING, REST, REST]
+    assert week_statuses(plan, {"2026-12-16": 12}, date(2026, 12, 18))[:3] == [REST, REST, DONE]
     assert compliance(plan, minutes, today, weeks=2) == pytest.approx(4 / 6)
 
 

@@ -31,7 +31,7 @@ from ...core.notes import (
     NAMINGS, Note, NoteGenerator, note_at, position_range, staff_position,
 )
 from ...core.keys import displayed_accidentals
-from ...core.mastery import mastery_weights, note_mastery
+from ...core.mastery import focus_weights, mastery_weights, note_mastery
 from ...core.score_drill import extract, generator_for
 from ...platform.note_input import MIC, SCREEN, midi_to_key
 from ...core.path import answers_task, landmark_hint, level_notes, practice_weights, track_for
@@ -222,6 +222,9 @@ class ExerciseScreen(Screen):
             mastery = note_mastery(a.storage.answer_rows(task=answers_task(config.to_dict())))
             weights = practice_weights(track, config.level, mastery)
             pool = level_notes(track, config.level)
+        elif config.focus:
+            weights = focus_weights(config.focus, config.octaves)
+            pool = list(weights)
         elif config.adaptive:
             weights = mastery_weights(a.storage.answer_rows(task=answers_task(config.to_dict())))
         if config.score_id:  # notes de la partition (armure et étendue du morceau)
