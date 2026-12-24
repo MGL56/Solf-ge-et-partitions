@@ -232,6 +232,7 @@ class RunButton(AppButton):
 
 def draw_pencil(Line, cx, cy):
     """Crayon incliné sur une ligne, au trait."""
+    cx -= dp(1)  # le trait du bas dépasse à droite : sans cela, le dessin paraît décalé
     def pt(along, across):  # repère du crayon : pointe en bas à gauche, axe à 45°
         k = 0.7071
         return (cx - dp(6) + dp(along - across) * k, cy - dp(5) + dp(along + across) * k)
@@ -856,9 +857,9 @@ MODE_ICONS = {
     "scales": ("\ue298", "\ue299", theme.OCHRE, theme.OCHRE_SOFT),  # main : les doigtés
     "book": ("\ue0e6", "\ue0e7", theme.OCHRE, theme.OCHRE_SOFT),  # livre ouvert
     "score": ("\ue6aa", "\ue6ab", theme.ACCENT, theme.ACCENT_SOFT),  # partition
-    "stats": ("\ue156", "\ue157", theme.ACCENT, theme.ACCENT_SOFT),  # courbe
-    "plan": ("\ue712", "\ue713", theme.ACCENT, theme.ACCENT_SOFT),  # calendrier
-    "settings": ("\ue434", "\ue435", theme.ACCENT, theme.ACCENT_SOFT),  # curseurs
+    "stats": ("\ue150", "\ue151", theme.TEAL, theme.TEAL_SOFT),  # histogramme
+    "plan": ("\ue006", "\ue007", theme.PLUM, theme.PLUM_SOFT),  # réveil
+    "settings": ("\ue272", "\ue273", theme.GREY, theme.GREY_SOFT),  # engrenage
 }
 
 
