@@ -32,8 +32,8 @@ RUBRICS = (
      "Passage par passage, main par main.", "pieces"),
     ("notes", "Exercices",
      "Notes, rythme, oreille et gammes.", "exercises"),
-    ("book", "Aide-mémoire",
-     "Les notes en clé de sol et en clé de fa.", "help"),
+    ("book", "Théorie",
+     "Le solfège pas à pas, depuis zéro.", "theory"),
 )
 
 
