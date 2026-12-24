@@ -290,14 +290,16 @@ class Exercise:
         Juste si c'est la même lettre (n'importe quelle octave) ou, avec
         ``exact_octave``, exactement la même hauteur.
         """
+        return self._judge(self.accepts(note), note.letter, now)
+
+    def accepts(self, note: Note) -> bool:
+        """Écriture : la note placée répond-elle à la question courante ? (sans la juger)"""
         q = self.current
         if q is None:
-            ok = False
-        elif self.config.exact_octave:
-            ok = note.step == q.note.step
-        else:
-            ok = note.letter == q.note.letter
-        return self._judge(ok, note.letter, now)
+            return False
+        if self.config.exact_octave:
+            return note.step == q.note.step
+        return note.letter == q.note.letter
 
     def _judge(self, ok: bool, letter: int, now: Optional[float]) -> Optional[AnswerEvent]:
         if self.finished or self.paused:
