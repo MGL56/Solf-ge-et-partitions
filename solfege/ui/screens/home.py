@@ -161,11 +161,12 @@ class HomeScreen(Screen):
         for icon, title, screen in RUBRICS:
             self.rubrics.add_widget(RubricTile(icon, title, screen))
 
-        self.nav = GridLayout(cols=3, spacing=dp(8), size_hint_y=None)
+        self.nav = GridLayout(cols=4, spacing=dp(8), size_hint_y=None)
         self.nav.bind(minimum_height=self.nav.setter("height"))
         self.nav.add_widget(NavTile("stats", "Progrès", "stats"))
         self.nav.add_widget(NavTile("plan", "Planning", "plan"))
         self.nav.add_widget(NavTile("settings", "Réglages", "settings"))
+        self.nav.add_widget(NavTile("help", "Aide", "support"))
 
         self._fit = Clock.create_trigger(self._spread, -1)
         self.scroll.bind(height=self._fit)

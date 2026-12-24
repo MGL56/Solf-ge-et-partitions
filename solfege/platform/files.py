@@ -32,7 +32,9 @@ SCAN_PAGE_LIMIT = 20
 PDF = "pdf"
 MUSICXML = "musicxml"
 PHOTOS = "photos"
+BACKUP = "backup"
 PATTERNS = {PDF: ["*.pdf", "*.PDF"], MUSICXML: ["*.mxl", "*.musicxml", "*.xml", "*.MXL"],
+            BACKUP: ["*.zip", "*.ZIP"],
             PHOTOS: ["*.jpg", "*.jpeg", "*.png", "*.JPG", "*.JPEG", "*.PNG"]}
 
 _pending: dict = {}

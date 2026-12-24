@@ -26,8 +26,9 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import dev_code, library, planning, theory
+from solfege.core import backup, crash, dev_code, library, planning, support, theory
 from solfege.core.catalogue import Catalogue
+from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
@@ -36,7 +37,7 @@ from solfege.core.planning import PracticePlan
 from solfege.core.practice import PIECE
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import display, reminders, sounds
+from solfege.platform import crash_report, dev_mode, display, reminders, sounds
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
@@ -61,7 +62,9 @@ from solfege.ui.screens.score import ScoreScreen  # noqa: E402
 from solfege.ui.screens.settings import SettingsScreen  # noqa: E402
 from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
+from solfege.ui.screens.support import SupportScreen  # noqa: E402
 from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
+from solfege.ui.widgets import confirm  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
 ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage"}
@@ -73,15 +76,17 @@ class PianoNotesApp(App):
     def build(self):
         Window.clearcolor = theme.PAPER
         Window.bind(on_keyboard=self._on_keyboard)
-        # DIAGNOSTIC temporaire (appuis perdus sur téléphone) : adb logcat -s python
-        Window.bind(on_touch_down=lambda _w, t: Logger.info(
-            f"Fenetre: down {t.device} id={t.uid} pos={tuple(round(v) for v in t.pos)} "
-            f"taille={Window.size} systeme={Window.system_size}"))
-        Window.bind(on_touch_up=lambda _w, t: Logger.info(
-            f"Fenetre: up {t.device} id={t.uid} duree={t.time_end - t.time_start:.3f}s"))
         data_dir = os.environ.get("SOLFEGE_DATA_DIR", self.user_data_dir)
         os.makedirs(data_dir, exist_ok=True)
         self.data_dir = data_dir
+        self.sm = None
+        self.crashes = CrashLog(data_dir, self._crash_context)
+        self.crashes.install()
+        self._backup_lock = threading.Lock()
+        try:  # avant d'ouvrir la base, que la restauration remplace
+            backup.restore_at_startup(data_dir)
+        except (backup.BackupError, OSError) as exc:
+            Logger.warning(f"Sauvegarde : restauration impossible ({exc})")
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
         self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
@@ -110,6 +115,7 @@ class PianoNotesApp(App):
                        ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
                        StatsScreen(name="stats"), PlanScreen(name="plan"),
                        SettingsScreen(name="settings"), HelpScreen(name="help"),
+                       SupportScreen(name="support"),
                        CatalogueScreen(name="catalogue"),
                        CatalogueSourcesScreen(name="catalogue_sources"),
                        LibraryScreen(name="library"), ScoreScreen(name="score"),
@@ -145,6 +151,57 @@ class PianoNotesApp(App):
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
         Clock.schedule_once(self._confirm_dev_code, 1)
+        Clock.schedule_once(self._offer_crash_report, 1)
+
+    # ------------------------------------------------------------ plantages
+    def _crash_context(self) -> str:
+        return f"{self._version()} · écran {self.sm.current if self.sm else 'démarrage'}"
+
+    @staticmethod
+    def _version() -> str:
+        """Version de l'appli, téléphone et code du mode test, pour les messages reçus."""
+        parts = [crash_report.device()]
+        dev = dev_code.current()
+        if dev and "SOLFEGE_CODE_DIR" in os.environ:
+            parts.append(f"mode test {dev.state.get('branch')} {dev.state.get('sha', '')[:7]}")
+        return " · ".join(parts)
+
+    def _offer_crash_report(self, *_):
+        report = self.crashes.pending()
+        if not report:
+            return
+
+        def send():
+            if crash_report.share("Lecture de notes : rapport d'erreur", crash.as_text(report)):
+                self.crashes.clear()
+
+        confirm("L'appli a eu un problème",
+                "Voulez-vous envoyer le rapport d'erreur ? Il contient la version de l'appli, le "
+                "modèle du téléphone et l'erreur, mais ni vos statistiques ni vos partitions.",
+                [("Envoyer le rapport", send, True),
+                 ("Ne pas envoyer", self.crashes.clear, False)])
+
+    def write_to_support(self, topic) -> bool:
+        """Prépare un message sur ``topic`` (voir ``core/support.py``). Faux si rien ne s'ouvre."""
+        try:
+            version = self._version()
+        except Exception as exc:  # le message compte plus que la version
+            Logger.warning(f"Aide : version inconnue ({exc})")
+            version = "Version inconnue"
+        return crash_report.share(f"{self.title} : {topic.subject.lower()}",
+                                  support.message(topic, version))
+
+    # ----------------------------------------------------------- sauvegarde
+    def refresh_backup(self):
+        """Sauvegarde reprise par Google (voir ``core/backup.py``)."""
+        with self._backup_lock:
+            try:
+                backup.refresh_auto(self.data_dir)
+            except (backup.BackupError, OSError) as exc:
+                Logger.warning(f"Sauvegarde : {exc}")
+
+    def restart(self) -> bool:
+        return dev_mode.restart()
 
     def _confirm_dev_code(self, *_):
         """Mode test : l'appli s'affiche, le code téléchargé peut être gardé."""
@@ -167,6 +224,7 @@ class PianoNotesApp(App):
             screen.ask_pause()
         if hasattr(self.sm.current_screen, "app_paused"):
             self.sm.current_screen.app_paused()
+        threading.Thread(target=self.refresh_backup).start()
         return True
 
     def on_resume(self):
@@ -177,6 +235,7 @@ class PianoNotesApp(App):
     def on_stop(self):
         self._stopping = True
         self.storage.close()
+        self.refresh_backup()
 
     # ------------------------------------------------------------ réglages
     def settings_get(self, key, default=None):

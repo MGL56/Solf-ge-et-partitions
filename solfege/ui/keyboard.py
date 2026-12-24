@@ -6,7 +6,6 @@ touche appuyée donne la hauteur précise ; les Do portent leur numéro d'octave
 """
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
-from kivy.logger import Logger
 from kivy.graphics import Color, Rectangle, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import BooleanProperty, DictProperty, ListProperty, NumericProperty
@@ -133,10 +132,6 @@ class PianoKeyboard(Widget):
 
     # ---------------------------------------------------------------- toucher
     def on_touch_down(self, touch):
-        # DIAGNOSTIC temporaire (appuis perdus sur téléphone) : adb logcat -s python
-        Logger.info(f"Clavier: down {touch.device} id={touch.uid} pos={tuple(round(v) for v in touch.pos)} "
-                    f"widget={tuple(round(v) for v in self.pos)}+{tuple(round(v) for v in self.size)} "
-                    f"collide={self.collide_point(*touch.pos)} enabled={self.enabled}")
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
         if not self.enabled:
