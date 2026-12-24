@@ -14,6 +14,9 @@ source.exclude_patterns = p4a_hook.py
 requirements = python3,kivy==2.3.1,pyjnius,android,certifi
 
 icon.filename = %(source.dir)s/assets/icon.png
+# Icône adaptative (Android 8+) : le téléphone découpe la forme. Sources : tools/icon_*.svg
+icon.adaptive_foreground.filename = %(source.dir)s/assets/icon_fg.png
+icon.adaptive_background.filename = %(source.dir)s/assets/icon_bg.png
 presplash.filename = %(source.dir)s/assets/presplash.png
 android.presplash_color = #F7F4EE
 # Suit la rotation du téléphone (portée dans la longueur en paysage).
