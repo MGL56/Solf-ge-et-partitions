@@ -8,22 +8,29 @@ le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
 <p align="center">
-  <img src="docs/presentation/ecran12.png" width="30%" alt="Accueil : les quatre rubriques, l'objectif du jour et la séance du jour">
+  <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : morceau à reprendre, objectif du jour, notes à renforcer et rubriques">
   <img src="docs/presentation/ecran13.png" width="30%" alt="Exercices de solfège : lecture ou écriture, niveaux, modes et rythme">
   <img src="docs/presentation/ecran3.png" width="30%" alt="Exercice de lecture en clé de sol avec le clavier de réponse">
 </p>
 <p align="center">
-  <img src="docs/presentation/ecran10.png" width="30%" alt="Partitions : bibliothèque avec la partition d'exemple">
-  <img src="docs/presentation/ecran11.png" width="30%" alt="Partition d'exemple regravée sur deux portées, avec le lecteur">
+  <img src="docs/presentation/ecran11.png" width="30%" alt="Menuet regravé sur deux portées, avec le lecteur">
+  <img src="docs/presentation/ecran14.png" width="30%" alt="Passage d'un morceau joué au piano : notes justes en vert, une erreur en rouge">
   <img src="docs/presentation/ecran8.png" width="30%" alt="Progrès : maîtrise note par note sur la portée">
+</p>
+<p align="center">
+  <img src="docs/presentation/ecran16.png" width="30%" alt="Théorie : les leçons acquises et la prochaine à suivre">
+  <img src="docs/presentation/ecran12.png" width="30%" alt="Morceaux à apprendre, classés par niveau">
+  <img src="docs/presentation/ecran10.png" width="30%" alt="Mes partitions : morceaux ouverts et boutons d'import">
 </p>
 
 ## Fonctionnalités
 
 L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
 morceau**, **Exercices de solfège** et **Théorie** (un cours pas à pas, depuis zéro).
-En dessous : l'objectif du jour, la semaine en cours et la séance du jour, puis les
-progrès, le planning et les réglages.
+Au-dessus : de quoi reprendre en un geste (le passage à travailler, sinon le niveau en cours
+pour apprendre les notes), l'objectif et la séance du jour, les notes à renforcer (exercice
+ciblé de 2 minutes) et la notion du jour (prochaine leçon de théorie). En bas : les progrès,
+le planning et les réglages. Au premier lancement, l'accueil propose les premières notes.
 
 - **Clés** : sol, fa, ou les deux (système de piano avec accolade).
 - **Étendue** : 1 octave (la portée seule), 2 octaves (jusqu'à 2 lignes supplémentaires) ou
@@ -207,6 +214,7 @@ tools/gen_sounds.py           régénère les effets (et les notes absentes) de 
 tools/build_catalogue.py      construit assets/catalogue depuis Mutopia et tools/catalogue/
 tools/ly2xml.py               convertit une partition de piano LilyPond en MusicXML
 tools/screenshots.py          captures d'écran de l'appli (README et présentation)
+tools/demo_data.py            suivi d'exemple pour ces captures (option --demo)
 tools/ticket.py, tickets/     suivi du développement : tickets et idées
 tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans

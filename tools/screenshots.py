@@ -9,8 +9,11 @@ assets/examples/ sont présents. Chaque argument NOM=ECRAN[:ARG] produit NOM.png
 
 ECRAN est le nom d'un écran du ScreenManager (home, library, stats, plan, help...).
 ``score:N`` ouvre la partition d'identifiant N de la bibliothèque (1 = premier exemple).
-Les écrans qui demandent une préparation (exercice en cours, résultats) ne sont pas
-gérés : ajouter un cas dans ``_show`` si besoin.
+
+Avec ``--demo``, la base contient un suivi d'exemple (``tools/demo_data.py``), et des écrans
+en situation sont disponibles : ``exercise:chrono`` (defile, survie, ecriture, accords),
+``setup:timed``, ``results``, ``stats:0.5`` (défilé à moitié), ``lesson:ID``, ``notebook``,
+``passage``, ``score:1`` (morceaux de l'exemple). Pour un autre, ajouter un cas dans ``show``.
 """
 from __future__ import annotations
 
@@ -31,6 +34,7 @@ def _parse():
     p.add_argument("--out", default=DEFAULT_OUT, help="dossier de sortie (défaut : docs/presentation)")
     p.add_argument("--size", default="412x860", help="taille de la fenêtre (défaut 412x860)")
     p.add_argument("--delay", type=float, default=2.5, help="attente avant chaque capture (s)")
+    p.add_argument("--demo", action="store_true", help="suivi d'exemple et écrans en situation")
     p.add_argument("--list", action="store_true", help="liste les écrans disponibles")
     return p.parse_args()
 
@@ -42,6 +46,7 @@ def main():
         if not shutil.which("xvfb-run"):
             sys.exit("xvfb-run introuvable (sudo apt install xvfb)")
         env = dict(os.environ, _SCREENSHOTS_CHILD="1")
+        env.setdefault("SDL_AUDIODRIVER", "dummy")  # pas de carte son sur un serveur
         env.setdefault("SOLFEGE_DATA_DIR", tempfile.mkdtemp(prefix="solfege-shots-"))
         cmd = ["xvfb-run", "-a", "-s", "-screen 0 1600x1600x24", sys.executable, *sys.argv]
         sys.exit(subprocess.call(cmd, env=env))
@@ -67,6 +72,7 @@ def main():
     os.chdir(ROOT)
     import runpy
     app_cls = runpy.run_path(os.path.join(ROOT, "main.py"), run_name="screenshots")["PianoNotesApp"]
+    import demo_data
     from kivy.clock import Clock
     from kivy.core.window import Window
 
@@ -79,9 +85,15 @@ def main():
                 Clock.schedule_once(lambda *_: self.stop(), 0)
                 return
             self._queue = list(shots)
+            if args.demo:
+                demo_data.fill(self)
             Clock.schedule_once(self._next, 1.0)
 
         def _show(self, screen, arg):
+            if args.demo:
+                ready = demo_data.show(self, screen, arg)
+                if ready is not False:
+                    return ready
             if screen == "score":
                 self.sm.current = "score"
                 self.sm.get_screen("score").open(int(arg or 1))
@@ -93,8 +105,17 @@ def main():
                 self.stop()
                 return
             name, screen, arg = self._queue[0]
-            self._show(screen, arg)
-            Clock.schedule_once(self._capture, args.delay)
+            ready = self._show(screen, arg)
+            if not ready:
+                Clock.schedule_once(self._capture, args.delay)
+                return
+
+            def act(*_):  # action juste avant la capture (réponses, défilement…)
+                if ready() is demo_data.WAIT:  # compte à rebours pas encore terminé
+                    Clock.schedule_once(act, 0.3)
+                else:
+                    Clock.schedule_once(self._capture, 0.15)
+            Clock.schedule_once(act, args.delay)
 
         def _capture(self, *_):
             name = self._queue.pop(0)[0]

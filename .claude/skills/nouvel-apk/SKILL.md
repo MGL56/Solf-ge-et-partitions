@@ -56,12 +56,12 @@ Les captures du README et de la présentation sont dans `docs/presentation/ecran
 ```
 
 - L'outil lance l'appli dans Xvfb avec une base neuve (seuls les exemples sont présents).
-  Pour un écran qui demande une préparation (exercice en cours, résultats, statistiques
-  avec données), ajouter un cas dans `_show` de `tools/screenshots.py`.
+  Avec `--demo`, un suivi d'exemple est ajouté, avec des écrans en situation (exercice en
+  cours, résultats, statistiques, passage joué). Pour un autre écran, ajouter un cas dans
+  `show` de `tools/demo_data.py`.
 - **Regarder chaque capture** (outil Read) avant de l'utiliser : rien de coupé, pas de
   message d'erreur ou de diagnostic à l'écran, contenu représentatif.
-- Les captures `ecran1`…`ecran9` ont été faites sur le téléphone : ne les remplacer que si
-  l'écran correspondant a changé, et alors au même format.
+- Toutes les captures viennent de `--demo`. Ne remplacer que celles dont l'écran a changé.
 - Numéroter les nouvelles à la suite (`ls docs/presentation`).
 
 ## 5. Partitions d'exemple (`assets/examples/`)
