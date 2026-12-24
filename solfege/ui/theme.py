@@ -18,6 +18,7 @@ BORDER = hexc("#E4DFD5")
 INK = hexc("#1F1F24")  # encre des portées et du texte
 MUTED = hexc("#6E6C69")
 FAINT = hexc("#B9B4AA")
+HAND_IDLE = hexc("#D5D0C6")  # main au repos
 ACCENT = hexc("#2F5DA8")  # note courante, boutons principaux
 ACCENT_SOFT = hexc("#E3EAF6")
 PLUM = hexc("#93386A")  # couleurs des rubriques, avec ACCENT
