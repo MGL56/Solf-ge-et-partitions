@@ -263,7 +263,7 @@ mais pas forcément fusionnée.
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
 - **Nouvel APK installé** : il remplace le code téléchargé.
 - **Il faut un nouvel APK** quand `android_src/`, `recipes/`, `p4a_hook.py` ou `buildozer.spec`
-  (hors version) changent. L'appli le signale et ouvre la page de compilation.
+  changent (hors version, icônes et listes de fichiers `source.*`). L'appli le signale et ouvre la page de compilation.
 
 ## Compiler l'APK Android
 
@@ -272,7 +272,7 @@ mais pas forcément fusionnée.
 Onglet **Actions** du dépôt > **Compiler l'APK** > **Run workflow**. L'APK se télécharge en
 bas de la page de la compilation (30 jours, connecté à GitHub), après 3 à 4 minutes. Python, Kivy et les outils
 Android sont déjà compilés dans une image (`.github/android/Dockerfile`, gardée sur ghcr.io),
-refaite automatiquement quand `buildozer.spec` (hors version), `build_apk.sh`,
+refaite automatiquement quand `buildozer.spec` (hors version, icônes et `source.*`), `build_apk.sh`,
 `p4a_hook.py`, `recipes/` ou l'image changent (15 à 30 minutes de plus cette fois-là).
 
 À faire une fois, sur le PC : donner à GitHub la clé de signature, pour que l'APK s'installe

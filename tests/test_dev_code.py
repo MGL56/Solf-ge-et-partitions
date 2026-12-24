@@ -94,6 +94,9 @@ def test_needs_apk_only_for_native_changes(dev):
     assert not dev.needs_apk({**FILES, "buildozer.spec": b"version = 2\nrequirements = kivy\n"})
     assert dev.needs_apk({**FILES, "buildozer.spec": b"version = 1\nrequirements = kivy,x\n"})
     assert dev.needs_apk({**FILES, "android_src/A.java": b"B"})
+    cosmetic = b"# note\nversion = 2\nicon.filename = b.png\nsource.include_exts = py\nrequirements = kivy\n"
+    assert not dev.needs_apk({**FILES, "buildozer.spec": cosmetic})
+    assert dev.needs_apk({**FILES, "buildozer.spec": cosmetic + b"android.permissions = CAMERA\n"})
     os.remove(os.path.join(dev.app_dir, "assets", "native.txt"))  # APK sans empreinte
     assert not dev.needs_apk({**FILES, "android_src/A.java": b"B"})
 

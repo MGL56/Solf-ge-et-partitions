@@ -23,6 +23,12 @@ MAIN = "main"
 APK_PAGE = f"https://github.com/{REPO}/actions/workflows/apk.yml"
 CODE = ("main.py", "solfege/", "assets/")
 NATIVE = ("buildozer.spec", "p4a_hook.py", "android_src/", "recipes/")
+# Réglages de buildozer.spec sans effet sur ce que le code téléchargé peut utiliser.
+SPEC_COSMETIC = (b"title", b"version", b"source.", b"icon.", b"presplash.", b"android.presplash",
+                 b"log_level", b"warn_on_root")
+# APK du 24/12/2026, compilés avec l'ancienne empreinte (tout buildozer.spec) : même contenu.
+OLD_IDS = dict.fromkeys(("c82c4fed0ee6ce27", "026e9dec417932e8", "bb6c00c4df5998e5"),
+                        "b3dcfffd26622773")
 NATIVE_FILE = os.path.join("assets", "native.txt")  # écrit à la compilation de l'APK
 
 
@@ -61,16 +67,20 @@ def download(branch: str) -> bytes:
 
 
 # ------------------------------------------------------------------- contenu
+def spec_core(spec: bytes) -> bytes:
+    """``buildozer.spec`` sans commentaires, version, icônes ni listes de fichiers."""
+    lines = (line.strip() for line in spec.splitlines())
+    return b"\n".join(line for line in lines
+                      if line and not line.startswith((b"#",) + SPEC_COSMETIC))
+
+
 def native_id(files: dict[str, bytes]) -> str:
-    """Empreinte de ce qui demande un nouvel APK. Le numéro de version ne compte pas."""
+    """Empreinte de ce qui demande un nouvel APK : Java, permissions, bibliothèques, recettes."""
     digest = hashlib.sha256()
     for name in sorted(files):
         if not name.startswith(NATIVE) or "__pycache__" in name:
             continue
-        data = files[name]
-        if name == "buildozer.spec":
-            data = b"\n".join(line for line in data.splitlines()
-                              if line.split(b"=")[0].strip() != b"version")
+        data = spec_core(files[name]) if name == "buildozer.spec" else files[name]
         digest.update(f"{name}\0{len(data)}\0".encode())
         digest.update(data)
     return digest.hexdigest()[:16]
@@ -144,6 +154,7 @@ class DevCode:
     def needs_apk(self, files: dict[str, bytes]) -> bool:
         """Vrai si ces fichiers demandent un autre APK que celui installé."""
         installed = self._read_app(NATIVE_FILE)
+        installed = OLD_IDS.get(installed, installed)
         return bool(installed) and installed != native_id(files)
 
     def install(self, branch: str, sha: str, files: dict[str, bytes]):
