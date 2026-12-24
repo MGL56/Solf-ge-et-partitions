@@ -8,7 +8,7 @@ from ...core.exercise import (
     CHORDS, CONTENT_TITLES, EAR, INTERVAL_SHORT, INTERVALS, MODE_TITLES, NOTES, TASK_TITLES, TEMPO,
 )
 from ...core.mastery import diagnose, note_mastery
-from ...core.path import TRACKS_BY_KEY, answers_task, level_notes, level_progress
+from ...core.path import answers_task, level_notes, level_progress, track_for
 from ...core.notes import position_range, staff_position
 from .. import theme
 from ..staff import StaffItem, StaffView
@@ -64,7 +64,8 @@ class ResultsScreen(ScrollScreen):
             kind = f"Groupes de notes · {kind}"
         if path_key:
             level = summary.config.get("level", 0)
-            kind = f"Parcours {TRACKS_BY_KEY[path_key].title.lower()} · niveau {level + 1}"
+            track = track_for(path_key, summary.config["octaves"])
+            kind = f"Parcours {track.title.lower()} · niveau {level + 1}"
         head.add_widget(label(f"{task} · {kind} · {END_REASONS[summary.end_reason]}",
                               size="13sp", color=theme.MUTED, halign="center"))
         if summary.mode == TEMPO:
@@ -80,14 +81,14 @@ class ResultsScreen(ScrollScreen):
             head.add_widget(label(f"Nouveau record ! (précédent : {best_before})", size="15sp",
                                   color=theme.GOOD, bold=True, halign="center"))
         for key, index in unlocked:
-            track = TRACKS_BY_KEY[key]
+            track = track_for(key, summary.config["octaves"])
             if index >= len(track.levels):
                 text = f"Parcours {track.title.lower()} terminé !"
             else:
                 text = f"Niveau débloqué : {track.title} · {track.levels[index].title}"
             head.add_widget(label(text, size="15sp", color=theme.GOOD, bold=True, halign="center"))
         if path_key and not unlocked:
-            track = TRACKS_BY_KEY[path_key]
+            track = track_for(path_key, summary.config["octaves"])
             level = summary.config.get("level", 0)
             mastery = note_mastery(app().storage.answer_rows(task=answers_task(summary.config)))
             notes = level_notes(track, level)

@@ -1,4 +1,5 @@
 """Parcours progressif : pistes (clé de sol, clé de fa, les deux, ou l'oreille) et niveaux par notes repères."""
+from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
@@ -8,14 +9,19 @@ from ...core.keys import displayed_accidentals
 from ...core.mastery import note_mastery
 from ...core.notes import Note, position_range, staff_position
 from ...core.path import (
-    TRACKS_BY_KEY, advance, is_mastered, level_notes, level_progress, new_notes, track_states,
+    DEFAULT_OCTAVES, TRACKS_BY_OCTAVES, advance, carry_over, is_mastered, level_notes, level_progress, new_notes, track_for,
+    track_states,
 )
 from .. import theme
 from ..staff import StaffItem, StaffView
-from ..widgets import Card, DotRow, LevelBar, app, primary, secondary
+from ..widgets import Card, DotRow, LevelBar, Segmented, app, primary, secondary
 from .base import ScrollScreen, label, section
 
 SESSION_NOTES = 20
+OCTAVE_OPTIONS = [(1, "1 octave"), (2, "2 octaves"), (3, "3 octaves")]
+OCTAVE_HELP = {1: "La portée seule, sans ligne supplémentaire.",
+               2: "Avec le do central et 1 ligne supplémentaire au-dessus et en dessous.",
+               3: "Jusqu'à 3 lignes supplémentaires au-dessus et en dessous."}
 INTRO = ("On apprend d'abord quelques notes repères, puis leurs voisines deux par deux. "
          "Le niveau suivant se débloque quand toutes les notes vues sont trouvées justes "
          "et sans hésiter.")
@@ -24,12 +30,25 @@ EAR_INTRO = ("Une note est jouée après le Do4 : retrouvez-la au clavier. On co
              "quand toutes les notes entendues sont reconnues sans hésiter.")
 
 
-def unlocked_levels(task):
-    return dict(app().storage.get(f"path_{task}", {}))
+def _progress_key(task, octaves):
+    # Sans suffixe pour l'étendue par défaut : progression d'avant le choix de l'étendue.
+    return f"path_{task}" if octaves == DEFAULT_OCTAVES else f"path_{task}_{octaves}"
 
 
-def path_config(track_key, level, task):
-    track = TRACKS_BY_KEY[track_key]
+def path_octaves(task):
+    """Étendue choisie pour le parcours (l'oreille n'a pas de choix)."""
+    return DEFAULT_OCTAVES if task == EAR else app().settings_get(f"path_octaves_{task}", DEFAULT_OCTAVES)
+
+
+def unlocked_levels(task, octaves=DEFAULT_OCTAVES):
+    storage = app().storage
+    if task == EAR:
+        return dict(storage.get(_progress_key(task, DEFAULT_OCTAVES), {}))
+    return carry_over({o: storage.get(_progress_key(task, o), {}) for o in TRACKS_BY_OCTAVES}, octaves)
+
+
+def path_config(track_key, level, task, octaves=DEFAULT_OCTAVES):
+    track = track_for(track_key, octaves)
     return ExerciseConfig(mode=COUNT, clefs=track.clefs, octaves=track.octaves,
                           note_count=SESSION_NOTES, page_size=5,
                           task=READ if task == EAR else task,
@@ -37,13 +56,13 @@ def path_config(track_key, level, task):
                           path=track_key, level=level)
 
 
-def update_progress(task):
+def update_progress(task, octaves=DEFAULT_OCTAVES):
     """Débloque les niveaux maîtrisés. Renvoie les niveaux débloqués : ``[(piste, index)]``."""
     storage = app().storage
-    unlocked = unlocked_levels(task)
+    unlocked = unlocked_levels(task, octaves)
     mastery = note_mastery(storage.answer_rows(task=task))
     gained = []
-    for state in track_states(unlocked, task):
+    for state in track_states(unlocked, task, octaves):
         if not state.available:
             continue
         key = state.track.key
@@ -52,7 +71,7 @@ def update_progress(task):
             unlocked[key] = new
             gained.extend((key, i) for i in range(state.unlocked + 1, new + 1))
     if gained:
-        storage.set(f"path_{task}", unlocked)
+        storage.set(_progress_key(task, octaves), unlocked)
     return gained
 
 
@@ -78,6 +97,11 @@ class PathScreen(ScrollScreen):
         self.topbar.title = f"Parcours · {CONTENT_TITLES[EAR] if task == EAR else TASK_TITLES[task]}"
         self.scroll.scroll_y = 1
 
+    def _set_octaves(self, value):
+        app().settings_set(f"path_octaves_{self.task}", value)
+        # Après l'appui : refresh() remplace le sélecteur lui-même.
+        Clock.schedule_once(lambda *_: self.refresh(), 0)
+
     def on_pre_enter(self, *_):
         self.refresh()
 
@@ -86,11 +110,20 @@ class PathScreen(ScrollScreen):
         naming = a.naming
         c = self.content
         c.clear_widgets()
-        update_progress(self.task)
+        octaves = path_octaves(self.task)
+        update_progress(self.task, octaves)
         mastery = note_mastery(a.storage.answer_rows(task=self.task))
         c.add_widget(label(EAR_INTRO if self.task == EAR else INTRO, size="13sp", color=theme.MUTED))
+        if self.task != EAR:
+            card = Card()
+            card.add_widget(section("Étendue"))
+            choice = Segmented(options=OCTAVE_OPTIONS, value=octaves)
+            choice.bind(value=lambda _w, v: self._set_octaves(v))
+            card.add_widget(choice)
+            card.add_widget(label(OCTAVE_HELP[octaves], size="13sp", color=theme.MUTED))
+            c.add_widget(card)
 
-        for state in track_states(unlocked_levels(self.task), self.task):
+        for state in track_states(unlocked_levels(self.task, octaves), self.task, octaves):
             track = state.track
             card = Card()
             head = BoxLayout(size_hint_y=None, height=dp(30))
@@ -169,5 +202,5 @@ class PathScreen(ScrollScreen):
         return row
 
     def _start(self, track_key, index):
-        app().start_exercise(path_config(track_key, index, self.task))
+        app().start_exercise(path_config(track_key, index, self.task, path_octaves(self.task)))
 
