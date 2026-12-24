@@ -6,7 +6,7 @@ name: Compiler l'APK
 on:
   workflow_dispatch:
   push:  # prépare l'image à l'avance et l'essaie
-    branches: [main, claude/upbeat-knuth-b9y2ji]
+    branches: [main]
     paths:
       - .github/workflows/apk.yml
       - .github/android/**

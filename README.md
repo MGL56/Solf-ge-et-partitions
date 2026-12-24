@@ -216,12 +216,13 @@ docker run --rm -p 127.0.0.1:8000:8000 -e OMR_TOKEN=$(openssl rand -hex 16) omr-
 ### Depuis GitHub, sans PC
 
 Onglet **Actions** du dépôt > **Compiler l'APK** > **Run workflow**. L'APK se télécharge en
-bas de la page de la compilation (30 jours, connecté à GitHub). Python, Kivy et les outils
+bas de la page de la compilation (30 jours, connecté à GitHub), après 3 à 4 minutes. Python, Kivy et les outils
 Android sont déjà compilés dans une image (`.github/android/Dockerfile`, gardée sur ghcr.io),
 refaite automatiquement quand `buildozer.spec` (hors version), `recipes/` ou l'image changent.
 
 À faire une fois, sur le PC : donner à GitHub la clé de signature, pour que l'APK s'installe
-par-dessus l'appli existante. `base64 -w0 ~/.android/debug.keystore` affiche la clé ; la coller
+par-dessus l'appli existante. `base64 -w0 ~/.android/debug.keystore | xclip -selection clipboard`
+copie la clé (sous WSL : `| clip.exe`), sans rien perdre à la sélection ; la coller
 dans **Settings > Secrets and variables > Actions > New repository secret**, sous le nom
 `ANDROID_DEBUG_KEYSTORE_B64`. Ne la mettre nulle part ailleurs.
 
