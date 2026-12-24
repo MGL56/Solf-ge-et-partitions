@@ -716,7 +716,8 @@ class ModeIcon(Widget):
 
     ``kind`` : ``timed`` (sablier), ``scroll`` (notes qui défilent), ``count`` (liste de
     notes), ``tempo`` (métronome), ``score`` (partition), ``path`` (parcours), ``help``
-    (point d'interrogation), ``stats`` (histogramme), ``plan`` (calendrier) ou
+    (point d'interrogation), ``piano`` (touches), ``notes`` (croches), ``book`` (livre
+    ouvert), ``stats`` (histogramme), ``plan`` (calendrier) ou
     ``settings`` (curseurs de réglage).
     """
 
@@ -786,6 +787,27 @@ class ModeIcon(Widget):
         Line(points=[x0, y0, x0 + s, y0, x0 + s, y0 + s, x0 + 2 * s, y0 + s, x0 + 2 * s,
                      y0 + 2 * s, x0 + 3 * s, y0 + 2 * s], width=lw, cap="round", joint="round")
         self._dot(x0 + 2.5 * s, y0 + 2 * s + dp(4.5))
+
+    def _draw_piano(self, Line, cx, cy, lw):  # trois touches blanches, deux noires
+        w, h = dp(10), dp(8.5)
+        Line(rounded_rectangle=(cx - w, cy - h, 2 * w, 2 * h, dp(2.5)), width=lw)
+        for dx in (-w / 3, w / 3):
+            Line(points=[cx + dx, cy - h, cx + dx, cy - dp(1)], width=lw)
+            Line(points=[cx + dx, cy + dp(1), cx + dx, cy + h - dp(1.5)], width=dp(2))
+
+    def _draw_notes(self, Line, cx, cy, lw):  # deux croches reliées
+        x0, x1, y0, y1 = cx - dp(4), cx + dp(8), cy - dp(6.5), cy - dp(4.5)
+        for x, y in ((x0, y0), (x1, y1)):
+            self._dot(x - dp(2.4), y, dp(3))
+        Line(points=[x0, y0, x0, cy + dp(6), x1, cy + dp(8.5), x1, y1], width=lw,
+             cap="round", joint="round")
+
+    def _draw_book(self, Line, cx, cy, lw):  # livre ouvert
+        w, h = dp(10), dp(7)
+        for d in (-w, w):
+            Line(points=[cx, cy - h, cx + d, cy - h + dp(2.5), cx + d, cy + h + dp(1), cx,
+                         cy + h - dp(1.5)], width=lw, cap="round", joint="round")
+        Line(points=[cx, cy - h, cx, cy + h - dp(1.5)], width=lw, cap="round")
 
     def _draw_stats(self, Line, cx, cy, lw):  # trois barres
         base = cy - dp(8)

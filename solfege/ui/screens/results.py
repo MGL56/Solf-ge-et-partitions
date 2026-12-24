@@ -41,8 +41,9 @@ class ResultsScreen(ScrollScreen):
         if in_path:  # retour au parcours pour voir la progression ou passer au niveau suivant
             buttons.add_widget(secondary("Parcours", self.back_to_path, height=dp(52)))
         else:
-            buttons.add_widget(secondary("Accueil", lambda: app().go("home", history=False),
-                                         height=dp(52)))
+            buttons.add_widget(secondary(
+                "Exercices" if app().exercise_hub() == "exercises" else "Accueil",
+                lambda: app().back_to_hub(), height=dp(52)))
         buttons.add_widget(primary("Recommencer", self.retry, height=dp(52)))
         self.set_footer(buttons)
 
@@ -173,7 +174,7 @@ class ResultsScreen(ScrollScreen):
 
     def back_to_path(self):
         a = app()
-        a.history = ["home"]
+        a.history = ["home"] if a.exercise_hub() == "home" else ["home", "exercises"]
         a.open_path(answers_task(self.summary.config))
 
     def retry(self):

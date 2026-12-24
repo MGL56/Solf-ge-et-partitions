@@ -1,0 +1,151 @@
+"""Exercices de solfège : tous les exercices, regroupés par ce qu'ils font travailler."""
+from kivy.metrics import dp
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.label import Label
+
+from ...core.exercise import (
+    EAR, MODE_DESCRIPTIONS, MODE_TITLES, MODES, READ, WRITE, WRITE_DESCRIPTIONS, WRITE_MODES,
+)
+from .. import theme
+from ..widgets import Card, ModeIcon, Segmented, app
+from .base import ScrollScreen, label, section
+
+UNAVAILABLE_IN_WRITE = "Pas disponible en écriture."
+
+
+class ModeCard(ButtonBehavior, Card):
+    def __init__(self, mode, task=READ, icon=None, **kw):
+        super().__init__(**kw)
+        self.mode = mode
+        self.task = task
+        self.available = True
+        self.target = lambda: app().open_setup(self.mode, self.task)
+        self.orientation = "horizontal"
+        self.spacing = dp(12)
+        self.icon = ModeIcon(kind=icon or mode or "", pos_hint={"center_y": 0.5})
+        self.add_widget(self.icon)
+        texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
+                          pos_hint={"center_y": 0.5})
+        texts.bind(minimum_height=texts.setter("height"))
+        row = BoxLayout(size_hint_y=None, height=dp(24))
+        self.title_label = label("", size="16sp", bold=True, height=dp(24))
+        row.add_widget(self.title_label)
+        self.chevron = Label(text="\u203A", color=theme.FAINT, font_size="24sp",
+                             size_hint_x=None, width=dp(20))
+        row.add_widget(self.chevron)
+        texts.add_widget(row)
+        # Hauteur de la description : la plus grande parmi les textes possibles, pour que
+        # la page ne bouge pas quand on passe de Lecture à Écriture.
+        self.desc_label = Label(text="", font_size="13sp", color=theme.MUTED, halign="left",
+                                valign="top", size_hint_y=None)
+        self._desc_variants = []
+        self.desc_label.bind(width=self._fit_desc, text=self._fit_desc)
+        texts.add_widget(self.desc_label)
+        self.add_widget(texts)
+        if mode is not None:
+            self.set_task(task)
+
+    def set_texts(self, title, desc, variants=()):
+        self.title_label.text = title
+        self._desc_variants = [desc, *variants]
+        self.desc_label.text = desc
+        self._fit_desc()
+
+    def set_task(self, task):
+        """Met à jour la carte pour la lecture ou l'écriture, sans changer sa taille."""
+        self.task = task
+        available = task != WRITE or self.mode in WRITE_MODES
+        variants = [MODE_DESCRIPTIONS[self.mode],
+                    WRITE_DESCRIPTIONS.get(self.mode, UNAVAILABLE_IN_WRITE)]
+        if not available:
+            desc = UNAVAILABLE_IN_WRITE
+        else:
+            desc = WRITE_DESCRIPTIONS[self.mode] if task == WRITE else MODE_DESCRIPTIONS[self.mode]
+        self.set_texts(MODE_TITLES[self.mode], desc, variants)
+        self.available = available
+        self.opacity = 1 if available else 0.45
+        self.chevron.opacity = 1 if available else 0
+
+    def _fit_desc(self, *_):
+        from kivy.core.text import Label as CoreLabel
+
+        lbl = self.desc_label
+        lbl.text_size = (lbl.width, None)
+        height = 0
+        for text in self._desc_variants or [lbl.text]:
+            cl = CoreLabel(text=text, font_size=lbl.font_size, text_size=(lbl.width, None),
+                           halign="left")
+            cl.refresh()
+            height = max(height, cl.texture.height)
+        lbl.height = height
+
+    def on_touch_down(self, touch):
+        if not self.available:
+            return False
+        return super().on_touch_down(touch)
+
+    def on_press(self):
+        self.bg = theme.ACCENT_SOFT
+
+    def on_release(self):
+        self.bg = theme.CARD
+        self.target()
+
+    def on_touch_up(self, touch):
+        self.bg = theme.CARD
+        return super().on_touch_up(touch)
+
+
+def link_card(icon, title, desc, target):
+    """Carte qui ouvre un écran : icône, titre et description."""
+    card = ModeCard(None, icon=icon)
+    card.set_texts(title, desc)
+    card.target = target
+    return card
+
+
+class ExercisesScreen(ScrollScreen):
+    title = "Exercices de solfège"
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        c = self.content
+        c.add_widget(section("Lire et écrire les notes"))
+        self.task_choice = Segmented(options=[(READ, "Lecture"), (WRITE, "Écriture")],
+                                     value=app().settings_get("home_task", READ))
+        self.task_choice.bind(value=lambda _w, v: self._set_task(v))
+        c.add_widget(self.task_choice)
+        c.add_widget(link_card(
+            "path", "Parcours par notes repères",
+            "Apprenez les notes pas à pas : des repères d'abord, puis leurs voisines. Chaque "
+            "niveau se débloque quand le précédent est maîtrisé.",
+            lambda: app().open_path(self.task_choice.value)))
+        # Les cartes sont créées une fois pour toutes : passer de Lecture à Écriture ne fait
+        # que changer leurs textes (le défilement est grisé en écriture).
+        self.mode_cards = [ModeCard(mode, self.task_choice.value) for mode in MODES]
+        for card in self.mode_cards:
+            c.add_widget(card)
+
+        c.add_widget(section("Rythme et oreille"))
+        c.add_widget(link_card(
+            "tempo", "Lecture rythmique",
+            "Frappez les rythmes en mesure, sur le métronome : noires, blanches, croches, notes "
+            "pointées et silences.",
+            lambda: app().open_rhythm()))
+        c.add_widget(link_card(
+            "path", "Parcours à l'oreille",
+            "Reconnaissez une note jouée après le Do : trois notes d'abord, puis toute la gamme "
+            "et les touches noires.",
+            lambda: app().open_path(EAR)))
+
+        c.add_widget(section("Au piano"))
+        c.add_widget(link_card(
+            "piano", "Gammes et arpèges",
+            "Avec les doigtés de chaque main et le métronome. Une gamme est proposée chaque jour.",
+            lambda: app().go("scales")))
+
+    def _set_task(self, task):
+        app().settings_set("home_task", task)
+        for card in self.mode_cards:
+            card.set_task(task)

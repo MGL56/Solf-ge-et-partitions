@@ -35,6 +35,7 @@ theme.register_fonts()
 
 from solfege.ui.screens.daily import DailyScreen, mark_done  # noqa: E402
 from solfege.ui.screens.exercise import ExerciseScreen  # noqa: E402
+from solfege.ui.screens.exercises import ExercisesScreen  # noqa: E402
 from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
 from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
@@ -87,7 +88,8 @@ class PianoNotesApp(App):
         self._score_cache = (None, None)
 
         self.sm = ScreenManager(transition=FadeTransition(duration=0.12))
-        for screen in (HomeScreen(name="home"), SetupScreen(name="setup"),
+        for screen in (HomeScreen(name="home"), ExercisesScreen(name="exercises"),
+                       SetupScreen(name="setup"),
                        ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
                        StatsScreen(name="stats"), PlanScreen(name="plan"),
                        SettingsScreen(name="settings"), HelpScreen(name="help"),
@@ -179,9 +181,18 @@ class PianoNotesApp(App):
     def _pop(self):
         target = self.history.pop() if self.history else "home"
         if target in ("exercise", "results"):
-            target = "home"
-            self.history = []
+            self.back_to_hub()
+            return
         self.sm.current = target
+
+    def exercise_hub(self) -> str:
+        """Écran où revenir après un exercice : la rubrique Exercices si on en vient."""
+        return "exercises" if "exercises" in self.history else "home"
+
+    def back_to_hub(self):
+        hub = self.exercise_hub()
+        self.history = [] if hub == "home" else ["home"]
+        self.sm.current = hub
 
     def _on_keyboard(self, _window, key, *_):
         if key == 27:  # bouton retour Android / Échap
@@ -225,7 +236,7 @@ class PianoNotesApp(App):
         if self.daily_index is not None:
             self.back_to_daily()
         else:
-            self.go("home", history=False)
+            self.back_to_hub()
 
     def leave_practice(self):
         if self.daily_index is not None:
