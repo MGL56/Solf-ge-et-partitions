@@ -20,22 +20,32 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
 from solfege.core import library
+from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
+from solfege.core.musicxml import ScoreError
 from solfege.core.omr_client import OmrClient, OmrError
 from solfege.core.planning import PracticePlan
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
 from solfege.platform import display, reminders, sounds
+from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
 theme.register_fonts()
 
+from solfege.ui.screens.daily import DailyScreen, mark_done  # noqa: E402
 from solfege.ui.screens.exercise import ExerciseScreen  # noqa: E402
 from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
+from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
 from solfege.ui.screens.library import LibraryScreen  # noqa: E402
+from solfege.core.path import answers_task  # noqa: E402
+from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
+from solfege.ui.screens.pieces import NotebookScreen, PassageScreen, PiecesScreen  # noqa: E402
 from solfege.ui.screens.plan import PlanScreen  # noqa: E402
 from solfege.ui.screens.results import ResultsScreen  # noqa: E402
+from solfege.ui.screens.rhythm import RhythmScreen  # noqa: E402
+from solfege.ui.screens.scales import ScalePlayScreen, ScalesScreen  # noqa: E402
 from solfege.ui.screens.score import ScoreScreen  # noqa: E402
 from solfege.ui.screens.settings import SettingsScreen  # noqa: E402
 from solfege.ui.screens.setup import SetupScreen  # noqa: E402
@@ -59,6 +69,7 @@ class PianoNotesApp(App):
         self.data_dir = data_dir
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
+        self.note_input = NoteInput()  # clavier MIDI ou micro (Android)
         try:
             self.library.install_examples(os.path.join(theme.ROOT, "assets", "examples"))
         except OSError:
@@ -72,13 +83,20 @@ class PianoNotesApp(App):
         self._sound_pool = sounds.create_player()  # Android : faible latence
         self.plan = PracticePlan.from_dict(self.storage.get("plan"))
         self.history = []
+        self.daily_index = None  # étape de la séance guidée en cours
+        self._score_cache = (None, None)
 
         self.sm = ScreenManager(transition=FadeTransition(duration=0.12))
         for screen in (HomeScreen(name="home"), SetupScreen(name="setup"),
                        ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
                        StatsScreen(name="stats"), PlanScreen(name="plan"),
                        SettingsScreen(name="settings"), HelpScreen(name="help"),
-                       LibraryScreen(name="library"), ScoreScreen(name="score")):
+                       LibraryScreen(name="library"), ScoreScreen(name="score"),
+                       PathScreen(name="path"), RhythmScreen(name="rhythm"),
+                       ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
+                       PiecesScreen(name="pieces"), NotebookScreen(name="notebook"),
+                       PassageScreen(name="passage"), DailyScreen(name="daily"),
+                       InputTestScreen(name="input_test")):
             self.sm.add_widget(screen)
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
@@ -105,6 +123,7 @@ class PianoNotesApp(App):
             Clock.schedule_once(self._apply_insets, delay)
 
     def on_pause(self):
+        self.note_input.suspend()
         if self.sm.current == "score":
             player = self.sm.get_screen("score").player
             if player:
@@ -112,7 +131,14 @@ class PianoNotesApp(App):
         screen = self.sm.get_screen("exercise")
         if self.sm.current == "exercise" and screen.exercise is not None:
             screen.ask_pause()
+        if hasattr(self.sm.current_screen, "app_paused"):
+            self.sm.current_screen.app_paused()
         return True
+
+    def on_resume(self):
+        self.note_input.resume()
+        if hasattr(self.sm.current_screen, "app_resumed"):
+            self.sm.current_screen.app_resumed()
 
     def on_stop(self):
         self._stopping = True
@@ -146,6 +172,11 @@ class PianoNotesApp(App):
         if self.sm.current == "exercise":
             self.sm.get_screen("exercise").ask_pause()
             return
+        if hasattr(self.sm.current_screen, "ask_leave") and self.sm.current_screen.ask_leave():
+            return
+        self._pop()
+
+    def _pop(self):
         target = self.history.pop() if self.history else "home"
         if target in ("exercise", "results"):
             target = "home"
@@ -160,6 +191,56 @@ class PianoNotesApp(App):
             return True
         return False
 
+    def open_rhythm(self, cfg=None, history=True):
+        """Lecture rythmique : réglages, ou séance relancée directement avec ``cfg``."""
+        screen = self.sm.get_screen("rhythm")
+        self.go("rhythm", history=history)
+        if cfg:
+            screen.start(cfg)
+
+    def open_path(self, task="read"):
+        self.sm.get_screen("path").open(task)
+        self.go("path")
+
+    def open_scale(self, key, minutes=0):
+        self.sm.get_screen("scale_play").open(key, minutes)
+        self.go("scale_play")
+
+    def open_notebook(self, score_id):
+        self.sm.get_screen("notebook").open(score_id)
+        self.go("notebook")
+
+    def open_passage(self, passage_id, hand="both", minutes=0):
+        if not self.sm.get_screen("passage").open(passage_id, hand, minutes):
+            return False
+        self.go("passage")
+        return True
+
+    def back_to_daily(self):
+        self.history = ["home"]
+        self.sm.current = "daily"
+
+    def leave_exercise(self):
+        """Exercice abandonné : retour à la séance guidée si elle est en cours."""
+        if self.daily_index is not None:
+            self.back_to_daily()
+        else:
+            self.go("home", history=False)
+
+    def leave_practice(self):
+        if self.daily_index is not None:
+            self.back_to_daily()
+        else:
+            self._pop()
+
+    def finish_practice(self, mode, title, duration_s, started_at):
+        """Gamme ou passage travaillé au piano : compte dans le temps de pratique."""
+        self._save_session(SessionSummary(
+            mode=mode, config={"task": mode, "mode": mode, "title": title}, duration_s=duration_s,
+            answered=0, correct=0, errors=0, end_reason="count", score=0,
+            avg_response_ms=None), started_at)
+        self.leave_practice()
+
     def open_setup(self, mode, task="read"):
         self.sm.get_screen("setup").open(mode, task)
         self.go("setup")
@@ -170,21 +251,29 @@ class PianoNotesApp(App):
 
     def finish_exercise(self, summary, started_at):
         if summary.answered == 0:
-            self.go("home", history=False)
+            self.leave_exercise()
             return
         task = summary.config.get("task", "read")
         best_before = (self.storage.best_score(summary.mode, task=task)
                        if summary.mode == "tempo" else None)
+        reached_now = self._save_session(summary, started_at)
+        unlocked = (update_progress(answers_task(summary.config)) if summary.config.get("path")
+                    else [])
+        self.sm.get_screen("results").open(summary, best_before, reached_now, unlocked)
+        self.sm.current = "results"
+
+    def _save_session(self, summary, started_at) -> bool:
+        """Enregistre la séance ; vrai si l'objectif du jour vient d'être atteint."""
         today = date.today().isoformat()
         before = self.storage.minutes_by_day().get(today, 0.0)
         self.storage.save_session(summary, started_at)
+        if self.daily_index is not None and summary.end_reason != "quit":
+            mark_done(self.daily_index)
         after = self.storage.minutes_by_day().get(today, 0.0)
         goal = self.plan.goal_minutes
-        reached_now = before < goal <= after
         if after >= goal:
             reminders.mark_goal_reached(date.today())
-        self.sm.get_screen("results").open(summary, best_before, reached_now)
-        self.sm.current = "results"
+        return before < goal <= after
 
     # ---------------------------------------------------------- partitions
     def omr_configured(self) -> bool:
@@ -197,6 +286,20 @@ class PianoNotesApp(App):
     def open_score(self, score_id):
         self.sm.get_screen("score").open(score_id)
         self.go("score")
+
+    def load_score(self, score_id):
+        """Partition lue depuis la bibliothèque (la dernière est gardée), ``None`` si illisible."""
+        row = self.library.get(score_id)
+        if row is None:
+            return None
+        version = self.library.version(score_id)  # change si la partition est corrigée
+        if version is None or self._score_cache[0] != version:
+            try:
+                self._score_cache = (version, self.library.load(row))
+            except (ScoreError, OSError) as exc:
+                Logger.warning(f"Partitions: lecture impossible ({exc})")
+                return None
+        return self._score_cache[1]
 
     def start_conversion(self, score_id):
         """Envoie le PDF au serveur et suit la conversion dans un fil séparé."""
@@ -265,7 +368,8 @@ class PianoNotesApp(App):
 
     # ---------------------------------------------------------------- sons
     def prepare_sounds(self, midis):
-        jobs = [self.sounds.error, lambda: self.sounds.click(True), lambda: self.sounds.click(False)]
+        jobs = [self.sounds.error, self.sounds.countdown,
+                lambda: self.sounds.click(True), lambda: self.sounds.click(False)]
         jobs += [lambda m=m: self.sounds.note(m) for m in sorted(set(midis))]
         paths = []
         try:
@@ -316,10 +420,15 @@ class PianoNotesApp(App):
         self._play(lambda: self.sounds.note(midi))
 
     def play_error(self):
+        if self.note_input.source == MIC:
+            return  # le micro l'entendrait
         self._play(self.sounds.error)
 
     def play_click(self, accent=False):
         self._play(lambda: self.sounds.click(accent))
+
+    def play_countdown(self):
+        self._play(self.sounds.countdown)
 
 
 if __name__ == "__main__":

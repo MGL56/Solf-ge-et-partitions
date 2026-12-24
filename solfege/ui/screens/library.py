@@ -42,15 +42,17 @@ class ScoreCard(ButtonBehavior, Card):
         if status == lib.READY:
             parts = [f"{row['measures']} mesures" if row.get("measures") else "Prête"]
             if row.get("has_mscz"):
-                parts.append("fichier MuseScore")
+                parts.append("fichier .mscz")
             if row.get("has_audio"):
-                parts.append("son MuseScore")
+                parts.append("audio")
             text, color = " · ".join(parts), theme.MUTED
         elif status == lib.FAILED:
             text, color = f"Échec : {row.get('error') or 'erreur inconnue'}", theme.BAD
         else:
             text = STATUS_TEXT.get(status, status)
-            if row.get("progress"):
+            if status == lib.CONVERTING and row.get("progress"):
+                text = row["progress"]  # étape en cours, annoncée par le serveur
+            elif row.get("progress"):
                 text += f" ({row['progress']})"
             color = theme.ACCENT
         self.add_widget(label(text, size="13sp", color=color))
@@ -95,8 +97,8 @@ class LibraryScreen(ScrollScreen):
             c.add_widget(label(
                 "Aucune partition pour l'instant. Photographiez une partition imprimée "
                 "(pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
-                "MuseScore que vous pouvez écouter ici. Le serveur de conversion se règle avec l'engrenage, en haut "
-                "à droite.", size="14sp", color=theme.MUTED))
+                "que vous pouvez écouter ici. Le serveur de conversion se règle avec "
+                "l'engrenage, en haut à droite.", size="14sp", color=theme.MUTED))
         for row in rows:
             c.add_widget(ScoreCard(row, self._open))
 

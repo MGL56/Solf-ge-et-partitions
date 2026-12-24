@@ -38,7 +38,7 @@ def open_server_settings(on_close=None):
     card = Card()
     card.add_widget(_text("Serveur de conversion PDF", size="18sp", color=theme.INK, bold=True))
     card.add_widget(_text("Les PDF de partitions sont convertis par votre serveur "
-                          "(Audiveris), qui produit aussi le son MuseScore. "
+                          "(Audiveris), qui produit aussi le son. "
                           "Voir omr_server/README.md pour l'installer."))
     card.add_widget(_field("omr_url", "https://omr.exemple.fr"))
     card.add_widget(_field("omr_token", "Jeton d'accès", password=True))

@@ -3,7 +3,8 @@
 L'application envoie un PDF de partition, ou des photos (une par page), à ce
 serveur. Les photos sont d'abord préparées (`photo.py`, OpenCV) : éclairage
 aplani, inclinaison corrigée, portées redressées (lignes horizontales, barres
-de mesure verticales), puis assemblées en PDF. Le serveur reconnaît ensuite la partition avec
+de mesure verticales), puis assemblées en PDF. Un PDF aux grandes portées est réduit
+(interligne de 20 px), ce qui accélère nettement la reconnaissance. Le serveur reconnaît ensuite la partition avec
 [Audiveris](https://github.com/Audiveris/audiveris) (reconnaissance optique de
 musique), puis MuseScore 3 en tire un fichier MuseScore (`.mscz`), l'audio de la
 partition (`.ogg`, banque de sons MuseScore_General HQ) et l'instant de début de
@@ -96,7 +97,7 @@ Toutes les routes `/v1` exigent l'en-tête `Authorization: Bearer <OMR_TOKEN>`.
 | `GET` | `/health` | `{"ok": true}` (sans jeton) |
 | `GET` | `/v1/ping` | Vérifie le jeton |
 | `POST` | `/v1/jobs` | Champ multipart `file` = un PDF, un MusicXML (`.mxl`/`.musicxml`), ou plusieurs champs `file` de photos JPEG/PNG (20 au plus, une par page, dans l'ordre), et `tempo` facultatif (20–300, noires par minute : l'audio et le `.mscz` sont rendus à ce tempo). Renvoie `202 {"id", "status": "queued"}` |
-| `GET` | `/v1/jobs/{id}` | `status` : `queued` (avec `position`), `running`, `done` (avec `movements`) ou `failed` (avec `error`) |
+| `GET` | `/v1/jobs/{id}` | `status` : `queued` (avec `position`), `running` (avec `step` : `prepare`, `recognize` ou `render`, et `page`/`pages` pendant la reconnaissance), `done` (avec `movements`) ou `failed` (avec `error`) |
 | `GET` | `/v1/jobs/{id}/files/{n}.{mxl,musicxml,mscz,ogg,mpos}` | Fichiers du mouvement `n` |
 | `DELETE` | `/v1/jobs/{id}` | Supprime la conversion |
 

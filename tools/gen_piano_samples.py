@@ -126,7 +126,10 @@ def main():
         sys.exit("docker introuvable")
 
     # Mêmes notes que tools/gen_sounds.py : notes naturelles sur 3 octaves.
-    midis = sorted({n.midi for clef in CLEFS for n in note_range(clef, 3)})
+    naturals = [n.midi for clef in CLEFS for n in note_range(clef, 3)]
+    # Toutes les touches (noires comprises, pour les dièses et les bémols), avec un
+    # demi-ton de marge : mi bémol sous la note la plus grave, sol dièse au-dessus.
+    midis = list(range(min(naturals) - 1, max(naturals) + 2))
     with tempfile.TemporaryDirectory() as work:
         render(midis, args.image, work)
         shaped = {}

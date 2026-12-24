@@ -66,6 +66,14 @@ def click_samples(accent: bool = False) -> list[float]:
     return [math.sin(2 * math.pi * freq * i / RATE) * math.exp(-90 * i / RATE) for i in range(n)]
 
 
+def countdown_samples(duration: float = 0.16) -> list[float]:
+    """Bip rond du compte à rebours, distinct du clic sec du métronome. Sa hauteur est entre
+    deux notes (la5 et la#5) : le micro ne doit pas le prendre pour le piano."""
+    n = int(RATE * duration)
+    return [math.sin(2 * math.pi * 906 * i / RATE) * min(1.0, i / (RATE * 0.005))
+            * min(1.0, (n - i) / (RATE * 0.06)) for i in range(n)]
+
+
 class SoundCache:
     """Chemins des WAV : dossier embarqué d'abord, sinon génération en cache."""
 
@@ -92,3 +100,6 @@ class SoundCache:
 
     def click(self, accent: bool = False) -> str:
         return self._get(f"click_{int(accent)}.wav", lambda: click_samples(accent))
+
+    def countdown(self) -> str:
+        return self._get("countdown.wav", countdown_samples)

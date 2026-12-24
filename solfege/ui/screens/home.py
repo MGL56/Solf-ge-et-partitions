@@ -10,10 +10,11 @@ from kivy.uix.scrollview import ScrollView
 
 from ...core import planning
 from ...core.exercise import (
-    MODE_DESCRIPTIONS, MODE_TITLES, MODES, READ, WRITE, WRITE_DESCRIPTIONS, WRITE_MODES,
+    EAR, MODE_DESCRIPTIONS, MODE_TITLES, MODES, READ, WRITE, WRITE_DESCRIPTIONS, WRITE_MODES,
 )
 from .. import theme
-from ..widgets import Card, DotRow, LevelBar, ModeIcon, Segmented, app, secondary
+from ..widgets import Card, DotRow, LevelBar, ModeIcon, Segmented, app, primary, secondary
+from .daily import current_session
 from .base import french_date, label, section
 
 STATUS_STYLE = {
@@ -116,6 +117,25 @@ class ModeCard(ButtonBehavior, Card):
         return super().on_touch_up(touch)
 
 
+class NavTile(ButtonBehavior, Card):
+    """Tuile de navigation : icône au-dessus d'un court libellé."""
+
+    def __init__(self, icon, text, screen, **kw):
+        kw.setdefault("padding", (dp(4), dp(12), dp(4), dp(8)))
+        kw.setdefault("spacing", dp(6))
+        super().__init__(**kw)
+        self.screen = screen
+        self.add_widget(ModeIcon(kind=icon, pos_hint={"center_x": 0.5}))
+        self.add_widget(label(text, size="13sp", halign="center", height=dp(20)))
+        self.bind(state=self._update_bg)
+
+    def _update_bg(self, *_):
+        self.bg = theme.ACCENT_SOFT if self.state == "down" else theme.CARD
+
+    def on_release(self):
+        app().go(self.screen)
+
+
 class HomeScreen(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -132,10 +152,15 @@ class HomeScreen(Screen):
 
         scores_card = ModeCard(None, icon="score")
         scores_card.set_texts("Partitions : lire et écouter",
-                              "Importez une partition en PDF : elle est convertie pour MuseScore "
-                              "et jouée par MuseScore, avec un curseur qui suit la musique.")
+                              "Importez une partition en PDF : elle est convertie puis "
+                              "jouée, avec un curseur qui suit la musique.")
         scores_card.target = lambda: app().go("library")
         c.add_widget(scores_card)
+        pieces_card = ModeCard(None, icon="count")
+        pieces_card.set_texts("Apprendre une partition",
+                              "Passage par passage : main gauche, main droite, puis ensemble.")
+        pieces_card.target = lambda: app().go("pieces")
+        c.add_widget(pieces_card)
 
         # Objectif du jour et semaine
         self.goal_card = Card()
@@ -150,6 +175,8 @@ class HomeScreen(Screen):
         self.goal_card.add_widget(self.week)
         self.week_text = label("", size="13sp", color=theme.MUTED)
         self.goal_card.add_widget(self.week_text)
+        self.daily_button = primary("", lambda: app().go("daily"), height=dp(48))
+        self.goal_card.add_widget(self.daily_button)
         self.plan_button = secondary("Définir mon planning", lambda: app().go("plan"), height=dp(42))
         c.add_widget(self.goal_card)
 
@@ -161,6 +188,30 @@ class HomeScreen(Screen):
         self.cards = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(12))
         self.cards.bind(minimum_height=self.cards.setter("height"))
         c.add_widget(self.cards)
+        path_card = ModeCard(None, icon="path")
+        path_card.set_texts("Parcours par notes repères",
+                            "Apprenez les notes pas à pas : des repères d'abord, puis leurs "
+                            "voisines. Chaque niveau se débloque quand le précédent est maîtrisé.")
+        path_card.target = lambda: app().open_path(self.task_choice.value)
+        self.cards.add_widget(path_card)
+        ear_card = ModeCard(None, icon="path")
+        ear_card.set_texts("Parcours à l'oreille",
+                           "Reconnaissez une note jouée après le Do : trois notes d'abord, puis "
+                           "toute la gamme et les touches noires.")
+        ear_card.target = lambda: app().open_path(EAR)
+        self.cards.add_widget(ear_card)
+        rhythm_card = ModeCard(None, icon="tempo")
+        rhythm_card.set_texts("Lecture rythmique",
+                              "Frappez les rythmes en mesure, sur le métronome : noires, "
+                              "blanches, croches, notes pointées et silences.")
+        rhythm_card.target = lambda: app().open_rhythm()
+        self.cards.add_widget(rhythm_card)
+        scales_card = ModeCard(None, icon="path")
+        scales_card.set_texts("Gammes et arpèges",
+                              "Au piano, avec les doigtés de chaque main et le métronome. Une "
+                              "gamme est proposée chaque jour.")
+        scales_card.target = lambda: app().go("scales")
+        self.cards.add_widget(scales_card)
         # Les cartes sont créées une fois pour toutes : passer de Lecture à Écriture ne fait
         # que changer leurs textes (le défilement est grisé en écriture).
         self.mode_cards = [ModeCard(mode, READ) for mode in MODES]
@@ -168,10 +219,11 @@ class HomeScreen(Screen):
             self.cards.add_widget(card)
         self._fill_cards(self.task_choice.value)
 
-        nav = GridLayout(cols=3, spacing=dp(8), size_hint_y=None, height=dp(48))
-        nav.add_widget(secondary("Statistiques", lambda: app().go("stats")))
-        nav.add_widget(secondary("Planning", lambda: app().go("plan")))
-        nav.add_widget(secondary("Réglages", lambda: app().go("settings")))
+        nav = GridLayout(cols=3, spacing=dp(8), size_hint_y=None)
+        nav.bind(minimum_height=nav.setter("height"))
+        nav.add_widget(NavTile("stats", "Statistiques", "stats"))
+        nav.add_widget(NavTile("plan", "Planning", "plan"))
+        nav.add_widget(NavTile("settings", "Réglages", "settings"))
         c.add_widget(section("Suivi"))
         c.add_widget(nav)
 
@@ -193,6 +245,14 @@ class HomeScreen(Screen):
 
     def refresh(self):
         a = app()
+        a.daily_index = None
+        session = current_session()
+        if session is None:
+            self.daily_button.text = f"Séance guidée · {a.settings_get('daily_minutes', 15)} min"
+        else:
+            left = sum(1 for s in session["steps"] if not s["done"])
+            self.daily_button.text = (f"Continuer la séance · {left} étape{'s' if left > 1 else ''}"
+                                      if left else "Séance du jour terminée")
         today = date.today()
         self.date_label.text = french_date(today)
         plan = a.plan

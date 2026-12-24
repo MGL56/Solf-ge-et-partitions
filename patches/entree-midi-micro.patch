@@ -1,0 +1,952 @@
+diff --git a/main.py b/main.py
+index eebcab6..acfe178 100644
+--- a/main.py
++++ b/main.py
+@@ -26,6 +26,7 @@ from solfege.core.planning import PracticePlan
+ from solfege.core.storage import Storage
+ from solfege.core.synth import SoundCache
+ from solfege.platform import display, reminders, sounds
++from solfege.platform.note_input import NoteInput
+ from solfege.ui import theme
+ 
+ theme.register_fonts()
+@@ -61,6 +62,7 @@ class PianoNotesApp(App):
+         self.data_dir = data_dir
+         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
+         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
++        self.note_input = NoteInput()  # clavier MIDI ou micro (Android)
+         try:
+             self.library.install_examples(os.path.join(theme.ROOT, "assets", "examples"))
+         except OSError:
+diff --git a/README.md b/README.md
+index bea6d52..c144330 100644
+--- a/README.md
++++ b/README.md
+@@ -49,6 +49,9 @@ sur le téléphone. Seule la conversion des PDF de partitions passe par un serve
+   pointées et silences) à frapper sur la pulsation du métronome, après une mesure de
+   décompte ; chaque note passe en vert ou en rouge, écart moyen et précision en fin de
+   séance.
++- **Clavier MIDI et micro** (Réglages, « Répondre avec ») : jouer la réponse sur un clavier
++  MIDI branché en USB (aussi en lecture rythmique) ou sur un vrai piano, reconnu au micro
++  (détection de hauteur YIN en Java). Le son de l'appli est alors coupé.
+ - **Intervalles, accords, groupes** (lecture) : deux notes superposées dont on nomme
+   l'intervalle (de la seconde à l'octave), accords de trois notes (tierces superposées) à
+   jouer au clavier dans n'importe quel ordre, ou groupes de notes en mouvement mélodique
+@@ -125,6 +128,7 @@ solfege/core/                 logique sans interface, testée
+ solfege/platform/reminders.py pont pyjnius vers le receiver Android
+ solfege/platform/display.py   marges des barres système Android (insets)
+ solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
++solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
+ assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
+ assets/sounds/                sons des exercices (piano MuseScore, effets synthétisés), embarqués dans l'APK
+ tools/gen_piano_samples.py    rend les notes de assets/sounds avec MuseScore (image Docker du serveur)
+diff --git a/buildozer.spec b/buildozer.spec
+index 031dcdf..7e16135 100644
+--- a/buildozer.spec
++++ b/buildozer.spec
+@@ -32,7 +32,7 @@ android.allow_backup = True
+ 
+ # Notifications (Android 13+) et reprogrammation des rappels au démarrage.
+ # INTERNET : envoi des PDF au serveur de conversion (omr_server/).
+-android.permissions = POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, INTERNET
++android.permissions = POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, INTERNET, RECORD_AUDIO
+ 
+ # Code Java du receiver de rappels, et hook qui le déclare dans le manifeste.
+ android.add_src = android_src
+diff --git a/tests/test_reading.py b/tests/test_reading.py
+index 2270cbc..dc88ec5 100644
+--- a/tests/test_reading.py
++++ b/tests/test_reading.py
+@@ -90,3 +90,14 @@ def test_ear_answers_are_stored_apart(tmp_path):
+         ex.answer_key(q.note.step, q.note.alter, now=1.0)
+     st.save_session(ex.summary())
+     assert len(st.answer_rows(task=EAR)) == 2 and st.answer_rows(task="read") == []
++
++
++def test_midi_numbers_map_to_keys():
++    from solfege.platform.note_input import midi_to_key
++    from solfege.core.notes import Note
++    for text in ("C4", "A0", "B3", "E5"):
++        n = Note.parse(text)
++        assert midi_to_key(n.midi) == (n.step, 0)
++    assert midi_to_key(61) == (Note.parse("C4").step, 1)  # do#4 = touche noire après do4
++    step, alter = midi_to_key(70)
++    assert Note(step, alter).midi == 70
+diff --git a/tmp/claude-1000/s/777846745589/scratchpad/midi_before/tests/test_java.py b/tests/test_java.py
+new file mode 100644
+index 0000000..6080e4b
+--- /dev/null
++++ b/tests/test_java.py
+@@ -0,0 +1,20 @@
++"""Détection de hauteur du micro (Java, android_src/) : compilée et testée si un JDK est là."""
++import os
++import shutil
++import subprocess
++
++import pytest
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++SOURCES = [os.path.join(ROOT, "android_src", "org", "solfege", "pianonotes", f)
++           for f in ("PitchDetector.java", "NoteTracker.java")]
++
++
++@pytest.mark.skipif(not shutil.which("javac"), reason="pas de JDK")
++def test_pitch_detection(tmp_path):
++    test = os.path.join(ROOT, "tests", "java", "PitchTest.java")
++    subprocess.run(["javac", "-d", str(tmp_path), *SOURCES, test], check=True)
++    out = subprocess.run(["java", "-cp", str(tmp_path), "PitchTest"], capture_output=True,
++                         text=True)
++    assert out.returncode == 0, out.stdout + out.stderr
++    assert out.stdout.strip().endswith("OK")
+diff --git a/tmp/claude-1000/s/777846745589/scratchpad/midi_before/tests/java/PitchTest.java b/tests/java/PitchTest.java
+new file mode 100644
+index 0000000..222e953
+--- /dev/null
++++ b/tests/java/PitchTest.java
+@@ -0,0 +1,53 @@
++import org.solfege.pianonotes.NoteTracker;
++import org.solfege.pianonotes.PitchDetector;
++
++import java.util.Random;
++
++/** Tests de PitchDetector et NoteTracker (lancés par tests/test_java.py). */
++public class PitchTest {
++    static final int RATE = 22050, FRAME = 2048;
++
++    static double[] tone(int midi, double amp, Random rng) {
++        double f = 440 * Math.pow(2, (midi - 69) / 12.0);
++        double[] x = new double[FRAME];
++        double[] partials = {1.0, 0.6, 0.35, 0.2, 0.12, 0.08};
++        for (int i = 0; i < FRAME; i++) {
++            double t = (double) i / RATE, v = 0;
++            for (int k = 0; k < partials.length; k++) {
++                double fk = f * (k + 1) * Math.sqrt(1 + 0.0004 * (k + 1) * (k + 1));  // inharmonicité
++                if (fk < RATE / 2.0) v += partials[k] * Math.sin(2 * Math.PI * fk * t + k);
++            }
++            x[i] = amp * v / 2.3 + 0.002 * rng.nextGaussian();
++        }
++        return x;
++    }
++
++    static void check(boolean ok, String what) {
++        if (!ok) throw new AssertionError(what);
++    }
++
++    public static void main(String[] args) {
++        Random rng = new Random(1);
++        PitchDetector d = new PitchDetector(RATE, FRAME);
++        int wrong = 0;
++        for (int m = 36; m <= 96; m++) {  // Do2 … Do7
++            int got = PitchDetector.midi(d.frequency(tone(m, 0.3, rng)));
++            if (got != m) { wrong++; System.out.println("note " + m + " -> " + got); }
++        }
++        check(wrong == 0, wrong + " notes mal reconnues");
++        double[] noise = new double[FRAME];
++        for (int i = 0; i < FRAME; i++) noise[i] = 0.05 * rng.nextGaussian();
++        check(d.frequency(noise) == -1, "bruit : pas de hauteur");
++
++        NoteTracker t = new NoteTracker(0.01);
++        check(t.feed(0.2, 60) == -1, "une trame ne suffit pas");
++        check(t.feed(0.2, 60) == 60, "deux trames : note jouée");
++        check(t.feed(0.18, 60) == -1, "note tenue : une seule fois");
++        check(t.feed(0.4, 60) == 60, "note rejouée (nouvelle attaque, hauteur déjà stable)");
++        check(t.feed(0.38, 60) == -1, "puis tenue");
++        check(t.feed(0.3, 64) == -1 && t.feed(0.3, 64) == 64, "nouvelle note");
++        check(t.feed(0.001, -1) == -1, "silence");
++        check(t.feed(0.2, 64) == -1 && t.feed(0.2, 64) == 64, "après un silence");
++        System.out.println("OK");
++    }
++}
+diff --git a/tmp/claude-1000/s/777846745589/scratchpad/midi_before/solfege/platform/note_input.py b/solfege/platform/note_input.py
+new file mode 100644
+index 0000000..c6e6287
+--- /dev/null
++++ b/solfege/platform/note_input.py
+@@ -0,0 +1,139 @@
++"""Répondre en jouant sur un vrai instrument : clavier MIDI ou micro (Android).
++
++``NoteInput.poll()`` renvoie les notes jouées depuis le dernier appel (numéros MIDI).
++Côté Java : ``MidiInput`` (clavier USB ou Bluetooth) et ``MicInput`` (détection de hauteur
++YIN). Sur ordinateur, rien n'est disponible : on répond à l'écran.
++"""
++from __future__ import annotations
++
++from typing import Callable, Optional
++
++from kivy.clock import Clock
++from kivy.logger import Logger
++from kivy.utils import platform
++
++IS_ANDROID = platform == "android"
++SCREEN, MIDI, MIC = "screen", "midi", "mic"
++SOURCES = {SCREEN: "Écran", MIDI: "Clavier MIDI", MIC: "Micro"}
++PACKAGE = "org.solfege.pianonotes"
++
++
++def _activity():
++    from jnius import autoclass  # type: ignore
++
++    return autoclass("org.kivy.android.PythonActivity").mActivity
++
++
++def midi_to_key(midi: int) -> tuple[int, int]:
++    """Numéro MIDI → touche ``(degré de la blanche, 0)`` ou noire ``(degré dessous, 1)``."""
++    letters = {0: (0, 0), 1: (0, 1), 2: (1, 0), 3: (1, 1), 4: (2, 0), 5: (3, 0), 6: (3, 1),
++               7: (4, 0), 8: (4, 1), 9: (5, 0), 10: (5, 1), 11: (6, 0)}
++    letter, alter = letters[midi % 12]
++    return (midi // 12 - 1) * 7 + letter, alter
++
++
++class NoteInput:
++    def __init__(self):
++        self.source = SCREEN
++        self._java = None
++
++    @property
++    def available(self) -> bool:
++        return IS_ANDROID
++
++    def start(self, source: str, on_status: Optional[Callable[[str], None]] = None):
++        """Démarre la source ; ``on_status`` reçoit un message à afficher (ou "")."""
++        self.stop()
++        self.source = source
++        say = on_status or (lambda _msg: None)
++        if source == SCREEN:
++            return
++        if not IS_ANDROID:
++            say("Clavier MIDI et micro : sur le téléphone seulement.")
++            self.source = SCREEN
++            return
++        try:
++            from jnius import autoclass  # type: ignore
++
++            if source == MIDI:
++                self._java = autoclass(f"{PACKAGE}.MidiInput")
++                activity = _activity()
++                if not self._java.available(activity):
++                    say("Ce téléphone ne gère pas le MIDI.")
++                    self.source, self._java = SCREEN, None
++                    return
++                self._java.start(activity)
++                Clock.schedule_once(lambda *_: say(self.status()), 1.0)
++            else:
++                self._java = autoclass(f"{PACKAGE}.MicInput")
++                self._with_mic_permission(lambda ok: self._start_mic(ok, say))
++        except Exception as exc:  # pyjnius, classe absente…
++            Logger.warning(f"Entrée {source} : {exc}")
++            say("Entrée indisponible.")
++            self.source, self._java = SCREEN, None
++
++    def _with_mic_permission(self, then: Callable[[bool], None]):
++        from android.permissions import Permission, check_permission, request_permissions  # type: ignore
++
++        if check_permission(Permission.RECORD_AUDIO):
++            then(True)
++            return
++
++        def done(_perms, grants):
++            Clock.schedule_once(lambda *_: then(bool(grants and grants[0])), 0)
++
++        request_permissions([Permission.RECORD_AUDIO], done)
++
++    def request_mic_permission(self, on_status: Callable[[str], None]):
++        """Demande l'accès au micro (depuis les réglages, pas en plein exercice)."""
++        if not IS_ANDROID:
++            on_status("Micro : sur le téléphone seulement.")
++            return
++        self._with_mic_permission(lambda ok: on_status(
++            "Micro autorisé : jouez sur votre piano près du téléphone." if ok else
++            "Micro refusé : autorisez-le dans les réglages d'Android."))
++
++    def _start_mic(self, granted: bool, say):
++        if self.source != MIC or self._java is None:
++            return
++        if not granted:
++            say("Micro refusé : autorisez-le dans les réglages d'Android.")
++            self.source, self._java = SCREEN, None
++            return
++        if self._java.start():
++            say("Micro : jouez la note sur votre piano.")
++        else:
++            say("Micro indisponible.")
++            self.source, self._java = SCREEN, None
++
++    def status(self) -> str:
++        if self.source == MIDI and self._java is not None:
++            name = self._java.deviceName()
++            return f"Clavier MIDI : {name}" if name else "Branchez un clavier MIDI (USB)."
++        if self.source == MIC and self._java is not None:
++            return "Micro : jouez la note sur votre piano."
++        return ""
++
++    def poll(self) -> list[int]:
++        if self._java is None:
++            return []
++        notes = []
++        for _ in range(16):
++            n = self._java.poll()
++            if n < 0:
++                break
++            notes.append(n)
++        return notes
++
++    def stop(self):
++        if self._java is not None:
++            try:
++                self._java.stop()
++            except Exception as exc:  # appareil déjà parti
++                Logger.warning(f"Entrée : arrêt ({exc})")
++        self._java = None
++        self.source = SCREEN
++
++    def mute_app_notes(self) -> bool:
++        """Le vrai instrument sonne déjà (et le micro entendrait le son de l'appli)."""
++        return self.source in (MIDI, MIC)
+diff --git a/solfege/ui/screens/settings.py b/solfege/ui/screens/settings.py
+index 8031e50..5b5c216 100644
+--- a/solfege/ui/screens/settings.py
++++ b/solfege/ui/screens/settings.py
+@@ -1,5 +1,14 @@
+ 
+ from ...core.notes import NAMINGS
++from ...platform.note_input import MIC, MIDI, SCREEN, SOURCES
++
++INPUT_HELP = {
++    SCREEN: "On répond sur le clavier de l'écran.",
++    MIDI: "Branchez un clavier MIDI (câble USB-OTG) : les notes jouées répondent, y compris "
++          "en lecture rythmique. Le son de l'appli est coupé, votre clavier sonne déjà.",
++    MIC: "Jouez sur votre piano près du téléphone : la note est reconnue au son. Dans un "
++         "endroit calme ; pas pour l'oreille ni le rythme.",
++}
+ from .. import theme
+ from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
+ from .base import ScrollScreen, label, section
+@@ -34,6 +43,22 @@ class SettingsScreen(ScrollScreen):
+             card.add_widget(row)
+         c.add_widget(card)
+ 
++        card = Card()
++        card.add_widget(section("Répondre avec"))
++        source = Segmented(options=list(SOURCES.items()), value=a.settings_get("input", SCREEN))
++        card.add_widget(source)
++        info = label(INPUT_HELP[source.value], size="13sp", color=theme.MUTED)
++        card.add_widget(info)
++
++        def choose(_w, value):
++            a.settings_set("input", value)
++            info.text = INPUT_HELP[value]
++            if value == MIC:  # demande la permission tout de suite, pas en plein exercice
++                a.note_input.request_mic_permission(lambda msg: setattr(info, "text", msg))
++
++        source.bind(value=choose)
++        c.add_widget(card)
++
+         card = Card()
+         card.add_widget(section("Écriture : validation"))
+         card.add_widget(label("Temps pour ajuster la note avant qu'elle compte. Touchez la portée pour "
+diff --git a/solfege/ui/screens/exercise.py b/solfege/ui/screens/exercise.py
+index 97153e5..01ea7e5 100644
+--- a/solfege/ui/screens/exercise.py
++++ b/solfege/ui/screens/exercise.py
+@@ -32,6 +32,7 @@ from ...core.notes import (
+ from ...core.keys import displayed_accidentals
+ from ...core.mastery import mastery_weights, note_mastery
+ from ...core.score_drill import extract, generator_for
++from ...platform.note_input import MIC, SCREEN, midi_to_key
+ from ...core.path import TRACKS_BY_KEY, landmark_hint, level_notes, practice_weights
+ from .. import theme
+ from ..keyboard import PianoKeyboard
+@@ -324,12 +325,19 @@ class ExerciseScreen(Screen):
+         self.lives.dots = []
+         self.bar.color = theme.ACCENT
+         self._update_header()
++        # Répondre sur un vrai instrument (lecture au clavier seulement ; pas de micro pour
++        # l'oreille, il entendrait la note jouée par l'appli).
++        source = a.settings_get("input", SCREEN)
++        if self.writing or config.content == INTERVALS or (source == MIC and config.content == EAR):
++            source = SCREEN
++        a.note_input.start(source, on_status=lambda msg: self._say(msg))
+         self._countdown(3)
+ 
+     def _countdown(self, n):
+         if self.exercise is None:
+             return  # abandonné pendant le décompte
+         if n == 0:
++            app().note_input.poll()  # notes jouées pendant le décompte : ignorées
+             self.overlay.text = ""
+             self.keyboard.enabled = True
+             self.exercise.start()
+@@ -341,6 +349,7 @@ class ExerciseScreen(Screen):
+ 
+     def on_leave(self, *_):
+         self._stop_clock()
++        app().note_input.stop()
+ 
+     def _stop_clock(self):
+         if self._event is not None:
+@@ -348,8 +357,10 @@ class ExerciseScreen(Screen):
+             self._event = None
+ 
+     # ----------------------------------------------------------------- jeu
+-    def on_answer(self, step, alter=0):
+-        """Touche appuyée : ``(step, 0)`` blanche, ``(step, 1)`` noire (dièse de ``step``)."""
++    def on_answer(self, step, alter=0, external=False):
++        """Touche appuyée : ``(step, 0)`` blanche, ``(step, 1)`` noire (dièse de ``step``).
++
++        ``external`` : note jouée sur un vrai instrument (il sonne déjà : l'appli se tait)."""
+         ex = self.exercise
+         if ex is None or ex.finished:
+             return
+@@ -367,7 +378,7 @@ class ExerciseScreen(Screen):
+             return
+         if ev.kind == "partial":  # accord : une note de plus, il en reste à trouver
+             self.keyboard.flash((step, alter), theme.GOOD)
+-            self._sound(Note(step, alter).midi)
++            self._sound(external, Note(step, alter).midi)
+             self.feedback.text = ""
+             self.render(force=True)
+             return
+@@ -375,9 +386,9 @@ class ExerciseScreen(Screen):
+             self.keyboard.flash((step, alter), theme.GOOD)
+             if ev.question.others:
+                 for n in ev.question.notes:
+-                    self._sound(n.midi)
++                    self._sound(external, n.midi)
+             else:
+-                self._sound(target.midi)
++                self._sound(external, target.midi)
+             self.feedback.text = ""
+         else:
+             self.keyboard.flash((step, alter), theme.BAD)
+@@ -385,7 +396,7 @@ class ExerciseScreen(Screen):
+             pressed = spell(Note(step, alter), target)
+             if not exact:
+                 pressed = self._pressed_note(pressed, target)
+-            self._sound(pressed.midi)
++            self._sound(external, pressed.midi)
+             given = pressed.label(naming) if exact else pressed.name(naming)
+             expected = target.label(naming) if exact else target.name(naming)
+             detail = ""
+@@ -403,8 +414,9 @@ class ExerciseScreen(Screen):
+         self.render()
+         self._check_end()
+ 
+-    def _sound(self, midi):
+-        app().play_note(midi)
++    def _sound(self, external, midi):
++        if not external:
++            app().play_note(midi)
+ 
+     def on_interval(self, size):
+         ex = self.exercise
+@@ -599,6 +611,9 @@ class ExerciseScreen(Screen):
+         ex = self.exercise
+         if ex is None or ex.paused:
+             return
++        for midi in app().note_input.poll():  # notes jouées sur le clavier MIDI ou au micro
++            if self.exercise is not None and not self.exercise.finished:
++                self.on_answer(*midi_to_key(midi), external=True)
+         for ev in ex.update():
+             app().play_error()
+             name = ev.question.note.name(app().naming)
+diff --git a/solfege/ui/screens/rhythm.py b/solfege/ui/screens/rhythm.py
+index 79cdcc5..efa71d9 100644
+--- a/solfege/ui/screens/rhythm.py
++++ b/solfege/ui/screens/rhythm.py
+@@ -15,6 +15,7 @@ from kivy.uix.screenmanager import Screen
+ from kivy.uix.scrollview import ScrollView
+ 
+ from ...core.exercise import SessionSummary
++from ...platform.note_input import MIDI, SCREEN
+ from ...core.rhythm import (
+     BEATS_PER_MEASURE, LEVEL_TITLES, RhythmPage, grade, make_measure, tolerance,
+ )
+@@ -124,6 +125,9 @@ class RhythmScreen(Screen):
+         self.started_at = datetime.now()
+         self.started = time.monotonic()
+         self._build_run()
++        # Clavier MIDI : chaque note jouée vaut une frappe (le micro serait trop lent).
++        a.note_input.start(MIDI if a.settings_get("input", SCREEN) == MIDI else SCREEN,
++                           on_status=lambda msg: setattr(self.feedback, "text", msg))
+         self._next_page()
+         self._event = Clock.schedule_interval(self._tick, 1 / 120)
+ 
+@@ -171,6 +175,8 @@ class RhythmScreen(Screen):
+         if page is None:
+             return
+         now = time.monotonic()
++        for _ in app().note_input.poll():
++            self._tap(now)
+         t = now - self.t0
+         if t < 0:
+             return
+@@ -212,6 +218,7 @@ class RhythmScreen(Screen):
+         self._next_page()
+ 
+     def _stop(self):
++        app().note_input.stop()
+         if self._event is not None:
+             self._event.cancel()
+             self._event = None
+diff --git a/tmp/claude-1000/s/777846745589/scratchpad/midi_before/android_src/org/solfege/pianonotes/NoteTracker.java b/android_src/org/solfege/pianonotes/NoteTracker.java
+new file mode 100644
+index 0000000..e3a2e91
+--- /dev/null
++++ b/android_src/org/solfege/pianonotes/NoteTracker.java
+@@ -0,0 +1,54 @@
++package org.solfege.pianonotes;
++
++/**
++ * Transforme une suite de trames (niveau, note détectée) en notes jouées.
++ *
++ * Une note n'est retenue que si la même hauteur est détectée sur deux trames de suite.
++ * Une note tenue ne compte qu'une fois ; elle compte de nouveau si elle est rejouée
++ * (nouvelle attaque : le niveau remonte nettement) ou après un silence.
++ * Sans dépendance à Android (testable sur ordinateur).
++ */
++public final class NoteTracker {
++
++    private final double silence;
++    private int lastNote = -1;
++    private int candidate = -1;
++    private int count = 0;
++    private double previous = 0;
++    private boolean armed = true;
++
++    public NoteTracker(double silence) {
++        this.silence = silence;
++    }
++
++    /** Renvoie le numéro MIDI d'une note qui vient d'être jouée, ou -1. */
++    public int feed(double level, int midi) {
++        if (level < silence) {
++            lastNote = -1;
++            candidate = -1;
++            count = 0;
++            previous = level;
++            armed = true;
++            return -1;
++        }
++        if (level > previous * 1.6 && level > silence * 2) {
++            armed = true;  // nouvelle attaque
++        }
++        previous = level;
++        if (midi < 0) {
++            return -1;
++        }
++        if (midi == candidate) {
++            count++;
++        } else {
++            candidate = midi;
++            count = 1;
++        }
++        if (count >= 2 && (midi != lastNote || armed)) {
++            lastNote = midi;
++            armed = false;
++            return midi;
++        }
++        return -1;
++    }
++}
+diff --git a/tmp/claude-1000/s/777846745589/scratchpad/midi_before/android_src/org/solfege/pianonotes/PitchDetector.java b/android_src/org/solfege/pianonotes/PitchDetector.java
+new file mode 100644
+index 0000000..c247e88
+--- /dev/null
++++ b/android_src/org/solfege/pianonotes/PitchDetector.java
+@@ -0,0 +1,90 @@
++package org.solfege.pianonotes;
++
++/**
++ * Détection de la hauteur d'un son (algorithme YIN, de Cheveigné et Kawahara, 2002).
++ *
++ * Sans dépendance à Android : testable sur ordinateur (voir tests/java/). Utilisé par
++ * MicInput pour reconnaître la note jouée sur un vrai piano.
++ */
++public final class PitchDetector {
++
++    private final int rate;
++    private final int size;
++    private final double threshold;
++    private final double[] diff;
++
++    public PitchDetector(int rate, int size) {
++        this(rate, size, 0.15);
++    }
++
++    public PitchDetector(int rate, int size, double threshold) {
++        this.rate = rate;
++        this.size = size;
++        this.threshold = threshold;
++        this.diff = new double[size / 2];
++    }
++
++    /** Fréquence fondamentale (Hz) d'une trame de {@code size} échantillons, ou -1. */
++    public double frequency(double[] x) {
++        int half = size / 2;
++        int tauMin = Math.max(2, rate / 2200);  // au-dessus du do7 : ignoré
++        int tauMax = Math.min(half - 1, rate / 26);  // sous le la0 : ignoré
++        // Fonction de différence.
++        for (int tau = 1; tau < half; tau++) {
++            double sum = 0;
++            for (int i = 0; i < half; i++) {
++                double d = x[i] - x[i + tau];
++                sum += d * d;
++            }
++            diff[tau] = sum;
++        }
++        // Différence normalisée par sa moyenne cumulée.
++        diff[0] = 1;
++        double running = 0;
++        for (int tau = 1; tau < half; tau++) {
++            running += diff[tau];
++            diff[tau] = running == 0 ? 1 : diff[tau] * tau / running;
++        }
++        // Premier creux sous le seuil.
++        int best = -1;
++        for (int tau = tauMin; tau <= tauMax; tau++) {
++            if (diff[tau] < threshold) {
++                while (tau + 1 <= tauMax && diff[tau + 1] < diff[tau]) {
++                    tau++;
++                }
++                best = tau;
++                break;
++            }
++        }
++        if (best < 0) {
++            return -1;
++        }
++        // Interpolation parabolique autour du creux.
++        double t = best;
++        if (best > 1 && best < half - 1) {
++            double a = diff[best - 1], b = diff[best], c = diff[best + 1];
++            double den = a + c - 2 * b;
++            if (den != 0) {
++                t = best + (a - c) / (2 * den);
++            }
++        }
++        return rate / t;
++    }
++
++    /** Numéro MIDI le plus proche d'une fréquence (la4 = 440 Hz = 69), ou -1. */
++    public static int midi(double frequency) {
++        if (frequency <= 0) {
++            return -1;
++        }
++        return (int) Math.round(69 + 12 * Math.log(frequency / 440.0) / Math.log(2));
++    }
++
++    /** Niveau (moyenne quadratique) d'une trame, entre 0 et 1. */
++    public static double rms(double[] x) {
++        double sum = 0;
++        for (double v : x) {
++            sum += v * v;
++        }
++        return Math.sqrt(sum / x.length);
++    }
++}
+diff --git a/tmp/claude-1000/s/777846745589/scratchpad/midi_before/android_src/org/solfege/pianonotes/MidiInput.java b/android_src/org/solfege/pianonotes/MidiInput.java
+new file mode 100644
+index 0000000..c93e8c4
+--- /dev/null
++++ b/android_src/org/solfege/pianonotes/MidiInput.java
+@@ -0,0 +1,175 @@
++package org.solfege.pianonotes;
++
++import android.content.Context;
++import android.content.pm.PackageManager;
++import android.media.midi.MidiDevice;
++import android.media.midi.MidiDeviceInfo;
++import android.media.midi.MidiManager;
++import android.media.midi.MidiOutputPort;
++import android.media.midi.MidiReceiver;
++import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
++
++import java.io.IOException;
++import java.util.concurrent.ConcurrentLinkedQueue;
++
++/**
++ * Clavier MIDI (USB, ou Bluetooth déjà appairé) : les notes appuyées (numéros MIDI)
++ * arrivent dans une file que Python vide avec {@link #poll()}.
++ *
++ * Le premier appareil qui a un port de sortie est ouvert ; un clavier branché plus tard
++ * est ouvert dès son arrivée, et fermé s'il est débranché.
++ */
++public final class MidiInput {
++
++    private static final ConcurrentLinkedQueue<Integer> QUEUE = new ConcurrentLinkedQueue<>();
++    private static MidiManager manager;
++    private static MidiManager.DeviceCallback callback;
++    private static MidiDevice device;
++    private static MidiOutputPort port;
++    private static volatile String deviceName = "";
++    private static Handler handler;
++
++    private MidiInput() {
++    }
++
++    public static boolean available(Context context) {
++        return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MIDI);
++    }
++
++    public static synchronized void start(Context context) {
++        if (manager != null || !available(context)) {
++            return;
++        }
++        manager = (MidiManager) context.getSystemService(Context.MIDI_SERVICE);
++        if (manager == null) {
++            return;
++        }
++        handler = new Handler(Looper.getMainLooper());
++        callback = new MidiManager.DeviceCallback() {
++            @Override
++            public void onDeviceAdded(MidiDeviceInfo info) {
++                open(info);
++            }
++
++            @Override
++            public void onDeviceRemoved(MidiDeviceInfo info) {
++                if (device != null && device.getInfo().getId() == info.getId()) {
++                    close();
++                }
++            }
++        };
++        manager.registerDeviceCallback(callback, handler);
++        for (MidiDeviceInfo info : manager.getDevices()) {
++            if (open(info)) {
++                break;
++            }
++        }
++    }
++
++    public static synchronized void stop() {
++        if (manager != null && callback != null) {
++            manager.unregisterDeviceCallback(callback);
++        }
++        close();
++        manager = null;
++        callback = null;
++    }
++
++    /** Nom du clavier ouvert, ou chaîne vide. */
++    public static String deviceName() {
++        return deviceName;
++    }
++
++    /** Prochaine note appuyée (numéro MIDI), ou -1 s'il n'y en a pas. */
++    public static int poll() {
++        Integer v = QUEUE.poll();
++        return v == null ? -1 : v;
++    }
++
++    private static synchronized boolean open(MidiDeviceInfo info) {
++        if (port != null || manager == null || info.getOutputPortCount() == 0) {
++            return false;
++        }
++        manager.openDevice(info, opened -> {
++            if (opened == null) {
++                return;
++            }
++            synchronized (MidiInput.class) {
++                if (port != null) {  // un autre clavier a été ouvert entre-temps
++                    try {
++                        opened.close();
++                    } catch (IOException ignored) {
++                        // rien à faire
++                    }
++                    return;
++                }
++                device = opened;
++                port = opened.openOutputPort(0);
++                if (port != null) {
++                    port.connect(new NoteReceiver());
++                    deviceName = name(info);
++                }
++            }
++        }, handler);
++        return true;
++    }
++
++    private static synchronized void close() {
++        try {
++            if (port != null) {
++                port.close();
++            }
++            if (device != null) {
++                device.close();
++            }
++        } catch (IOException ignored) {
++            // appareil déjà parti
++        }
++        port = null;
++        device = null;
++        deviceName = "";
++    }
++
++    private static String name(MidiDeviceInfo info) {
++        Bundle p = info.getProperties();
++        String n = p.getString(MidiDeviceInfo.PROPERTY_PRODUCT);
++        if (n == null) {
++            n = p.getString(MidiDeviceInfo.PROPERTY_NAME);
++        }
++        return n == null ? "Clavier MIDI" : n;
++    }
++
++    /** Lit les messages « note on » (statut courant compris) ; vélocité 0 = note off. */
++    static final class NoteReceiver extends MidiReceiver {
++        private int status = 0;
++        private int data1 = -1;
++
++        @Override
++        public void onSend(byte[] msg, int offset, int count, long timestamp) {
++            for (int i = offset; i < offset + count; i++) {
++                int b = msg[i] & 0xFF;
++                if (b >= 0xF8) {
++                    continue;  // horloge, active sensing… (temps réel)
++                }
++                if (b >= 0x80) {
++                    status = b < 0xF0 ? b : 0;
++                    data1 = -1;
++                    continue;
++                }
++                if ((status & 0xF0) != 0x90) {
++                    continue;
++                }
++                if (data1 < 0) {
++                    data1 = b;
++                } else {
++                    if (b > 0) {
++                        QUEUE.add(data1);
++                    }
++                    data1 = -1;
++                }
++            }
++        }
++    }
++}
+diff --git a/tmp/claude-1000/s/777846745589/scratchpad/midi_before/android_src/org/solfege/pianonotes/MicInput.java b/android_src/org/solfege/pianonotes/MicInput.java
+new file mode 100644
+index 0000000..17d5b8e
+--- /dev/null
++++ b/android_src/org/solfege/pianonotes/MicInput.java
+@@ -0,0 +1,119 @@
++package org.solfege.pianonotes;
++
++import android.media.AudioFormat;
++import android.media.AudioRecord;
++import android.media.MediaRecorder;
++
++import java.util.concurrent.ConcurrentLinkedQueue;
++
++/**
++ * Micro : reconnaît les notes jouées sur un vrai piano.
++ *
++ * Un fil lit le micro (22 050 Hz, mono), analyse des trames de 2048 échantillons toutes les
++ * 1024 (≈ 46 ms) avec PitchDetector et NoteTracker, et met les notes jouées (numéros MIDI)
++ * dans une file que Python vide avec {@link #poll()}. La permission RECORD_AUDIO doit
++ * avoir été accordée avant {@link #start()}.
++ */
++public final class MicInput {
++
++    private static final int RATE = 22050;
++    private static final int FRAME = 2048;
++    private static final int HOP = 1024;
++    private static final double SILENCE = 0.01;
++
++    private static final ConcurrentLinkedQueue<Integer> QUEUE = new ConcurrentLinkedQueue<>();
++    private static volatile boolean running = false;
++    private static AudioRecord record;
++    private static Thread thread;
++
++    private MicInput() {
++    }
++
++    public static synchronized boolean start() {
++        if (running) {
++            return true;
++        }
++        int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO,
++                AudioFormat.ENCODING_PCM_16BIT);
++        try {
++            record = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE,
++                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
++                    Math.max(min, FRAME * 4));
++        } catch (RuntimeException e) {  // permission refusée, micro occupé…
++            record = null;
++            return false;
++        }
++        if (record.getState() != AudioRecord.STATE_INITIALIZED) {
++            record.release();
++            record = null;
++            return false;
++        }
++        QUEUE.clear();
++        running = true;
++        record.startRecording();
++        thread = new Thread(MicInput::loop, "MicInput");
++        thread.start();
++        return true;
++    }
++
++    public static synchronized void stop() {
++        running = false;
++        if (thread != null) {
++            try {
++                thread.join(500);
++            } catch (InterruptedException ignored) {
++                Thread.currentThread().interrupt();
++            }
++            thread = null;
++        }
++        if (record != null) {
++            try {
++                record.stop();
++            } catch (IllegalStateException ignored) {
++                // déjà arrêté
++            }
++            record.release();
++            record = null;
++        }
++    }
++
++    public static boolean isRunning() {
++        return running;
++    }
++
++    /** Prochaine note jouée (numéro MIDI), ou -1 s'il n'y en a pas. */
++    public static int poll() {
++        Integer v = QUEUE.poll();
++        return v == null ? -1 : v;
++    }
++
++    private static void loop() {
++        PitchDetector detector = new PitchDetector(RATE, FRAME);
++        NoteTracker tracker = new NoteTracker(SILENCE);
++        short[] hop = new short[HOP];
++        double[] frame = new double[FRAME];
++        while (running) {
++            int read = 0;
++            while (read < HOP && running) {
++                int n = record.read(hop, read, HOP - read);
++                if (n <= 0) {
++                    break;
++                }
++                read += n;
++            }
++            if (read < HOP) {
++                continue;
++            }
++            System.arraycopy(frame, HOP, frame, 0, FRAME - HOP);
++            for (int i = 0; i < HOP; i++) {
++                frame[FRAME - HOP + i] = hop[i] / 32768.0;
++            }
++            double level = PitchDetector.rms(frame);
++            int midi = level < SILENCE ? -1 : PitchDetector.midi(detector.frequency(frame));
++            int played = tracker.feed(level, midi);
++            if (played >= 21 && played <= 108) {
++                QUEUE.add(played);
++            }
++        }
++    }
++}

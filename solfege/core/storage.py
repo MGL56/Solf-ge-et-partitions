@@ -33,7 +33,9 @@ CREATE TABLE IF NOT EXISTS answers (
     correct INTEGER NOT NULL,
     response_ms REAL,
     wrong_given INTEGER,
-    task TEXT NOT NULL DEFAULT 'read'
+    task TEXT NOT NULL DEFAULT 'read',
+    note_alter INTEGER NOT NULL DEFAULT 0,
+    wrong_alter INTEGER
 );
 CREATE INDEX IF NOT EXISTS answers_note ON answers(clef, step);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -55,6 +57,51 @@ CREATE TABLE IF NOT EXISTS scores (
     audio_error TEXT,
     audio_tempo INTEGER
 );
+CREATE TABLE IF NOT EXISTS scale_log (
+    id INTEGER PRIMARY KEY,
+    day TEXT NOT NULL,
+    item TEXT NOT NULL,
+    hands TEXT NOT NULL,
+    octaves INTEGER NOT NULL,
+    bpm INTEGER NOT NULL,
+    rating INTEGER NOT NULL,
+    duration_s REAL NOT NULL,
+    due TEXT NOT NULL,
+    interval_days INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS scale_log_item ON scale_log(item);
+CREATE TABLE IF NOT EXISTS pieces (
+    score_id INTEGER PRIMARY KEY REFERENCES scores(id) ON DELETE CASCADE,
+    target_bpm INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    hands TEXT
+);
+CREATE TABLE IF NOT EXISTS passages (
+    id INTEGER PRIMARY KEY,
+    score_id INTEGER NOT NULL REFERENCES pieces(score_id) ON DELETE CASCADE,
+    first INTEGER NOT NULL,
+    last INTEGER NOT NULL,
+    name TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS passage_hands (
+    passage_id INTEGER NOT NULL REFERENCES passages(id) ON DELETE CASCADE,
+    hand TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    bpm INTEGER NOT NULL,
+    due TEXT NOT NULL,
+    interval_days INTEGER NOT NULL,
+    PRIMARY KEY (passage_id, hand)
+);
+CREATE TABLE IF NOT EXISTS passage_log (
+    id INTEGER PRIMARY KEY,
+    passage_id INTEGER NOT NULL REFERENCES passages(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    bpm INTEGER NOT NULL,
+    rating INTEGER NOT NULL,
+    duration_s REAL NOT NULL,
+    hand TEXT NOT NULL DEFAULT 'both'
+);
 """
 
 
@@ -72,6 +119,10 @@ class Storage:
         if "task" not in columns:  # bases créées avant l'exercice d'écriture
             with self.db:
                 self.db.execute("ALTER TABLE answers ADD COLUMN task TEXT NOT NULL DEFAULT 'read'")
+        for name, decl in (("note_alter", "INTEGER NOT NULL DEFAULT 0"), ("wrong_alter", "INTEGER")):
+            if name not in columns:  # bases créées avant les altérations
+                with self.db:
+                    self.db.execute(f"ALTER TABLE answers ADD COLUMN {name} {decl}")
         columns = {r["name"] for r in self.db.execute("PRAGMA table_info(scores)")}
         for name, decl in (("has_audio", "INTEGER NOT NULL DEFAULT 0"), ("audio_status", "TEXT"),
                            ("audio_job", "TEXT"), ("audio_error", "TEXT"),
@@ -79,6 +130,24 @@ class Storage:
             if name not in columns:  # bases créées avant l'audio MuseScore
                 with self.db:
                     self.db.execute(f"ALTER TABLE scores ADD COLUMN {name} {decl}")
+        self._migrate_passages()
+
+    def _migrate_passages(self):
+        """Bases créées avant le suivi par main : l'étape unique d'un passage (1 mains
+        séparées, 2 mains ensemble, 3 au tempo) devient l'avancement des mains concernées."""
+        columns = {r["name"] for r in self.db.execute("PRAGMA table_info(passage_log)")}
+        if "hand" in columns:
+            return
+        with self.db:
+            self.db.execute("BEGIN")
+            self.db.execute("ALTER TABLE pieces ADD COLUMN hands TEXT")
+            for hand, old in (("left", "< 2"), ("right", "< 2"), ("both", ">= 2")):
+                self.db.execute(
+                    "INSERT INTO passage_hands(passage_id, hand, status, bpm, due, interval_days) "
+                    "SELECT id, ?, CASE WHEN status = 3 THEN 2 ELSE 1 END, bpm, due, interval_days "
+                    f"FROM passages WHERE due IS NOT NULL AND bpm IS NOT NULL AND status {old}",
+                    (hand,))
+            self.db.execute("ALTER TABLE passage_log ADD COLUMN hand TEXT NOT NULL DEFAULT 'both'")
 
     def close(self):
         self.db.close()
@@ -101,6 +170,9 @@ class Storage:
         started_at = started_at or datetime.now()
         day = started_at.date().isoformat()
         task = summary.config.get("task", "read")
+        content = summary.config.get("content", "notes")
+        if content != "notes":  # intervalles et accords : statistiques à part
+            task = content
         with self.db:
             cur = self.db.execute(
                 "INSERT INTO sessions(started_at, day, mode, config, duration_s, answered, "
@@ -123,7 +195,7 @@ class Storage:
             session_id = cur.lastrowid
             self.db.executemany(
                 "INSERT INTO answers(session_id, day, clef, step, correct, response_ms, "
-                "wrong_given, task) VALUES (?,?,?,?,?,?,?,?)",
+                "wrong_given, task, note_alter, wrong_alter) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 [
                     (
                         session_id,
@@ -134,6 +206,8 @@ class Storage:
                         q.response_ms,
                         q.first_wrong,
                         task,
+                        q.note.alter,
+                        q.first_wrong_alter,
                     )
                     for q in summary.questions
                 ],
@@ -208,6 +282,24 @@ class Storage:
             params.append(task)
         sql += " GROUP BY clef, step"
         return [(r["clef"], r["step"], r["n"], r["acc"], r["ms"]) for r in self.db.execute(sql, params)]
+
+    def answer_rows(
+        self, task: Optional[str] = None, days: Optional[int] = None, today: Optional[date] = None,
+        clef: Optional[str] = None,
+    ) -> list[tuple]:
+        """Réponses détaillées : ``(clef, step, day, correct, response_ms, wrong_given, task,
+        alter, wrong_alter)``."""
+        sql = ("SELECT clef, step, day, correct, response_ms, wrong_given, task, note_alter, "
+               "COALESCE(wrong_alter, 0) "
+               "FROM answers WHERE day >= ?")
+        params: list[Any] = [self._since(days, today)]
+        if task:
+            sql += " AND task = ?"
+            params.append(task)
+        if clef:
+            sql += " AND clef = ?"
+            params.append(clef)
+        return [tuple(r) for r in self.db.execute(sql, params)]
 
     def recent_sessions(self, limit: int = 20) -> list[dict]:
         rows = self.db.execute(

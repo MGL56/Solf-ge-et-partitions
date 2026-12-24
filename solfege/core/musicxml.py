@@ -199,7 +199,11 @@ def load(path: str) -> Score:
 
 
 def parse(data: bytes) -> Score:
-    root = read_bytes(data)
+    return build(read_bytes(data))
+
+
+def build(root: ET.Element) -> Score:
+    """Partition à partir de l'arbre renvoyé par ``read_bytes``."""
     score = Score()
     score.title = (_text(root, "work/work-title") or _text(root, "movement-title") or "").strip()
     for creator in root.findall("identification/creator"):

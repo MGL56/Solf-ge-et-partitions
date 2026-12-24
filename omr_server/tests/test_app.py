@@ -243,3 +243,51 @@ def test_photo_without_staves_is_refused(tmp_path):
     cv2.imwrite(str(src), np.full((800, 600), 230, np.uint8))
     with pytest.raises(photo.PhotoError):
         photo.prepare(src)
+
+
+def test_running_job_reports_step_and_page(make_client, tmp_path):
+    client, _ = make_client()
+    job_id = client.post("/v1/jobs", headers=AUTH,
+                         files={"file": ("a.pdf", PDF, "application/pdf")}).json()["id"]
+    omr._write_status(job_id, status="running", step="recognize", pages=3)
+    status = client.get(f"/v1/jobs/{job_id}", headers=AUTH).json()
+    assert (status["step"], status["page"], status["pages"]) == ("recognize", None, 3)
+    (tmp_path / "jobs" / job_id / "log.txt").write_text(
+        "Loaded image #1 2481x3508\nLoaded image #2 2481x3508\n")
+    assert client.get(f"/v1/jobs/{job_id}", headers=AUTH).json()["page"] == 2
+
+
+def _staves_pdf(path, interline):
+    """PDF A4 à 300 dpi : portées droites à l'interligne donné."""
+    import cv2
+    import img2pdf
+    import numpy as np
+    page = np.full((3508, 2480), 255, np.uint8)
+    for top in range(400, 3000, 500):
+        for line in range(5):
+            y = top + line * interline
+            page[y:y + 3, 200:2280] = 0
+    png = path.with_suffix(".png")
+    cv2.imwrite(str(png), page)
+    path.write_bytes(img2pdf.convert(
+        [str(png)], layout_fun=img2pdf.get_fixed_dpi_layout_fun((300, 300))))
+
+
+def test_pdf_with_large_staves_is_shrunk(tmp_path):
+    pytest.importorskip("pypdfium2")
+    import photo
+    import pypdfium2
+    big, small, out = tmp_path / "big.pdf", tmp_path / "small.pdf", tmp_path / "out.pdf"
+    _staves_pdf(small, 20)
+    assert not photo.shrink_pdf(small, out, tmp_path) and not out.exists()
+    _staves_pdf(big, 30)
+    assert photo.shrink_pdf(big, out, tmp_path)
+    with pypdfium2.PdfDocument(out) as pdf:
+        assert len(pdf) == 1
+        page = pdf[0].render(scale=300 / 72, grayscale=True).to_numpy()
+    assert photo._page_interline(page.reshape(page.shape[:2])) == pytest.approx(20, abs=0.5)
+
+
+def test_unreadable_pdf_is_left_to_audiveris(tmp_path):
+    (tmp_path / "input.pdf").write_bytes(PDF)
+    assert omr._shrink_pdf(tmp_path) == tmp_path / "input.pdf"

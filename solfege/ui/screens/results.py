@@ -4,7 +4,11 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 
-from ...core.exercise import MODE_TITLES, TASK_TITLES, TEMPO
+from ...core.exercise import (
+    CHORDS, CONTENT_TITLES, EAR, INTERVAL_SHORT, INTERVALS, MODE_TITLES, NOTES, TASK_TITLES, TEMPO,
+)
+from ...core.mastery import diagnose, note_mastery
+from ...core.path import TRACKS_BY_KEY, answers_task, level_notes, level_progress
 from ...core.notes import position_range, staff_position
 from .. import theme
 from ..staff import StaffItem, StaffView
@@ -24,20 +28,44 @@ class ResultsScreen(ScrollScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
+        self._footer(False)
+
+    def _footer(self, in_path):
         buttons = BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(52))
-        buttons.add_widget(secondary("Accueil", lambda: app().go("home", history=False), height=dp(52)))
+        if getattr(app(), "daily_index", None) is not None:
+            buttons.add_widget(secondary("Recommencer", self.retry, height=dp(52)))
+            buttons.add_widget(primary("Suite de la séance", lambda: app().back_to_daily(),
+                                       height=dp(52)))
+            self.set_footer(buttons)
+            return
+        if in_path:  # retour au parcours pour voir la progression ou passer au niveau suivant
+            buttons.add_widget(secondary("Parcours", self.back_to_path, height=dp(52)))
+        else:
+            buttons.add_widget(secondary("Accueil", lambda: app().go("home", history=False),
+                                         height=dp(52)))
         buttons.add_widget(primary("Recommencer", self.retry, height=dp(52)))
         self.set_footer(buttons)
 
-    def open(self, summary, best_before=None, goal_reached_now=False):
+    def open(self, summary, best_before=None, goal_reached_now=False, unlocked=()):
         self.summary = summary
         c = self.content
         c.clear_widgets()
         naming = app().naming
+        self._footer(bool(summary.config.get("path")))
 
         head = Card()
-        task = TASK_TITLES[summary.config.get("task", "read")]
-        head.add_widget(label(f"{task} · {MODE_TITLES[summary.mode]} · {END_REASONS[summary.end_reason]}",
+        task = TASK_TITLES.get(summary.config.get("task", "read"), "Lecture")
+        rhythm = summary.mode == "rhythm"
+        path_key = summary.config.get("path")
+        kind = MODE_TITLES[summary.mode]
+        if summary.config.get("content", NOTES) != NOTES:
+            kind = f"{CONTENT_TITLES[summary.config['content']]} · {kind}"
+        elif summary.config.get("melodic"):
+            kind = f"Groupes de notes · {kind}"
+        if path_key:
+            level = summary.config.get("level", 0)
+            kind = f"Parcours {TRACKS_BY_KEY[path_key].title.lower()} · niveau {level + 1}"
+        head.add_widget(label(f"{task} · {kind} · {END_REASONS[summary.end_reason]}",
                               size="13sp", color=theme.MUTED, halign="center"))
         if summary.mode == TEMPO:
             big = f"{summary.score} note{'s' if summary.score > 1 else ''}"
@@ -45,10 +73,28 @@ class ResultsScreen(ScrollScreen):
             big = f"{summary.accuracy * 100:.0f} %"
         head.add_widget(label(big, size="44sp", bold=True, halign="center"))
         sub = "de réponses justes du premier coup" if summary.mode != TEMPO else "trouvées avant le game over"
+        if rhythm:
+            sub = "des notes frappées en rythme"
         head.add_widget(label(sub, size="13sp", color=theme.MUTED, halign="center"))
         if summary.mode == TEMPO and best_before is not None and summary.score > best_before:
             head.add_widget(label(f"Nouveau record ! (précédent : {best_before})", size="15sp",
                                   color=theme.GOOD, bold=True, halign="center"))
+        for key, index in unlocked:
+            track = TRACKS_BY_KEY[key]
+            if index >= len(track.levels):
+                text = f"Parcours {track.title.lower()} terminé !"
+            else:
+                text = f"Niveau débloqué : {track.title} · {track.levels[index].title}"
+            head.add_widget(label(text, size="15sp", color=theme.GOOD, bold=True, halign="center"))
+        if path_key and not unlocked:
+            track = TRACKS_BY_KEY[path_key]
+            level = summary.config.get("level", 0)
+            mastery = note_mastery(app().storage.answer_rows(task=answers_task(summary.config)))
+            notes = level_notes(track, level)
+            done = round(level_progress(track, level, mastery) * len(notes))
+            head.add_widget(label(f"{track.levels[level].title} : {done} note{'s' if done > 1 else ''} "
+                                  f"maîtrisée{'s' if done > 1 else ''} sur {len(notes)}",
+                                  size="14sp", halign="center"))
         if goal_reached_now:
             head.add_widget(label("Objectif du jour atteint", size="15sp", color=theme.GOOD,
                                   bold=True, halign="center"))
@@ -64,7 +110,15 @@ class ResultsScreen(ScrollScreen):
             (f"{avg / 1000:.2f} s" if avg else "–", "temps de réponse moyen"),
             (fmt_duration(summary.duration_s), "durée"),
         ]
-        if summary.mode == TEMPO:
+        if rhythm:
+            tiles = [
+                (f"{summary.correct}/{summary.answered}", "notes frappées en rythme"),
+                (str(summary.errors), "erreurs (oubliées ou en trop)"),
+                (f"{avg:.0f} ms" if avg else "–", "écart moyen avec le temps"),
+                (fmt_duration(summary.duration_s), "durée"),
+                (f"{summary.config['bpm']} bpm", "tempo"),
+            ]
+        elif summary.mode == TEMPO:
             tiles.append((f"{summary.config['bpm']} bpm", "tempo de départ"))
         else:
             tiles.append((f"{summary.correct}/{summary.answered}", "justes du premier coup"))
@@ -72,33 +126,59 @@ class ResultsScreen(ScrollScreen):
             grid.add_widget(StatTile(value, caption))
         c.add_widget(grid)
 
-        # Notes à revoir : les plus ratées de la séance, sur une portée.
+        # Notes à revoir : les plus ratées de la séance, sur une portée (avec leurs autres
+        # notes pour les intervalles et les accords).
         misses = Counter(
-            (q.clef, q.note) for q in summary.questions if not q.first_try_correct
+            (q.clef, q.note, q.others) for q in summary.questions if not q.first_try_correct
         )
+        content = summary.config.get("content", NOTES)
         if misses:
             card = Card()
-            card.add_widget(section("Notes à revoir"))
+            title = {INTERVALS: "Intervalles à revoir", CHORDS: "Accords à revoir",
+                     EAR: "Notes à réécouter"}.get(content, "Notes à revoir")
+            card.add_widget(section(title))
             worst = [k for k, _ in misses.most_common(6)]
-            clefs = sorted({clef for clef, _ in worst}, reverse=True)
+            clefs = sorted({clef for clef, _, _ in worst}, reverse=True)
             sv = StaffView(mode="grand" if len(clefs) == 2 else clefs[0], size_hint_y=None,
                            height=dp(170), max_space=dp(11), min_width_spaces=14,
-                           pos_range=list(position_range(summary.config["octaves"])))
+                           pos_range=list(position_range(summary.config["octaves"])),
+                           key_fifths=summary.config.get("key", 0))
+
+            def name(note, others):
+                if content == INTERVALS:
+                    return INTERVAL_SHORT[abs(others[0].step - note.step) + 1]
+                if content == CHORDS:
+                    return "-".join(n.name(naming) for n in (note, *others))
+                return note.name(naming)
 
             def fill(*_):
                 sv.items = [
                     StaffItem(clef, staff_position(note, clef), sv.slot_x(i, len(worst)),
-                              color=theme.BAD, label=f"{note.name(naming)} ×{misses[(clef, note)]}",
-                              label_color=theme.BAD)
-                    for i, (clef, note) in enumerate(worst)
+                              color=theme.BAD, label=f"{name(note, others)} ×{misses[(clef, note, others)]}",
+                              label_color=theme.BAD,
+                              chord=tuple(staff_position(n, clef) for n in others))
+                    for i, (clef, note, others) in enumerate(worst)
                 ]
 
             sv.bind(size=fill)
             card.add_widget(sv)
+            task = summary.config.get("task", "read")
+            rows = [(q.clef, q.note.step, "", int(q.first_try_correct), q.response_ms, q.first_wrong,
+                     task, q.note.alter, q.first_wrong_alter) for q in summary.questions]
+            for tip in (diagnose(rows, min_count=2) if content == NOTES else []):
+                card.add_widget(label(tip.message, size="13sp", color=theme.WARN))
             c.add_widget(card)
         self.scroll.scroll_y = 1
 
+    def back_to_path(self):
+        a = app()
+        a.history = ["home"]
+        a.open_path(answers_task(self.summary.config))
+
     def retry(self):
+        if self.summary.mode == "rhythm":
+            app().open_rhythm(self.summary.config, history=False)
+            return
         from ...core.exercise import ExerciseConfig
 
         app().start_exercise(ExerciseConfig.from_dict(self.summary.config), history=False)

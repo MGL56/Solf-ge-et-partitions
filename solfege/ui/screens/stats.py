@@ -6,8 +6,10 @@ from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
 
 from ...core import planning
-from ...core.exercise import MODE_TITLES, READ, WRITE
-from ...core.notes import BASS, TREBLE, note_range, position_range, staff_position
+from ...core.exercise import CONTENT_TITLES, MODE_TITLES, READ, WRITE
+from ...core.practice import PRACTICE_MODES
+from ...core.mastery import CLEF_NAMES, confusions, diagnose
+from ...core.notes import BASS, NAMINGS, TREBLE, note_range, position_range, staff_position
 from .. import theme
 from ..charts import BarChart, LineChart
 from ..staff import StaffItem, StaffView
@@ -78,6 +80,9 @@ class StatsScreen(ScrollScreen):
         card.add_widget(label("Chiffre sous chaque note : % de réponses justes du premier coup. "
                               "Faites défiler la portée horizontalement.", size="12sp", color=theme.MUTED))
         c.add_widget(card)
+
+        self.confusion_card = Card()
+        c.add_widget(self.confusion_card)
 
         self.history = Card()
         c.add_widget(self.history)
@@ -158,6 +163,33 @@ class StatsScreen(ScrollScreen):
         sv.unbind(size=self._place_mastery)
         sv.bind(size=self._place_mastery)
         self._place_mastery()
+        self._refresh_confusions()
+
+    def _refresh_confusions(self):
+        a = app()
+        task = self.task_choice.value
+        rows = a.storage.answer_rows(task=task, days=self.period.value or None)
+        card = self.confusion_card
+        card.clear_widgets()
+        card.add_widget(section(f"Confusions fréquentes · {'écriture' if task == WRITE else 'lecture'}"))
+        tips = diagnose(rows)
+        for tip in tips:
+            card.add_widget(label(tip.message, size="13sp", color=theme.WARN))
+        found = confusions(rows)
+        if not found and not tips:
+            card.add_widget(label("Aucune confusion récurrente sur la période.", size="13sp",
+                                  color=theme.MUTED))
+            return
+        naming = a.naming
+        for cf in found:
+            row = BoxLayout(size_hint_y=None, height=dp(26))
+            given = ("mauvaise octave" if cf.given == cf.note.letter
+                     else NAMINGS[naming][cf.given])
+            row.add_widget(label(f"{cf.note.label(naming)} ({CLEF_NAMES[cf.clef]}) → {given}",
+                                 size="14sp", height=dp(26)))
+            row.add_widget(label(f"{cf.count} fois sur {cf.attempts}", size="13sp", color=theme.MUTED,
+                                 halign="right", height=dp(26), size_hint_x=None, width=dp(110)))
+            card.add_widget(row)
 
     def _place_mastery(self, *_):
         sv = self.mastery
@@ -180,9 +212,25 @@ class StatsScreen(ScrollScreen):
             row = BoxLayout(size_hint_y=None, height=dp(44))
             left = BoxLayout(orientation="vertical")
             title = MODE_TITLES.get(s["mode"], s["mode"])
+            content = s["config"].get("content", "notes")
+            if content != "notes":
+                title = f"{CONTENT_TITLES[content]} · {title}"
+            elif s["config"].get("melodic"):
+                title = f"Groupes · {title}"
+            if s["config"].get("path"):
+                title = f"Parcours · niveau {s['config'].get('level', 0) + 1}"
             if s["config"].get("task") == WRITE:
                 title = f"Écriture · {title}"
             left.add_widget(label(title, size="14sp", bold=True, height=dp(20)))
+            if s["mode"] in PRACTICE_MODES:  # travail au piano : pas de notes comptées
+                left.add_widget(label(f"{when.day}/{when.month} {when:%H:%M} · "
+                                      f"{s['config'].get('title', '')}", size="12sp",
+                                      color=theme.MUTED, height=dp(20), shorten=True))
+                row.add_widget(left)
+                row.add_widget(label(fmt_duration(s["duration_s"]), size="13sp", halign="right",
+                                     height=dp(44), size_hint_x=None, width=dp(90)))
+                h.add_widget(row)
+                continue
             clefs = "+".join("Sol" if c == TREBLE else "Fa" for c in s["config"].get("clefs", []))
             left.add_widget(label(f"{when.day}/{when.month} {when:%H:%M} · {clefs} · "
                                   f"{s['config'].get('octaves', 1)} oct. · {fmt_duration(s['duration_s'])}",

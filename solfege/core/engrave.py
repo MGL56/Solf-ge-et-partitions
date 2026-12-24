@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Optional
 
+from .keys import FLAT_POS, SHARP_POS, key_alters  # noqa: F401 (key_alters réexporté)
 from .musicxml import (
     ALTO, BASS, BASS_8VB, PERCUSSION, TENOR, TREBLE, TREBLE_8VB, Score, ScoreNote,
 )
@@ -58,18 +59,15 @@ BAR_SEP = 0.4
 TIE_MID = 0.22
 REPEAT_WIDTH = 1.9  # barre de reprise de début (épaisse, fine, points)
 
-# Armures : positions sur la portée en clé de sol (fa#, do#… / sib, mib…)
-SHARP_POS = (8, 5, 9, 6, 3, 7, 4)
-FLAT_POS = (4, 7, 3, 6, 2, 5, 1)
+# Armures : positions sur la portée en clé de sol (voir keys.py), décalées selon la clé.
 KEY_SHIFT = {TREBLE: 0, TREBLE_8VB: 0, BASS: -2, BASS_8VB: -2, ALTO: -1, TENOR: 1,
              PERCUSSION: 0}
-SHARP_ORDER = (3, 0, 4, 1, 5, 2, 6)  # fa do sol ré la mi si (index dans C D E F G A B)
-FLAT_ORDER = (6, 2, 5, 1, 4, 0, 3)
 
 LEFT = 2.2  # marge gauche de page (place pour l'accolade)
 RIGHT = 0.6
 MEASURE_PAD_LEFT = 1.2
 MEASURE_PAD_RIGHT = 0.6
+MIN_STRETCH = 0.88  # serrage accepté pour faire tenir une mesure de plus
 
 
 # ------------------------------------------------------------ primitives
@@ -142,7 +140,7 @@ class Page:
     height: float = 0.0
     header: list = field(default_factory=list)
     systems: list = field(default_factory=list)
-    heads: dict = field(default_factory=dict)  # note_id → [(système, Glyph)]
+    heads: dict = field(default_factory=dict)  # note_id → [(système, Glyph)], silences compris
 
     def system_at(self, y: float) -> Optional[int]:
         best = None
@@ -173,24 +171,23 @@ class Page:
             return None
         return min(slices, key=lambda k: abs(slices[k] - x))
 
+    def note_at(self, x: float, y: float, reach: float = 3.0) -> Optional[int]:
+        """Note ou silence le plus proche d'un point, à ``reach`` interlignes au plus."""
+        best = None
+        for note_id, glyphs in self.heads.items():
+            for _si, g in glyphs:
+                cx = g.x if g.align == "center" else g.x + BLACK_WIDTH / 2
+                d = math.hypot(cx - x, g.y - y)
+                if d <= reach and (best is None or d < best[0]):
+                    best = (d, note_id)
+        return best[1] if best else None
+
 
 # ----------------------------------------------------------- utilitaires
 def spacing(gap: Fraction) -> float:
     """Espace après une note selon la durée jusqu'à la suivante."""
     q = max(float(gap), 1 / 16)
     return 1.35 + 2.1 * q ** 0.6
-
-
-def key_alters(fifths: int) -> dict[int, int]:
-    """Altération de chaque lettre (0 = Do … 6 = Si) dans l'armure."""
-    out = {}
-    if fifths > 0:
-        for letter in SHARP_ORDER[:fifths]:
-            out[letter] = 1
-    elif fifths < 0:
-        for letter in FLAT_ORDER[:-fifths]:
-            out[letter] = -1
-    return out
 
 
 def key_width(fifths: int) -> float:
@@ -436,6 +433,46 @@ class Engraver:
         return 0.8 + CLEF_WIDTH + 0.6 + kw
 
     # ------------------------------------------------------------ systèmes
+    def _break_lines(self, usable: float) -> list[tuple]:
+        """Coupe la partition en lignes [(début, fin, préfixe, largeurs)].
+
+        On compare toutes les coupures possibles et on garde celles dont l'espacement
+        s'éloigne le moins du naturel et change le moins d'une ligne à la suivante.
+        Remplir les lignes une à une laisserait des mesures seules, très étirées, à côté
+        de lignes semblables de deux mesures."""
+        options: list[list] = []  # par début : [(fin, préfixe, largeurs, log de l'étirement)]
+        for i in range(self.n):
+            prefix = self._prefix_width(i)
+            widths: list[float] = []
+            found = []
+            for j in range(i, self.n):
+                widths = widths + [self.natural[j] + self._measure_extra(j, j == i)]
+                stretch = (usable - prefix) / sum(widths)
+                if len(widths) > 1 and stretch < MIN_STRETCH:
+                    break
+                if j == self.n - 1:  # la dernière ligne peut rester courte
+                    stretch = min(stretch, 1.0)
+                found.append((j + 1, prefix, widths, math.log(max(stretch, 0.05))))
+            options.append(found)
+        # best[i][k] : (coût de i à la fin si la ligne commençant en i est options[i][k], suite)
+        best: list[list] = [[] for _ in range(self.n)]
+        for i in reversed(range(self.n)):
+            for end, _prefix, _widths, log in options[i]:
+                cost, follow = log * log, None
+                if end < self.n:
+                    after, follow = min(
+                        (best[end][k][0] + (log - o[3]) ** 2, k)
+                        for k, o in enumerate(options[end]))
+                    cost += after
+                best[i].append((cost, follow))
+        lines = []
+        i, k = 0, min(range(len(best[0])), key=lambda k: best[0][k][0]) if self.n else None
+        while k is not None:
+            end, prefix, widths, _log = options[i][k]
+            lines.append((i, end, prefix, widths))
+            i, k = end, best[i][k][1]
+        return lines
+
     def layout(self) -> Page:
         page = Page(width=self.width)
         y = 1.0
@@ -449,22 +486,7 @@ class Engraver:
                                         size=1.4, align="right"))
                 y += 1.8
         usable = self.width - LEFT - RIGHT
-        i = 0
-        lines = []
-        while i < self.n:
-            prefix = self._prefix_width(i)
-            widths = []
-            j = i
-            total = prefix
-            while j < self.n:
-                w = self.natural[j] + self._measure_extra(j, j == i)
-                if widths and total + w > usable:
-                    break
-                widths.append(w)
-                total += w
-                j += 1
-            lines.append((i, j, prefix, widths))
-            i = j
+        lines = self._break_lines(usable)
         for k, (start, end, prefix, widths) in enumerate(lines):
             last = k == len(lines) - 1
             natural = sum(widths)
@@ -647,9 +669,10 @@ class Engraver:
                 pos += 4 if _voice_rank(chord.voice) % 2 == 1 else -4
         y = yb - pos / 2
         if whole_measure:
-            items.append(Glyph(REST["whole"], (mx0 + mx1) / 2, y, align="center"))
+            items.append(Glyph(REST["whole"], (mx0 + mx1) / 2, y, align="center",
+                               note_id=note.id))
             return
-        items.append(Glyph(REST.get(kind, REST["quarter"]), hx + 0.05, y))
+        items.append(Glyph(REST.get(kind, REST["quarter"]), hx + 0.05, y, note_id=note.id))
         for d in range(note.dots):
             items.append(Glyph(DOT, hx + REST_WIDTH.get(kind, 1.1) + 0.3 + d * 0.5, yb - 5 / 2))
 

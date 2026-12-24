@@ -178,6 +178,35 @@ def test_engrave_layout(score, width):
     assert page.hit(x, page.systems[si].staves[0].y) == (1, Fraction(0))
 
 
+def _even_score(count, notes=8):
+    note = ('<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration>'
+            '<voice>1</voice><type>eighth</type></note>')
+    attributes = ('<attributes><divisions>2</divisions><time><beats>4</beats>'
+                  '<beat-type>4</beat-type></time></attributes>')
+    return musicxml.parse(_wrap("".join(
+        f'<measure number="{i + 1}">{attributes if i == 0 else ""}{note * notes}</measure>'
+        for i in range(count))))
+
+
+@pytest.mark.parametrize("width", [45, 50, 55, 60, 90, 120])
+def test_engrave_identical_measures_are_spread_evenly(width):
+    page = engrave.engrave(_even_score(12), width)
+    counts = [len(s.measures) for s in page.systems]
+    assert sum(counts) == 12
+    assert max(counts[:-1]) - min(counts[:-1]) <= 1
+    assert [m for s in page.systems for m, _a, _b in s.measures] == list(range(12))
+    assert all(s.x1 <= width for s in page.systems)
+
+
+def test_engrave_never_squeezes_too_much():
+    score = _even_score(9)
+    for width in range(30, 130, 7):
+        e = engrave.Engraver(score, width)
+        usable = e.width - engrave.LEFT - engrave.RIGHT
+        for _start, _end, prefix, widths in e._break_lines(usable):
+            assert len(widths) == 1 or (usable - prefix) / sum(widths) >= engrave.MIN_STRETCH
+
+
 def test_engrave_accidentals(score):
     eng = engrave.Engraver(score, 60)
     notes = score.parts[0].measures[1].notes
@@ -311,6 +340,24 @@ def test_library_pdf_conversion(library, tmp_path):
     second = [r for r in library.scores() if r["id"] != sid][0]
     assert second["title"] == "Sonate (2)" and second["status"] == READY and not second["has_mscz"]
     assert client.deleted == ["job1"] and not library.pending()
+
+
+def test_library_shows_current_step(library, tmp_path):
+    sid = library.add_pdf(_pdf(tmp_path))
+    client = FakeClient([
+        {"status": "running"},  # ancien serveur : pas d'étape
+        {"status": "running", "step": "prepare"},
+        {"status": "running", "step": "recognize", "page": None, "pages": 3},
+        {"status": "running", "step": "recognize", "page": 2, "pages": 3},
+        {"status": "running", "step": "recognize", "page": 1, "pages": 1},
+        {"status": "running", "step": "render"},
+        {"status": "done", "movements": [{"index": 1, "mxl": "1.mxl"}]},
+    ])
+    seen = []
+    library.convert(sid, client, sleep=lambda _s: seen.append(library.get(sid)["progress"]))
+    assert seen == [None, "Préparation des pages…", "Lecture des notes…",
+                    "Lecture des notes, page 2 sur 3…", "Lecture des notes…", "Création du son…"]
+    assert library.get(sid)["progress"] is None
 
 
 def test_library_conversion_failure_and_retry(library, tmp_path):
@@ -500,3 +547,44 @@ def test_bundled_examples_install_once(tmp_path):
         assert lib.audio_versions(row)
     lib.delete(ids[0])
     assert lib.install_examples(EXAMPLES) == []  # supprimé : ne revient pas
+
+
+# ------------------------------------------------------ étirement du son
+@pytest.mark.parametrize("speed", [0.5, 1.0, 1.6])
+def test_stretch_changes_duration_not_pitch(speed):
+    import math
+    from array import array
+
+    from solfege.core import stretch
+    if not stretch.available:
+        pytest.skip("audioop absent")
+    rate, freq = 44100, 440
+    mono = [int(12000 * math.sin(2 * math.pi * freq * i / rate)) for i in range(rate * 2)]
+    pcm = array("h", [v for s in mono for v in (s, s)]).tobytes()
+    s = stretch.Stretcher(pcm, rate, 2)
+    s.speed = speed
+    out = b""
+    while True:
+        data = s.read()[0]
+        if not data:
+            break
+        out += data
+    left = array("h", out)[::2]
+    seconds = len(left) / rate
+    assert seconds == pytest.approx(2 / speed, abs=0.1)
+    crossings = sum(1 for a, b in zip(left, left[1:]) if a < 0 <= b)
+    assert crossings / seconds == pytest.approx(freq, rel=0.02)
+    assert max(abs(b - a) for a, b in zip(left, left[1:])) < 2000  # pas de claquement
+
+
+def test_stretch_speed_change_and_seek():
+    from solfege.core import stretch
+    if not stretch.available:
+        pytest.skip("audioop absent")
+    s = stretch.Stretcher(bytes(4 * 44100), 44100, 2)
+    s.seek(1000)
+    data, begin, _speed = s.read()
+    assert begin == 1000 and s.position == 1000 + len(data) // 4
+    s.speed = 2.0  # pris en compte dès le segment suivant
+    data, begin, speed = s.read()
+    assert speed == 2.0 and s.position == begin + 2 * (len(data) // 4)
