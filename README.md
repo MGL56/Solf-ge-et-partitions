@@ -151,6 +151,10 @@ progrès, le planning et les réglages.
   `solfege/core/theory.py`.
 - **Aide-mémoire** (dans Théorie) : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
+- **Sauvegarde** (Réglages > Données) : enregistrer statistiques, réglages et partitions dans un
+  fichier `.zip`, et le restaurer sur un autre téléphone. Une copie est aussi confiée à la
+  sauvegarde Google du téléphone (limitée à 25 Mo : seul ce fichier y est inclus) et reprise à
+  la réinstallation. Le jeton du serveur, les sons, les PDF et les photos n'y sont pas.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
   pendant un exercice : l'écran suit le téléphone quand on le tourne, et l'icône en haut
   à droite le fait basculer aussi, même si la rotation du téléphone est bloquée. Les marges des barres système d'Android 15 (edge-to-edge) sont
@@ -189,6 +193,7 @@ solfege/core/                 logique sans interface, testée
   library.py                  bibliothèque de partitions et suivi des conversions
   catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
   omr_client.py               client HTTP du serveur de conversion
+  backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
@@ -216,7 +221,7 @@ android_src/                  ReminderReceiver.java (rappels), FileHelper.java (
                               MicInput.java (entrées), PitchDetector.java, ChordDetector.java et
                               NoteTracker.java (reconnaissance des notes au micro)
 omr_server/                   serveur de conversion PDF → partition (Docker, à déployer sur un VPS)
-p4a_hook.py                   déclare le receiver dans l'AndroidManifest
+p4a_hook.py                   receiver des rappels et règles de sauvegarde dans l'AndroidManifest
 recipes/kivy/                 recette Kivy allégée pour python-for-android
 build_apk.sh                  compilation de l'APK
 .github/                      compilation de l'APK par GitHub (bouton, image)

@@ -26,7 +26,7 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import dev_code, library, theory
+from solfege.core import backup, dev_code, library, theory
 from solfege.core.catalogue import Catalogue
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
@@ -35,7 +35,7 @@ from solfege.core.omr_client import OmrClient, OmrError
 from solfege.core.planning import PracticePlan
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import display, reminders, sounds
+from solfege.platform import dev_mode, display, reminders, sounds
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
@@ -75,6 +75,11 @@ class PianoNotesApp(App):
         data_dir = os.environ.get("SOLFEGE_DATA_DIR", self.user_data_dir)
         os.makedirs(data_dir, exist_ok=True)
         self.data_dir = data_dir
+        self._backup_lock = threading.Lock()
+        try:  # avant d'ouvrir la base, que la restauration remplace
+            backup.restore_at_startup(data_dir)
+        except (backup.BackupError, OSError) as exc:
+            Logger.warning(f"Sauvegarde : restauration impossible ({exc})")
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
         self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
@@ -137,6 +142,18 @@ class PianoNotesApp(App):
             Clock.schedule_once(self._apply_insets, delay)
         Clock.schedule_once(self._confirm_dev_code, 1)
 
+    # ----------------------------------------------------------- sauvegarde
+    def refresh_backup(self):
+        """Sauvegarde reprise par Google (voir ``core/backup.py``)."""
+        with self._backup_lock:
+            try:
+                backup.refresh_auto(self.data_dir)
+            except (backup.BackupError, OSError) as exc:
+                Logger.warning(f"Sauvegarde : {exc}")
+
+    def restart(self) -> bool:
+        return dev_mode.restart()
+
     def _confirm_dev_code(self, *_):
         """Mode test : l'appli s'affiche, le code téléchargé peut être gardé."""
         dev = dev_code.current()
@@ -158,6 +175,7 @@ class PianoNotesApp(App):
             screen.ask_pause()
         if hasattr(self.sm.current_screen, "app_paused"):
             self.sm.current_screen.app_paused()
+        threading.Thread(target=self.refresh_backup).start()
         return True
 
     def on_resume(self):
@@ -168,6 +186,7 @@ class PianoNotesApp(App):
     def on_stop(self):
         self._stopping = True
         self.storage.close()
+        self.refresh_backup()
 
     # ------------------------------------------------------------ réglages
     def settings_get(self, key, default=None):

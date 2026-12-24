@@ -1,6 +1,13 @@
 
-from ...core import dev_code
+import os
+import threading
+from datetime import date, datetime
+
+from kivy.clock import Clock
+
+from ...core import backup, dev_code
 from ...core.notes import NAMINGS
+from ...platform import files
 from ...platform.note_input import MIC, MIDI, SCREEN, SOURCES
 from .. import theme
 from ..dev_card import DevCard
@@ -19,6 +26,7 @@ INPUT_HELP = {
 
 class SettingsScreen(ScrollScreen):
     title = "Réglages"
+    _busy = False
 
     def on_pre_enter(self, *_):
         a = app()
@@ -77,8 +85,15 @@ class SettingsScreen(ScrollScreen):
 
         card = Card()
         card.add_widget(section("Données"))
-        card.add_widget(label("Vos statistiques et partitions restent sur ce téléphone. Seuls les PDF importés "
-                              "sont envoyés à votre serveur de conversion.", size="13sp", color=theme.MUTED))
+        card.add_widget(label("Vos statistiques et partitions restent sur ce téléphone, et dans sa sauvegarde "
+                              "Google si elle est activée. Seuls les PDF et photos importés sont envoyés "
+                              "à votre serveur de conversion.", size="13sp", color=theme.MUTED))
+        self.backup_info = label("Une sauvegarde contient vos statistiques, vos réglages et vos "
+                                 "partitions. Elle sert à changer de téléphone.",
+                                 size="13sp", color=theme.MUTED)
+        card.add_widget(self.backup_info)
+        card.add_widget(secondary("Enregistrer une sauvegarde", self._save_backup))
+        card.add_widget(secondary("Restaurer une sauvegarde", self._pick_backup))
         card.add_widget(secondary("Effacer toutes les statistiques", self._reset, fg=theme.BAD))
         c.add_widget(card)
 
@@ -91,6 +106,83 @@ class SettingsScreen(ScrollScreen):
         card.add_widget(label("Gravure musicale : police Bravura (SMuFL) © Steinberg Media Technologies, "
                               "sous licence SIL Open Font License 1.1.", size="12sp", color=theme.MUTED))
         c.add_widget(card)
+
+    # ------------------------------------------------------------ sauvegarde
+    def _in_background(self, message, work, done):
+        """``work`` dans un autre fil, puis ``done(résultat)``, ou l'erreur affichée."""
+        if self._busy:
+            return
+        self._busy = True
+        self.backup_info.text = message
+
+        def finish(result, failure):
+            self._busy = False
+            self.backup_info.text = failure or ""
+            if failure is None:
+                done(result)
+
+        def run():
+            result, failure = None, "Erreur inattendue."
+            try:
+                result, failure = work(), None
+            except backup.BackupError as exc:
+                failure = str(exc)
+            finally:
+                Clock.schedule_once(lambda *_: finish(result, failure), 0)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _save_backup(self):
+        folder = app().data_dir
+        path = os.path.join(folder, "export.zip")
+
+        def saved(_ok, message):
+            self.backup_info.text = message or "Sauvegarde annulée."
+            if os.path.exists(path):
+                os.remove(path)
+
+        self._in_background("Préparation de la sauvegarde…", lambda: backup.create(folder, path),
+                            lambda _r: files.save(path, f"lecture-de-notes-{date.today()}.zip",
+                                                  "application/zip", saved))
+
+    def _pick_backup(self):
+        if self._busy:
+            return
+        folder = app().data_dir
+        path = os.path.join(folder, "import.zip")
+
+        def check():
+            try:
+                return backup.prepare_restore(folder, path)
+            finally:
+                os.remove(path)
+
+        def picked(chosen, _name):
+            if chosen:
+                self._in_background("Vérification de la sauvegarde…", check, self._confirm_restore)
+
+        files.pick(files.BACKUP, path, picked)
+
+    def _confirm_restore(self, info):
+        try:
+            when = datetime.fromisoformat(info["date"]).strftime("du %d/%m/%Y ")
+        except ValueError:
+            when = ""
+
+        def restore():
+            backup.confirm_restore(app().data_dir)
+            if not app().restart():
+                self.backup_info.text = "Fermez l'appli puis rouvrez-la pour finir la restauration."
+
+        def cancel():
+            backup.cancel_restore(app().data_dir)
+            self.backup_info.text = "Restauration annulée."
+
+        confirm("Remplacer vos données ?",
+                f"La sauvegarde {when}contient {info['sessions']} séance(s) et {info['scores']} "
+                "partition(s). Elle remplacera toutes les données actuelles de l'appli, qui va "
+                "redémarrer.",
+                [("Remplacer et redémarrer", restore, True), ("Annuler", cancel, False)])
 
     def _reset(self):
         confirm("Effacer les statistiques ?",
