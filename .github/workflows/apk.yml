@@ -67,6 +67,7 @@ jobs:
       - name: Compilation
         run: |
           mkdir -p out
+          python3 tools/native_id.py  # pour le mode test de l'appli
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" \
             -v "$RUNNER_TEMP/debug.keystore:/keystore:ro" "$IMAGE"
           echo "APK=$(ls out/*.apk)" >> "$GITHUB_ENV"

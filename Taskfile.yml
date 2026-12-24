@@ -53,6 +53,7 @@ tasks:
     desc: Compile l'APK de debug dans bin/ (Buildozer)
     aliases: [build, b]
     cmds:
+      - python3 tools/native_id.py
       - ./build_apk.sh {{.CLI_ARGS}}
 
   wifi:pair:

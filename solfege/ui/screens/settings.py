@@ -1,7 +1,9 @@
 
+from ...core import dev_code
 from ...core.notes import NAMINGS
 from ...platform.note_input import MIC, MIDI, SCREEN, SOURCES
 from .. import theme
+from ..dev_card import DevCard
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
 from .exercise import MANUAL, write_delay_setting
@@ -79,6 +81,10 @@ class SettingsScreen(ScrollScreen):
                               "sont envoyés à votre serveur de conversion.", size="13sp", color=theme.MUTED))
         card.add_widget(secondary("Effacer toutes les statistiques", self._reset, fg=theme.BAD))
         c.add_widget(card)
+
+        dev = dev_code.current()
+        if dev:
+            c.add_widget(DevCard(dev))
 
         card = Card()
         card.add_widget(section("À propos"))
