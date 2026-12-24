@@ -4,6 +4,13 @@ import sys
 import threading
 from datetime import date
 
+# Mode test (Réglages) : si un code plus récent a été téléchargé, c'est lui qui s'exécute.
+if (__name__ == "__main__" and "ANDROID_ARGUMENT" in os.environ
+        and "SOLFEGE_CODE_DIR" not in os.environ):
+    import launcher
+
+    launcher.run()
+
 # Linux de bureau : le pilote audio SDL par défaut (pulseaudio, souvent servi
 # par pipewire-pulse) bloque le chargement des sons dès qu'une fenêtre est
 # ouverte. On privilégie pipewire puis alsa. À faire avant d'importer Kivy.
@@ -19,7 +26,7 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import library
+from solfege.core import dev_code, library
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
@@ -123,8 +130,19 @@ class PianoNotesApp(App):
         # Les marges ne sont connues qu'une fois la fenêtre Android affichée.
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
+        Clock.schedule_once(self._confirm_dev_code, 1)
+
+    def _confirm_dev_code(self, *_):
+        """Mode test : l'appli s'affiche, le code téléchargé peut être gardé."""
+        dev = dev_code.current()
+        if dev and "SOLFEGE_CODE_DIR" in os.environ:
+            try:
+                dev.confirm()
+            except OSError as exc:
+                Logger.warning(f"Mode test : {exc}")
 
     def on_pause(self):
+        self._confirm_dev_code()
         self.note_input.suspend()
         if self.sm.current == "score":
             player = self.sm.get_screen("score").player

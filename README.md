@@ -143,6 +143,7 @@ partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les note
 
 ```
 main.py                       application Kivy (navigation, sons, sauvegarde)
+launcher.py                   mode test : lance le code téléchargé à la place de celui de l'APK
 solfege/core/                 logique sans interface, testée
   notes.py                    notes, clés, positions sur la portée, tirage aléatoire
   exercise.py                 moteur des 4 modes (temps injecté)
@@ -167,10 +168,12 @@ solfege/core/                 logique sans interface, testée
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
   library.py                  bibliothèque de partitions et suivi des conversions
   omr_client.py               client HTTP du serveur de conversion
+  dev_code.py                 mode test : téléchargement du code d'une branche GitHub
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
 solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
+solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
 solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)
 assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
 assets/sounds/                sons des exercices (piano MuseScore, effets synthétisés), embarqués dans l'APK
@@ -213,6 +216,19 @@ cd omr_server && docker build -t omr-server .
 docker run --rm -p 127.0.0.1:8000:8000 -e OMR_TOKEN=$(openssl rand -hex 16) omr-server
 # Dans l'appli, engrenage de l'écran « Lire et écouter » : adresse http://127.0.0.1:8000, jeton ci-dessus
 ```
+
+## Tester sur le téléphone sans compiler
+
+**Réglages > Mode test**, dans l'appli : choisir une branche, **Mettre à jour**, redémarrer. Le
+code Python et les ressources sont téléchargés depuis GitHub (environ 10 Mo) et remplacent ceux
+de l'APK ; les données ne changent pas. Une modification doit donc être poussée pour être testée,
+mais pas forcément fusionnée.
+
+- **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
+  plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
+- **Nouvel APK installé** : il remplace le code téléchargé.
+- **Il faut un nouvel APK** quand `android_src/`, `recipes/`, `p4a_hook.py` ou `buildozer.spec`
+  (hors version) changent. L'appli le signale et ouvre la page de compilation.
 
 ## Compiler l'APK Android
 
