@@ -860,6 +860,10 @@ MODE_ICONS = {
     "stats": ("\ue150", "\ue151", theme.TEAL, theme.TEAL_SOFT),  # histogramme
     "plan": ("\ue006", "\ue007", theme.PLUM, theme.PLUM_SOFT),  # réveil
     "settings": ("\ue272", "\ue273", theme.GREY, theme.GREY_SOFT),  # engrenage
+    "help": ("\ue63a", "\ue63b", theme.ACCENT, theme.ACCENT_SOFT),  # bouée
+    "idea": ("\ue2dc", "\ue2dd", theme.OCHRE, theme.OCHRE_SOFT),  # ampoule
+    "problem": ("\ue4e2", "\ue4e3", theme.PLUM, theme.PLUM_SOFT),  # point d'exclamation
+    "question": ("\ue3e8", "\ue3eb", theme.TEAL, theme.TEAL_SOFT),  # point d'interrogation
 }
 
 
