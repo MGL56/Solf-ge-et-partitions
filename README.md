@@ -152,8 +152,8 @@ progrès, le planning et les réglages.
 - **Aide-mémoire** (dans Théorie) : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
-  pendant un exercice : l'icône en haut à droite fait basculer l'écran, même si la rotation
-  du téléphone est bloquée. Les marges des barres système d'Android 15 (edge-to-edge) sont
+  pendant un exercice : l'écran suit le téléphone quand on le tourne, et l'icône en haut
+  à droite le fait basculer aussi, même si la rotation du téléphone est bloquée. Les marges des barres système d'Android 15 (edge-to-edge) sont
   respectées.
 - **Gravure** : police SMuFL [Bravura](https://github.com/steinbergmedia/bravura) et cotes de
   gravure officielles (épaisseur des lignes, hampes, lignes supplémentaires).
