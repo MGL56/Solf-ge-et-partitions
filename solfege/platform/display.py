@@ -8,8 +8,14 @@ Ailleurs (desktop, Android < 15), aucune marge n'est nécessaire.
 """
 from __future__ import annotations
 
+import time
+
+from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.logger import Logger
 from kivy.utils import platform
+
+from ..core.rotation import TurnWatcher
 
 IS_ANDROID = platform == "android"
 EDGE_TO_EDGE_API = 35
@@ -69,32 +75,43 @@ def use_dark_system_icons():
 
 # ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE / _SENSOR_PORTRAIT
 _LANDSCAPE, _PORTRAIT = 6, 7
+_ACCELEROMETER, _DELAY_UI = 1, 2  # Sensor.TYPE_ACCELEROMETER, SensorManager.SENSOR_DELAY_UI
 _initial_orientation = None  # réglage d'origine, tant que l'orientation est imposée
+_watch = None  # (gestionnaire de capteurs, écouteur) en attendant que le téléphone soit tourné
+
+
+def _activity():
+    from jnius import autoclass  # type: ignore
+
+    return autoclass("org.kivy.android.PythonActivity").mActivity
 
 
 def _set_orientation(value: int):
     from android.runnable import run_on_ui_thread  # type: ignore
-    from jnius import autoclass  # type: ignore
 
     @run_on_ui_thread
     def apply():
-        autoclass("org.kivy.android.PythonActivity").mActivity.setRequestedOrientation(value)
+        _activity().setRequestedOrientation(value)
 
     apply()
 
 
 def rotate(landscape: bool):
-    """Tourne l'écran, même si la rotation du téléphone est bloquée (sans effet sur desktop)."""
+    """Tourne l'écran sans attendre que le téléphone le soit (sans effet sur desktop).
+
+    Une fois le téléphone tourné dans ce sens, l'écran le suit de nouveau tout seul. Si la
+    rotation est bloquée dans Android, l'orientation choisie reste jusqu'à ``release_rotation``.
+    """
     global _initial_orientation
     if not IS_ANDROID:
         return
     try:
+        _stop_watch()
         if _initial_orientation is None:
-            from jnius import autoclass  # type: ignore
-
-            activity = autoclass("org.kivy.android.PythonActivity").mActivity
-            _initial_orientation = activity.getRequestedOrientation()
+            _initial_orientation = _activity().getRequestedOrientation()
         _set_orientation(_LANDSCAPE if landscape else _PORTRAIT)
+        if _auto_rotation():
+            _start_watch(landscape)
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Affichage: orientation non modifiée ({exc})")
 
@@ -105,7 +122,62 @@ def release_rotation():
     if _initial_orientation is None:
         return
     try:
+        _stop_watch()
         _set_orientation(_initial_orientation)
         _initial_orientation = None
     except Exception as exc:  # pragma: no cover
         Logger.warning(f"Affichage: orientation non rétablie ({exc})")
+
+
+def _auto_rotation() -> bool:
+    """Rotation automatique activée dans les réglages d'Android."""
+    from jnius import autoclass  # type: ignore
+
+    system = autoclass("android.provider.Settings$System")
+    return system.getInt(_activity().getContentResolver(), "accelerometer_rotation", 0) == 1
+
+
+def _start_watch(landscape: bool):
+    """Appelle ``release_rotation`` quand le téléphone est tenu dans le sens demandé."""
+    global _watch
+    from jnius import PythonJavaClass, autoclass, cast, java_method  # type: ignore
+
+    activity = _activity()
+    turned = activity.getWindowManager().getDefaultDisplay().getRotation() % 2 == 1
+    # Position normale de l'appareil : celle de l'écran, sauf s'il est tourné d'un quart.
+    watcher = TurnWatcher(landscape, (Window.width > Window.height) != turned)
+
+    class Listener(PythonJavaClass):
+        __javainterfaces__ = ["android/hardware/SensorEventListener"]
+
+        @java_method("(Landroid/hardware/SensorEvent;)V")
+        def onSensorChanged(self, event):
+            x, y = event.values[:2]
+            if watcher.feed(x, y, time.monotonic()):
+                Clock.schedule_once(lambda _dt: self._done())
+
+        @java_method("(Landroid/hardware/Sensor;I)V")
+        def onAccuracyChanged(self, sensor, accuracy):
+            pass
+
+        def _done(self):
+            if _watch is not None and _watch[1] is self:  # pas de nouvel appui entre-temps
+                release_rotation()
+
+    context = autoclass("android.content.Context")
+    manager = cast("android.hardware.SensorManager",
+                   activity.getSystemService(context.SENSOR_SERVICE))
+    sensor = manager.getDefaultSensor(_ACCELEROMETER)
+    if sensor is None:
+        return
+    listener = Listener()
+    _watch = (manager, listener)
+    manager.registerListener(listener, sensor, _DELAY_UI)
+
+
+def _stop_watch():
+    global _watch
+    if _watch is not None:
+        manager, listener = _watch
+        _watch = None
+        manager.unregisterListener(listener)
