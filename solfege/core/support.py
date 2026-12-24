@@ -7,9 +7,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import quote
 
-# Adresse de contact de l'appli, publique. Tant qu'elle est vide, le téléphone propose de
-# partager le message avec l'appli de son choix, sans destinataire.
-CONTACT_EMAIL = ""
+# Adresse de contact de l'appli, publique ; provisoire, en attendant une adresse dédiée. Si elle
+# est vide, le téléphone propose de partager le message, sans destinataire.
+CONTACT_EMAIL = "malegall56@gmail.com"
 
 
 @dataclass(frozen=True)

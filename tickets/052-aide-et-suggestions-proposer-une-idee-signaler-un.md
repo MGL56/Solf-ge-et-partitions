@@ -4,12 +4,12 @@ type: evolution
 statut: fait
 session: 37d68dbd-9249-591e-83da-ee94cd3f06d3
 fichiers: assets/fonts/Icons.otf solfege/core/support.py solfege/ui/screens/support.py solfege/ui/screens/home.py solfege/ui/screens/settings.py solfege/ui/widgets.py solfege/platform/crash_report.py main.py tests/test_support.py README.md
-maj: 2026-12-24 18:13
+maj: 2026-12-24 18:26
 ---
 
 # 052 · Aide et suggestions : proposer une idée, signaler un problème, poser une question
 
-**Fait** · évolution · mis à jour le 2026-12-24 18:13
+**Fait** · évolution · mis à jour le 2026-12-24 18:26
 
 ## Description
 
@@ -21,6 +21,12 @@ Une rubrique dans l'appli pour aider les utilisateurs et recevoir leurs retours.
 - **Attendu** : l'adresse de contact de l'appli, choisie dans le ticket de publication
 
 ## Journal
+
+### 2026-12-24 18:26 · Note
+
+Adresse de contact remplie : l'adresse Gmail de Maxime, à titre provisoire.
+
+- **Reste** : la remplacer par une adresse dédiée avant la publication sur le Play Store
 
 ### 2026-12-24 18:13 · Note
 
