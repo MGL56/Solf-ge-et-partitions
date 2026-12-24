@@ -2,6 +2,7 @@
 from kivy.animation import Animation
 from kivy.app import App
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.graphics import Color, Ellipse, Rectangle, RoundedRectangle
 from kivy.lang import Builder
 from kivy.metrics import dp
@@ -15,6 +16,7 @@ from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
 from kivy.uix.widget import Widget
 
+from ..platform import display
 from . import theme
 
 Builder.load_string(
@@ -722,6 +724,32 @@ def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="A
 
 def app():
     return App.get_running_app()
+
+
+class RotateButton(ButtonBehavior, Widget):
+    """Icône « tourner l'écran » : signale le mode paysage et, touchée, bascule."""
+
+    glyphs = ("\uedf2", "\uedf3")
+
+    def __init__(self, **kw):
+        kw.setdefault("size_hint", (None, None))
+        kw.setdefault("size", (dp(44), dp(44)))
+        kw.setdefault("pos_hint", {"center_y": 0.5})
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, state=self._draw)
+        self._draw()
+
+    def on_release(self):
+        display.rotate(Window.width <= Window.height)
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        with self.canvas:
+            if self.state == "down":
+                Color(*theme.ACCENT_SOFT)
+                Ellipse(pos=(self.center_x - dp(20), self.center_y - dp(20)), size=(dp(40), dp(40)))
+            for char, alpha in zip(self.glyphs, (0.25, 1)):
+                draw_glyph(char, *self.center, dp(28), theme.with_alpha(theme.ACCENT, alpha))
 
 
 class GearButton(ButtonBehavior, Widget):
