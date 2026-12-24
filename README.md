@@ -8,34 +8,34 @@ son passent par un serveur, le vôtre (voir [omr_server/README.md](omr_server/RE
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
 <p align="center">
-  <img src="docs/presentation/ecran12.png" width="30%" alt="Accueil : les quatre rubriques, l'objectif du jour et la séance guidée">
-  <img src="docs/presentation/ecran13.png" width="30%" alt="Exercices de solfège : lecture ou écriture, parcours, modes et rythme">
+  <img src="docs/presentation/ecran12.png" width="30%" alt="Accueil : les quatre rubriques, l'objectif du jour et la séance du jour">
+  <img src="docs/presentation/ecran13.png" width="30%" alt="Exercices : lecture ou écriture, niveaux, modes et rythme">
   <img src="docs/presentation/ecran3.png" width="30%" alt="Exercice de lecture en clé de sol avec le clavier de réponse">
 </p>
 <p align="center">
   <img src="docs/presentation/ecran10.png" width="30%" alt="Partitions : bibliothèque avec la partition d'exemple">
   <img src="docs/presentation/ecran11.png" width="30%" alt="Partition d'exemple regravée sur deux portées, avec le lecteur">
-  <img src="docs/presentation/ecran8.png" width="30%" alt="Statistiques : maîtrise note par note sur la portée">
+  <img src="docs/presentation/ecran8.png" width="30%" alt="Progrès : maîtrise note par note sur la portée">
 </p>
 
 ## Fonctionnalités
 
-L'accueil propose quatre rubriques : **Lire et écouter une partition**, **Travailler une
-partition**, **Exercices de solfège** et **Théorie** (pour l'instant, les notes sur la portée).
-En dessous : l'objectif du jour, la semaine en cours et la séance guidée, puis les
-statistiques, le planning et les réglages.
+L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
+morceau**, **Exercices** et **Aide-mémoire** (pour l'instant, les notes sur la portée).
+En dessous : l'objectif du jour, la semaine en cours et la séance du jour, puis les
+progrès, le planning et les réglages.
 
 - **Clés** : sol, fa, ou les deux (système de piano avec accolade).
 - **Étendue** : 1 octave (la portée seule), 2 octaves (jusqu'à 2 lignes supplémentaires) ou
   3 octaves (jusqu'à 4).
 - **4 exercices**
-  - *Temps limité* : durée fixée, page statique de 4, 5, 8 ou 10 notes qui se renouvelle.
+  - *Chrono* : durée fixée, page statique de 4, 5, 8 ou 10 notes qui se renouvelle.
   - *Défilement continu* : les notes défilent, il faut les trouver avant la ligne de lecture.
   - *Nombre de notes* : trouver N notes le plus vite possible.
-  - *Contre-la-montre* : tempo (bpm), 1, 2 ou 4 temps par note sur la pulsation (avec clic
-    de métronome), nombre d'erreurs avant game over, accélération optionnelle, record.
-- **Écriture de notes** : les mêmes exercices (temps limité, nombre de notes,
-  contre-la-montre) à l'envers. Le nom de la note est affiché sous la portée et on la place
+  - *Survie* : tempo (bpm), 1, 2 ou 4 temps par note sur la pulsation (avec clic
+    de métronome), nombre de vies, accélération optionnelle, record.
+- **Écriture de notes** : les mêmes exercices (chrono, nombre de notes,
+  survie) à l'envers. Le nom de la note est affiché sous la portée et on la place
   en touchant la portée : un aperçu suit le doigt et s'aimante sur la ligne ou l'interligne,
   et la note est posée au relâchement, y compris sur les lignes supplémentaires (au moins
   2 au-dessus et au-dessous de la portée). Toute octave est acceptée, ou la hauteur exacte
@@ -54,7 +54,7 @@ statistiques, le planning et les réglages.
   ou dans l'ordre, main droite ou main gauche, page après page comme un déchiffrage.
 - **Oreille** : la note est jouée sans être montrée (précédée du Do4 de référence si
   souhaité), on la retrouve au clavier ; elle s'affiche sur la portée une fois trouvée.
-  Le **parcours à l'oreille** avance par niveaux : Do, Mi, Sol d'abord, puis toute la gamme et
+  **Reconnaître à l'oreille** avance par niveaux : Do, Mi, Sol d'abord, puis toute la gamme et
   les touches noires.
 - **Lecture rythmique** : mesures à 4/4 (noires et blanches, puis croches, puis notes
   pointées et silences) à frapper sur la pulsation du métronome, après un compte à
@@ -65,13 +65,13 @@ statistiques, le planning et les réglages.
   (une note à la fois, détection de hauteur YIN en Java ; pas pour
   l'oreille ni le rythme). Le son de l'appli est alors coupé.
   « Tester le micro ou le clavier MIDI » affiche les notes entendues.
-- **Séance guidée du jour** : 10, 15, 20 ou 30 minutes réparties entre une gamme, les notes à
+- **Séance du jour** : 10, 15, 20 ou 30 minutes réparties entre une gamme, les notes à
   renforcer, du rythme et un passage d'une partition à apprendre, choisis d'après le suivi. Les étapes
   s'enchaînent, et une séance interrompue se reprend dans la journée.
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
-- **Travailler une partition** : une partition est découpée en passages (modifiables),
+- **Apprendre un morceau** : une partition est découpée en passages (modifiables),
   travaillés en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,
   par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
   portée. L'appli propose le passage à travailler maintenant. « Commencer » lance un
@@ -96,7 +96,7 @@ statistiques, le planning et les réglages.
   chaque note porte son signe). Les touches noires du clavier répondent ; une touche
   noire vaut pour le dièse comme pour le bémol. Une altération oubliée est signalée et
   comptée à part dans les confusions.
-- **Parcours par notes repères** (lecture ou écriture) : on apprend d'abord quelques
+- **Apprendre les notes**, par notes repères (lecture ou écriture) : on apprend d'abord quelques
   repères (Do4, Sol4, Do5 en clé de sol ; Do3, Fa3, Do4 en clé de fa), puis leurs voisines
   deux par deux, et enfin les deux clés ensemble. L'étendue se choisit : 1 octave (la portée
   seule, 5 niveaux par clé), 2 octaves (7 niveaux) ou 3 octaves (11 niveaux, jusqu'à 3 lignes
@@ -111,9 +111,9 @@ statistiques, le planning et les réglages.
 - **Confusions** : les erreurs les plus fréquentes (« Fa3 → répondu Ré ») et des conseils
   ciblés quand elles trahissent une lecture dans la mauvaise clé ou une confusion
   ligne / interligne (statistiques et fin de séance).
-- **Statistiques** : précision, temps de réponse et minutes de pratique par jour, maîtrise
+- **Progrès** : précision, temps de réponse et minutes de pratique par jour, maîtrise
   note par note affichée sur la portée, historique des séances.
-- **Planning & rappels** : jours de séance, heure, objectif en minutes, relance si la
+- **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
   recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, convertis par votre serveur
@@ -138,7 +138,7 @@ statistiques, le planning et les réglages.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
   déjà rendus) est installée au premier lancement : elle s'écoute sans serveur.
-- **Théorie** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
+- **Aide-mémoire** : toutes les notes sur 3 octaves en clé de sol, en clé de fa ou sur les deux
   portées, avec les repères des lignes et interlignes et la numérotation des octaves.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris
   pendant un exercice. Les marges des barres système d'Android 15 (edge-to-edge) sont
@@ -163,7 +163,7 @@ solfege/core/                 logique sans interface, testée
   scales.py                   gammes et arpèges : notes, doigtés, niveaux, suivi
   pieces.py                   apprendre une partition : passages, avancement, extrait de partition
   listening.py                jeu au piano comparé à la partition (juste, en rythme)
-  daily.py                    composition de la séance guidée du jour
+  daily.py                    composition de la séance du jour
   storage.py                  SQLite : séances, réponses, réglages
   planning.py                 planning, statuts de la semaine, série, assiduité
   synth.py                    génération des sons (WAV) en Python pur
@@ -230,7 +230,7 @@ ordinateur, le serveur de conversion peut tourner en local :
 ```bash
 cd omr_server && docker build -t omr-server .
 docker run --rm -p 127.0.0.1:8000:8000 -e OMR_TOKEN=$(openssl rand -hex 16) omr-server
-# Dans l'appli, engrenage de l'écran « Lire et écouter » : adresse http://127.0.0.1:8000, jeton ci-dessus
+# Dans l'appli, engrenage de l'écran « Mes partitions » : adresse http://127.0.0.1:8000, jeton ci-dessus
 ```
 
 ## Tester sur le téléphone sans compiler
