@@ -5,7 +5,7 @@ name: Compiler l'APK
 
 on:
   workflow_dispatch:
-  push:  # prépare l'image à l'avance et l'essaie, sans publier d'APK
+  push:  # prépare l'image à l'avance et l'essaie
     branches: [main, claude/upbeat-knuth-b9y2ji]
     paths:
       - .github/workflows/apk.yml
@@ -48,22 +48,25 @@ jobs:
             docker push -q "$image"
           fi
 
-      - name: Clé d'essai (jetable)
-        if: github.event_name == 'push'
-        run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storetype PKCS12 -storepass android \
-            -keypass android -alias androiddebugkey -keyalg RSA -validity 1 -dname "CN=Essai"
-
       - name: Clé de signature
-        if: github.event_name == 'workflow_dispatch'
         env:
           KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE" ]; then
+          ks="$RUNNER_TEMP/debug.keystore"
+          if [ -n "$KEYSTORE" ]; then
+            if ! echo "$KEYSTORE" | base64 -di > "$ks" 2> /dev/null ||
+               ! keytool -list -keystore "$ks" -storepass android -alias androiddebugkey; then
+              echo "::error::Le secret ANDROID_DEBUG_KEYSTORE_B64 n'est pas une clé debug.keystore valide : le recopier en entier (voir le README)."
+              exit 1
+            fi
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then  # essai de l'image : clé jetable, APK non publié
+            keytool -genkeypair -keystore "$ks" -storetype PKCS12 -storepass android \
+              -keypass android -alias androiddebugkey -keyalg RSA -validity 1 -dname "CN=Essai"
+          else
             echo "::error::Secret ANDROID_DEBUG_KEYSTORE_B64 absent. Sans la clé du PC, l'APK ne s'installerait pas par-dessus l'appli existante. Voir le README."
             exit 1
           fi
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/debug.keystore"
 
       - name: Compilation
         run: |
@@ -73,7 +76,7 @@ jobs:
           echo "APK=$(ls out/*.apk)" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch'
+        if: env.SIGNED == 'true'
         with:
           path: ${{ env.APK }}
           archive: false  # l'APK directement, sans .zip : installable depuis le téléphone
