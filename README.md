@@ -9,7 +9,7 @@ le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 
 <p align="center">
   <img src="docs/presentation/ecran12.png" width="30%" alt="Accueil : les quatre rubriques, l'objectif du jour et la séance du jour">
-  <img src="docs/presentation/ecran13.png" width="30%" alt="Exercices : lecture ou écriture, niveaux, modes et rythme">
+  <img src="docs/presentation/ecran13.png" width="30%" alt="Exercices de solfège : lecture ou écriture, niveaux, modes et rythme">
   <img src="docs/presentation/ecran3.png" width="30%" alt="Exercice de lecture en clé de sol avec le clavier de réponse">
 </p>
 <p align="center">
@@ -21,7 +21,7 @@ le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 ## Fonctionnalités
 
 L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
-morceau**, **Exercices** et **Théorie** (un cours pas à pas, depuis zéro).
+morceau**, **Exercices de solfège** et **Théorie** (un cours pas à pas, depuis zéro).
 En dessous : l'objectif du jour, la semaine en cours et la séance du jour, puis les
 progrès, le planning et les réglages.
 
