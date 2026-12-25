@@ -193,7 +193,7 @@ class ResultsScreen(ScrollScreen):
         """Ce que l'exercice change dans « Mon parcours »."""
         title, color = VERDICTS[outcome.verdict]
         card = Card(spacing=dp(6))
-        card.add_widget(label(title, size="19sp", bold=True, color=color))
+        card.add_widget(label(outcome.title or title, size="19sp", bold=True, color=color))
         card.add_widget(label(outcome.text, size="14sp"))
         subject = levels.SUBJECT_OF[outcome.goal]
         state = open_journey().states[subject]

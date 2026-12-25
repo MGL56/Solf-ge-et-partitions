@@ -76,14 +76,15 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   Le son de l'appli est alors coupé. « Tester le micro ou le clavier MIDI » affiche les notes
   entendues.
 - **Mon parcours** : un niveau en solfège et un niveau au piano, de 1 à 5, qui montent sur de
-  vraies réussites (leçons acquises, notes lues, rythmes, gammes, morceaux au tempo), et la
+  vraies réussites (leçons acquises, notes lues, exercices de rapidité, passages et morceaux au
+  tempo), et la
   prochaine étape de chacun. Répondre vite et juste fait sauter une étape, hésiter la fait
   refaire, se tromper ajoute un exercice court sur les notes ratées. Au piano, le tempo proposé
   suit la réponse « Facile », « Réussi » ou « Difficile ». Un test permet de passer ce qu'on sait
-  déjà, et rien n'est verrouillé.
-- **Séance du jour** : 10, 15, 20 ou 30 minutes en deux parties, solfège et piano, qui se lancent
-  l'une sans l'autre. Elle enchaîne les prochaines étapes du parcours et un passage du morceau à
-  apprendre. Une séance interrompue se reprend dans la journée.
+  déjà ; un niveau trop simple se passe aussi sans rien faire, et on peut y revenir.
+- **Séance du jour** : deux parties, solfège et piano, qui se lancent l'une sans l'autre et durent
+  le temps de leur objectif dans le planning. Elle enchaîne les prochaines étapes du parcours et
+  un passage du morceau à apprendre. Une séance interrompue se reprend dans la journée.
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
@@ -136,6 +137,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
     par jour, passages à retravailler, avancement de chaque morceau.
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
+  Tout exercice compte, dans la séance du jour ou en dehors, théorie comprise.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel, et le programme des trois prochaines séances (quels passages, quelle main).
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :

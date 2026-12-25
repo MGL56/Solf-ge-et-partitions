@@ -1,9 +1,10 @@
 """Niveau en solfège et niveau au piano.
 
 Un niveau est une courte liste d'objectifs, tous mesurés sur ce que l'appli enregistre déjà :
-leçons acquises, notes maîtrisées, rythmes réussis, gammes et morceaux joués au tempo. On passe
-au niveau suivant quand tous ses objectifs sont atteints. L'oreille n'en fait pas partie : c'est
-trop difficile pour un débutant. Rien n'est verrouillé : le niveau dit
+leçons acquises, notes maîtrisées, passages et morceaux joués au tempo. On passe
+au niveau suivant quand tous ses objectifs sont atteints. L'oreille
+(trop difficile pour un débutant), les gammes et la lecture rythmique restent des exercices libres,
+hors du parcours. Un niveau trop simple peut être passé sans le faire, et repris plus tard. Rien n'est verrouillé : le niveau dit
 où on en est et quoi faire ensuite.
 
 Un objectif atteint le reste (réglage ``levels``), même si la maîtrise baisse ou si le morceau
@@ -15,9 +16,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Callable, Iterable, Optional
 
-from . import scales, theory
-from .daily import RHYTHM_PROMOTION
-from .exercise import READ, WRITE
+from . import theory
+from .exercise import NOTES as NOTES_CONTENT, READ, SCROLL, TEMPO, TIMED, WRITE
 from .library import PIECE as CATALOGUE_PIECE
 from .mastery import note_mastery
 from .notes import BASS, TREBLE
@@ -32,13 +32,15 @@ SUBJECT_TITLES = {SOLFEGE: "Solfège", PIANO: "Piano"}
 TITLES = ("Découverte", "Premiers pas", "Débutant", "Intermédiaire", "Avancé")
 
 # Ce que travaille un objectif.
-LESSON, NOTES, RHYTHM = "lesson", "notes", "rhythm"
-SCALES, PASSAGE, PIECE = "scales", "passage", "piece"
+LESSON, NOTES, SPEED, PASSAGE, PIECE = "lesson", "notes", "speed", "passage", "piece"
 
-DONE_KEY, SEEN_KEY = "levels", "levels_seen"  # objectifs atteints ; niveaux déjà annoncés
-RHYTHM_SESSIONS = 2
-RHYTHM_FAST = 0.95  # une seule séance suffit
-MIN_RHYTHM_NOTES = 8  # une séance plus courte ne prouve rien
+# Réglages : objectifs atteints, niveaux déjà annoncés, niveaux passés sans les faire.
+DONE_KEY, SEEN_KEY, SKIPPED_KEY = "levels", "levels_seen", "levels_skipped"
+
+# Rapidité : ce qu'une séance doit valoir pour compter.
+MIN_SPEED_ANSWERS, MIN_CHRONO_S = 12, 45
+CHRONO_ACCURACY, SCROLL_ACCURACY = 0.85, 0.9
+SURVIVAL_NPM = 30  # au moins une note toutes les deux secondes au départ
 IMPORTED_LEVEL = 1  # difficulté inconnue : compte seulement comme un morceau facile
 
 
@@ -68,25 +70,55 @@ class Facts:
         return self._notes[task]
 
     @cached_property
-    def rhythms(self) -> list[tuple[int, int]]:
-        """``(difficulté, séances)`` pour chaque séance de rythme réussie : une très bonne séance
-        en vaut deux."""
-        return [(s["config"].get("level", 1),
-                 RHYTHM_SESSIONS if s["correct"] / s["answered"] >= RHYTHM_FAST else 1) for s in self.storage.sessions_of(RHYTHM)
-                if s["answered"] >= MIN_RHYTHM_NOTES
-                and s["correct"] / s["answered"] >= RHYTHM_PROMOTION]
+    def _speed_sessions(self) -> list[dict]:
+        """Séances de lecture chronométrées, défilantes ou de survie, notes à renforcer exclues."""
+        return [s for s in self.storage.sessions_of(TIMED, SCROLL, TEMPO)
+                if s["config"].get("task", READ) == READ and not s["config"].get("focus")
+                and s["config"].get("content", NOTES_CONTENT) == NOTES_CONTENT
+                and not s["config"].get("score_id")]
 
-    @cached_property
-    def scales(self) -> list[dict]:
-        """Gammes et arpèges jugés au moins « réussis »."""
-        return [dict(r) for r in self.storage.db.execute(
-            "SELECT DISTINCT item, hands, octaves FROM scale_log WHERE rating >= ?", (GOOD,))]
+    def speed_sessions(self, goal: Goal) -> list[dict]:
+        """Séances du même exercice que ``goal``, ou sur plus de notes, dans l'ordre."""
+        out = []
+        for s in self._speed_sessions:
+            cfg = s["config"]
+            if (s["mode"] == goal.mode and set(goal.clefs) <= set(cfg.get("clefs", ()))
+                    and cfg.get("octaves", 1) >= goal.octaves
+                    # Une étape de « Apprendre les notes » n'a pas toute la portée.
+                    and (goal.landmarks or not cfg.get("path"))):
+                out.append(s)
+        return out
+
+    def speed(self, goal: Goal) -> int:
+        """Meilleur résultat : notes justes par minute, vitesse de défilement tenue, ou notes
+        trouvées en survie."""
+        best = 0
+        for s in self.speed_sessions(goal):
+            answered, cfg = s["answered"], s["config"]
+            if goal.mode == TEMPO:
+                if cfg.get("bpm", 60) / cfg.get("beats_per_note", 2) >= SURVIVAL_NPM:
+                    best = max(best, s["score"])
+            elif answered >= MIN_SPEED_ANSWERS:
+                accuracy = s["correct"] / answered
+                if goal.mode == SCROLL and accuracy >= SCROLL_ACCURACY:
+                    best = max(best, cfg.get("scroll_npm", 0))
+                elif (goal.mode == TIMED and accuracy >= CHRONO_ACCURACY
+                      and s["duration_s"] >= MIN_CHRONO_S):
+                    best = max(best, round(s["correct"] / (s["duration_s"] / 60)))
+        return best
 
     @cached_property
     def passages(self) -> int:
         """Séances sur un passage jugées au moins « réussies »."""
         return self.storage.db.execute("SELECT COUNT(*) FROM piece_log WHERE rating >= ?",
                                        (GOOD,)).fetchone()[0]
+
+    @cached_property
+    def together(self) -> int:
+        """Même compte, mains ensemble seulement."""
+        return self.storage.db.execute(
+            "SELECT COUNT(*) FROM piece_log WHERE rating >= ? AND hand = ?",
+            (GOOD, BOTH)).fetchone()[0]
 
     @cached_property
     def pieces(self) -> list[tuple[int, float, int]]:
@@ -105,10 +137,14 @@ class Facts:
                         piece["score_id"]))
         return out
 
-    def best_piece(self, level: int) -> tuple[float, Optional[int]]:
-        """``(avancement, partition)`` du morceau le plus avancé, de difficulté ``level`` ou plus."""
-        return max(((share, score_id) for lv, share, score_id in self.pieces if lv >= level),
-                   default=(0.0, None))
+    def best_share(self, level: int) -> float:
+        """Avancement du morceau le plus avancé, de difficulté ``level`` ou plus."""
+        return max((share for lv, share, _ in self.pieces if lv >= level), default=0.0)
+
+    def piece_to_play(self, level: int) -> Optional[int]:
+        """Morceau commencé le plus avancé, sans ceux qui sont déjà sus."""
+        return max(((share, score_id) for lv, share, score_id in self.pieces
+                    if lv >= level and share < 1), default=(0.0, None))[1]
 
 
 @dataclass(frozen=True)
@@ -122,12 +158,12 @@ class Goal:
     # Ce qu'il faut travailler (voir ``journey.py``), selon ``kind``.
     kind: str = ""
     task: str = READ  # notes
-    clefs: tuple[str, ...] = ()  # notes
-    octaves: int = 1  # notes, gammes
-    level: int = 0  # leçons : chapitre ; rythme et morceau : difficulté
-    scale: str = ""  # gammes : ``scales.SCALE`` ou ``scales.ARPEGGIO``
-    together: bool = False  # gammes : mains ensemble
-    key: str = ""  # gammes : une seule tonalité
+    clefs: tuple[str, ...] = ()  # notes, rapidité
+    octaves: int = 1  # notes, rapidité
+    mode: str = ""  # rapidité : TIMED, SCROLL ou TEMPO (survie)
+    landmarks: bool = False  # rapidité : les notes repères suffisent
+    after: tuple[str, ...] = ()  # objectifs à bien entamer avant celui-ci
+    level: int = 0  # leçons : chapitre ; morceau : difficulté
 
 
 def _lessons(index: int) -> Goal:
@@ -158,82 +194,83 @@ def _reading(clef: str, octaves: int, title: str, hint: str) -> Goal:
                   all_notes(track_for(clef, octaves)), octaves, (clef,))
 
 
-def _rhythm(level: int, title: str) -> Goal:
-    return Goal(f"rhythm{level}", title,
-                f"{RHYTHM_SESSIONS} séances avec {RHYTHM_PROMOTION * 100:.0f} % de notes en rythme, "
-                f"ou une seule avec {RHYTHM_FAST * 100:.0f} %.",
-                RHYTHM_SESSIONS, lambda f: sum(n for lv, n in f.rhythms if lv >= level), "séance",
-                RHYTHM, level=level)
+SPEED_HINTS = {
+    TIMED: "Une minute de lecture, sans trop d'erreurs.",
+    SCROLL: "Les notes défilent : trouvez-les avant la ligne.",
+    TEMPO: "Trois vies, et le tempo accélère.",
+}
 
 
-def _scales(goal_id: str, title: str, hint: str, total: int, kind: str, together: bool = False,
-            octaves: int = 1, key: str = "") -> Goal:
-    def count(f):
-        return len({s["item"] for s in f.scales
-                    if s["item"].startswith(kind + ":") and key in ("", s["item"])
-                    and (not together or s["hands"] == scales.BOTH) and s["octaves"] >= octaves})
-
-    return Goal(goal_id, title, hint, total, count,
-                "gamme" if kind == scales.SCALE else "arpège", SCALES,
-                scale=kind, together=together, octaves=octaves, key=key)
+def _speed(goal_id: str, title: str, mode: str, clefs: tuple[str, ...], octaves: int, target: int,
+           after: tuple[str, ...], landmarks: bool = False) -> Goal:
+    goal = Goal(goal_id, title, SPEED_HINTS[mode], target, lambda f: f.speed(goal),
+                "note" if mode == TEMPO else "note par minute", SPEED, clefs=clefs,
+                octaves=octaves, mode=mode, landmarks=landmarks, after=after)
+    return goal
 
 
 def _piece(level: int, title: str, hint: str) -> Goal:
-    return Goal(f"piece{level}", title, hint, 1, lambda f: f.best_piece(level)[0],
+    return Goal(f"piece{level}", title, hint, 1, lambda f: f.best_share(level),
                 kind=PIECE, level=level)
 
 
-C_MAJOR = f"{scales.SCALE}:{scales.MAJOR}:0"
+def _pieces(level: int, total: int, title: str, hint: str) -> Goal:
+    return Goal(f"pieces{level}x{total}", title, hint, total,
+                lambda f: sum(lv >= level and share >= 1 for lv, share, _ in f.pieces), "morceau",
+                PIECE, level=level)
+
 
 # Objectifs de chaque niveau, dans l'ordre de ``TITLES``. Les morceaux du niveau 2 au piano sont
 # les plus faciles de la bibliothèque, et ainsi de suite : mêmes noms que dans ``catalogue.LEVELS``.
 GOALS: dict[str, tuple[tuple[Goal, ...], ...]] = {
     SOLFEGE: (
-        (_lessons(0), _landmarks(TREBLE), _landmarks(BASS)),
+        (_lessons(0), _landmarks(TREBLE), _landmarks(BASS),
+         _speed("speed1", "Chrono : les notes repères", TIMED, (TREBLE,), 1, 15,
+                ("landmarks_treble",), landmarks=True)),
         (_lessons(1),
          _reading(TREBLE, 1, "Toute la portée", "Les lignes et les interlignes, sans hésiter."),
          _reading(BASS, 1, "Toute la portée", "Les lignes et les interlignes, sans hésiter."),
-         _rhythm(1, "Rythme : noires et blanches")),
+         _speed("speed2_treble", "Chrono en clé de sol", TIMED, (TREBLE,), 1, 20,
+                ("read1_treble",)),
+         _speed("speed2_bass", "Défilement en clé de fa", SCROLL, (BASS,), 1, 20,
+                ("read1_bass",))),
         (_lessons(2),
          _reading(TREBLE, 2, "Deux octaves", "Avec le do central et une ligne supplémentaire."),
          _reading(BASS, 2, "Deux octaves", "Avec le do central et une ligne supplémentaire."),
-         _rhythm(2, "Rythme : les croches")),
+         _speed("speed3_timed", "Chrono dans les deux clés", TIMED, (TREBLE, BASS), 2, 25,
+                ("read2_treble", "read2_bass")),
+         _speed("speed3_tempo", "Survie dans les deux clés", TEMPO, (TREBLE, BASS), 2, 20,
+                ("read2_treble", "read2_bass"))),
         (_lessons(3),
          _notes("write", "Écrire les notes sur la portée",
                 "En clé de sol et en clé de fa, sans hésiter.",
                 all_notes(track_for(TREBLE, 1)) + all_notes(track_for(BASS, 1)), 1,
                 (TREBLE, BASS), WRITE),
-         _rhythm(3, "Rythme : les notes pointées")),
+         _speed("speed4_scroll", "Défilement dans les deux clés", SCROLL, (TREBLE, BASS), 2, 35,
+                ("read2_treble", "read2_bass")),
+         _speed("speed4_tempo", "Survie, plus longtemps", TEMPO, (TREBLE, BASS), 2, 40,
+                ("read2_treble", "read2_bass"))),
         (_lessons(4),
          _reading(TREBLE, 3, "Trois octaves", "Jusqu'à trois lignes supplémentaires."),
-         _reading(BASS, 3, "Trois octaves", "Jusqu'à trois lignes supplémentaires.")),
+         _reading(BASS, 3, "Trois octaves", "Jusqu'à trois lignes supplémentaires."),
+         _speed("speed5_timed", "Chrono sur trois octaves", TIMED, (TREBLE, BASS), 3, 35,
+                ("read3_treble", "read3_bass")),
+         _speed("speed5_scroll", "Défilement sur trois octaves", SCROLL, (TREBLE, BASS), 3, 45,
+                ("read3_treble", "read3_bass"))),
     ),
     PIANO: (
-        (_scales("scale_c", "La gamme de Do majeur", "À une main, sur une octave.", 1,
-                 scales.SCALE, key=C_MAJOR),
-         Goal("passage", "Réussir un premier passage", "Quelques mesures, une main à la fois.",
-              1, lambda f: f.passages, "passage", PASSAGE, level=1)),
+        (Goal("passage", "Réussir un premier passage", "Quelques mesures, une main à la fois.",
+              1, lambda f: f.passages, "passage", PASSAGE, level=1),
+         Goal("together", "Un passage mains ensemble", "À tempo lent pour commencer.",
+              1, lambda f: f.together, "passage", PASSAGE, level=1)),
         (_piece(1, "Un morceau facile en entier",
-                "Au tempo, « Premiers pas » ou une partition importée."),
-         _scales("scales3", "Trois gammes différentes", "Une main à la fois, ou ensemble.", 3,
-                 scales.SCALE),
-         _scales("scale_c_both", "Do majeur mains ensemble", "Sur une octave.", 1,
-                 scales.SCALE, together=True, key=C_MAJOR)),
+                "Au tempo, « Premiers pas » ou une partition importée."),),
         (_piece(2, "Un morceau « Débutant » en entier", "Au tempo, mains ensemble."),
-         _scales("scales4_both", "Quatre gammes mains ensemble", "Sur une octave.", 4,
-                 scales.SCALE, together=True),
-         _scales("arpeggios2", "Deux arpèges", "Une main à la fois, ou ensemble.", 2,
-                 scales.ARPEGGIO)),
+         _pieces(1, 3, "Trois morceaux à votre répertoire", "Au tempo, de n'importe quel niveau.")),
         (_piece(3, "Un morceau « Intermédiaire » en entier", "Au tempo, mains ensemble."),
-         _scales("scales8_both", "Huit gammes mains ensemble", "Sur deux octaves.", 8,
-                 scales.SCALE, together=True, octaves=2),
-         _scales("arpeggios4_both", "Quatre arpèges mains ensemble", "Sur une octave.", 4,
-                 scales.ARPEGGIO, together=True)),
+         _pieces(2, 2, "Deux morceaux « Débutant »", "Ou plus difficiles, au tempo.")),
         (_piece(4, "Un morceau « Avancé » en entier", "Au tempo, mains ensemble."),
-         _scales("scales14_both", "Quatorze gammes mains ensemble", "Sur deux octaves.", 14,
-                 scales.SCALE, together=True, octaves=2),
-         _scales("arpeggios8_both", "Huit arpèges mains ensemble", "Sur deux octaves.", 8,
-                 scales.ARPEGGIO, together=True, octaves=2)),
+         _pieces(3, 2, "Deux morceaux « Intermédiaire »", "Ou plus difficiles, au tempo.")),
     ),
 }
 
@@ -248,7 +285,7 @@ class GoalState:
     goal: Goal
     count: float
     done: bool
-    score_id: Optional[int] = None  # morceau le plus avancé pour cet objectif
+    score_id: Optional[int] = None  # morceau à travailler pour cet objectif
 
     @property
     def share(self) -> float:
@@ -260,19 +297,31 @@ class GoalState:
         if not self.goal.unit:
             return f"{int(self.share * 100)} %"
         n = self.goal.total if self.done else int(self.count)
-        return f"{n} {self.goal.unit}{'s' if n > 1 else ''} sur {self.goal.total}"
+        word, _, rest = self.goal.unit.partition(" ")  # « notes par minute »
+        unit = f"{word}{'s' if n > 1 else ''}{' ' + rest if rest else ''}"
+        return f"{n} {unit} sur {self.goal.total}"
 
 
 @dataclass(frozen=True)
 class SubjectState:
     subject: str
     levels: tuple[tuple[GoalState, ...], ...]
+    skipped: frozenset = frozenset()  # niveaux passés sans les faire
+
+    def _finished(self, index: int) -> bool:
+        return all(g.done for g in self.levels[index])
 
     @property
     def passed(self) -> int:
-        """Niveaux terminés, à la suite depuis le premier."""
-        return next((i for i, goals in enumerate(self.levels) if not all(g.done for g in goals)),
-                    len(self.levels))
+        """Niveaux terminés ou passés, à la suite depuis le premier."""
+        return next((i for i in range(len(self.levels))
+                     if i not in self.skipped and not self._finished(i)), len(self.levels))
+
+    @property
+    def last_skipped(self) -> Optional[int]:
+        """Dernier niveau passé sans avoir été terminé : celui où l'on peut revenir."""
+        return max((i for i in self.skipped if i < self.passed and not self._finished(i)),
+                   default=None)
 
     @property
     def completed(self) -> bool:
@@ -311,14 +360,38 @@ def evaluate(storage, catalogue: Iterable[dict] = ()) -> dict[str, SubjectState]
         count = goal.count(facts)
         if goal.id not in known and count >= goal.total:
             gained.append(goal.id)
-        score_id = (facts.best_piece(goal.level)[1] if goal.kind in (PASSAGE, PIECE) else None)
+        score_id = facts.piece_to_play(goal.level) if goal.kind in (PASSAGE, PIECE) else None
         return GoalState(goal, count, goal.id in known or count >= goal.total, score_id)
 
-    out = {subject: SubjectState(subject, tuple(tuple(map(state, goals)) for goals in levels))
+    skipped = storage.get(SKIPPED_KEY, {})
+    seen = storage.get(SEEN_KEY) or {}
+
+    def passed_over(subject: str) -> frozenset:
+        # Sans choix de la personne, un niveau déjà annoncé le reste quand on lui ajoute des étapes.
+        return frozenset(skipped.get(subject, range(seen.get(subject, 0))))
+
+    out = {subject: SubjectState(subject, tuple(tuple(map(state, goals)) for goals in levels),
+                                 passed_over(subject))
            for subject, levels in GOALS.items()}
     if gained:
         storage.set(DONE_KEY, saved + gained)
     return out
+
+
+def skip_level(storage, state: SubjectState):
+    """Passe le niveau en cours sans le faire. Le dernier ne se passe pas."""
+    if state.number < len(state.levels):
+        _set_skipped(storage, state.subject, state.skipped | {state.index})
+
+
+def go_back(storage, state: SubjectState):
+    """Revient au dernier niveau passé sans être fait. Ce qui y était déjà acquis le reste."""
+    if state.last_skipped is not None:
+        _set_skipped(storage, state.subject, state.skipped - {state.last_skipped})
+
+
+def _set_skipped(storage, subject: str, indexes: Iterable[int]):
+    storage.set(SKIPPED_KEY, {**storage.get(SKIPPED_KEY, {}), subject: sorted(indexes)})
 
 
 def take_news(storage, states: dict[str, SubjectState]) -> list[SubjectState]:

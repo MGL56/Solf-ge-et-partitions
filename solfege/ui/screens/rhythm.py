@@ -80,7 +80,7 @@ class RhythmScreen(Screen):
 
     def show_setup(self):
         # Une séance guidée a pu changer les réglages le temps d'un exercice.
-        self.cfg.update(app().storage.get("config_rhythm", {}), guided=False, goal="")
+        self.cfg.update(app().storage.get("config_rhythm", {}), guided=False)
         self.body.clear_widgets()
         scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         c = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(12),
@@ -116,7 +116,7 @@ class RhythmScreen(Screen):
             self.cfg.update(cfg)
         a = app()
         if not self.cfg.get("guided"):
-            a.storage.set("config_rhythm", {k: v for k, v in self.cfg.items() if k not in ("guided", "goal")})
+            a.storage.set("config_rhythm", {k: v for k, v in self.cfg.items() if k != "guided"})
         threading.Thread(target=a.prepare_sounds, args=([],), daemon=True).start()  # clics
         rng = random.Random()
         n = self.cfg["measures"]

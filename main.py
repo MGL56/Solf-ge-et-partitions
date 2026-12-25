@@ -372,11 +372,11 @@ class PianoNotesApp(App):
         self.open_quiz(lesson)
 
     def open_quiz(self, lesson):
-        self.sm.get_screen("quiz").open(lesson)
+        self.sm.get_screen("quiz").open(lesson, self.sm.get_screen("lesson").started_at)
         self.go("quiz")
 
-    def open_scale(self, key, minutes=0, hands=None, octaves=None, bpm=None):
-        self.sm.get_screen("scale_play").open(key, minutes, hands, octaves, bpm)
+    def open_scale(self, key, minutes=0):
+        self.sm.get_screen("scale_play").open(key, minutes)
         self.go("scale_play")
 
     def open_notebook(self, score_id):
@@ -416,8 +416,8 @@ class PianoNotesApp(App):
         self.leave_practice()
 
     def finish_lesson(self, lesson, duration_s, started_at):
-        """Leçon de la séance du jour, questions comprises : l'étape est faite, même si la leçon
-        n'est pas encore acquise (elle reviendra à la prochaine séance)."""
+        """Leçon, questions comprises : compte dans le temps de pratique. Dans la séance du jour,
+        l'étape est faite même si la leçon n'est pas encore acquise (elle reviendra)."""
         self._save_practice(theory.THEORY, lesson.title, duration_s, started_at)
 
     def _save_practice(self, mode, title, duration_s, started_at):

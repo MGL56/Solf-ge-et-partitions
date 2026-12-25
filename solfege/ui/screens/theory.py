@@ -170,9 +170,10 @@ class LessonScreen(SoundScreen):
 class QuizScreen(SoundScreen):
     title = "Questions"
 
-    def open(self, lesson, counted=False):
+    def open(self, lesson, started_at):
+        """``started_at`` : début de la lecture, qui compte dans le temps de pratique."""
         self.lesson = lesson
-        self.counted = counted  # temps de la leçon déjà enregistré (séance du jour)
+        self.started_at = started_at
         self.topbar.title = lesson.title
         self.sound = app().settings_get("sound", True)
         self.questions = lesson.questions(sound=self.sound)
@@ -293,11 +294,8 @@ class QuizScreen(SoundScreen):
                                   size="14sp", color=theme.MUTED, halign="center"))
         c.add_widget(card)
         in_daily = a.daily_index is not None
-        if in_daily and not self.counted:
-            self.counted = True
-            started = a.sm.get_screen("lesson").started_at
-            a.finish_lesson(lesson, min(LESSON_MAX_S, (datetime.now() - started).total_seconds()),
-                            started)
+        spent = (datetime.now() - self.started_at).total_seconds()
+        a.finish_lesson(lesson, min(LESSON_MAX_S, spent), self.started_at)
         if lesson.practice and not in_daily:
             card = Card(spacing=dp(12))
             card.add_widget(label("Pour vous entraîner", size="14sp", color=theme.MUTED))
@@ -324,7 +322,7 @@ class QuizScreen(SoundScreen):
         self.scroll.scroll_y = 1
 
     def _restart(self):
-        self.open(self.lesson, counted=self.counted)
+        self.open(self.lesson, datetime.now())
 
     def _to_list(self):
         if app().exercise_hub() == "journey":
