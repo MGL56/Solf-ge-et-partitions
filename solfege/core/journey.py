@@ -17,12 +17,11 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Iterable, Optional
 
-from . import levels, scales, theory
-from .daily import RHYTHM_PROMOTION
+from . import levels, theory
 from .exercise import READ
-from .levels import LESSON, NOTES, PASSAGE, PIANO, RHYTHM, SCALES, GoalState
+from .levels import LESSON, NOTES, PASSAGE, PIANO, GoalState
 from .mastery import SPEED_TARGETS
-from .notes import BASS
+from .notes import BASS, TREBLE
 from .path import level_notes, progress_key, saved_levels, track_for
 from .pieces import AT_TEMPO, BOTH, LEFT, RIGHT, Notebook, is_due, next_track
 from .practice import EASY, GOOD, HARD
@@ -39,8 +38,8 @@ TEMPO_CHANGE = {EASY: 1.2, GOOD: 1.1, HARD: 0.85}
 SKIP_DAYS = 7
 CHOOSE = "choose"  # aucun morceau à travailler : il faut en choisir un
 
-# Leçon à connaître avant de commencer un exercice.
-NEEDS = {NOTES: "treble", RHYTHM: "values"}
+# Leçon à connaître avant de lire dans une clé.
+NEEDS = {TREBLE: "treble", BASS: "bass"}
 
 
 @dataclass(frozen=True)
@@ -77,9 +76,7 @@ def next_tempo(bpm: int, rating: int, target: Optional[int] = None) -> int:
 
 
 class Journey:
-    def __init__(self, storage, catalogue: Iterable[dict] = (), today: Optional[date] = None,
-                 naming: str = "latin"):
-        self.naming = naming
+    def __init__(self, storage, catalogue: Iterable[dict] = (), today: Optional[date] = None):
         self.storage = storage
         self.today = today or date.today()
         self.states = levels.evaluate(storage, catalogue)
@@ -98,10 +95,8 @@ class Journey:
     def _ready(self, state: GoalState) -> bool:
         """Faux tant que la leçon qui explique l'exercice n'est pas acquise, sauf si la personne
         en sait déjà une partie."""
-        lesson = NEEDS.get(state.goal.kind)
-        if state.goal.kind == NOTES and state.goal.clefs == (BASS,):
-            lesson = "bass"
-        return lesson is None or lesson in self.lessons or state.count > 0
+        lessons = {NEEDS[clef] for clef in state.goal.clefs}
+        return lessons <= self.lessons or state.count > 0
 
     def open_goals(self, subject: str) -> list[GoalState]:
         """Objectifs à travailler, le plus utile d'abord : ceux du niveau en cours, en alternant
@@ -125,11 +120,6 @@ class Journey:
             return self.lesson(state, test=test)
         if kind == NOTES:
             return self._notes(state, test)
-        if kind == RHYTHM:
-            return Action(RHYTHM, state.goal.id, state.goal.title, state.goal.hint,
-                          {"level": state.goal.level})
-        if kind == SCALES:
-            return self._scale(state)
         return self._piece(state)
 
     def lesson(self, state: GoalState, after: int = 0, test: bool = False) -> Optional[Action]:
@@ -175,29 +165,6 @@ class Journey:
         return Action(NOTES, goal.id, goal.title, detail, params)
 
     # ---------------------------------------------------------------- piano
-    def _scale(self, state: GoalState) -> Optional[Action]:
-        goal = state.goal
-        rows = [dict(r) for r in self.storage.db.execute("SELECT * FROM scale_log ORDER BY id")]
-        good = [r for r in rows if r["rating"] >= GOOD]
-        passed = {r["item"] for r in good
-                  if (not goal.together or r["hands"] == scales.BOTH) and r["octaves"] >= goal.octaves}
-        item = next((i for i in scales.ITEMS if i.kind == goal.scale and i.key not in passed
-                     and goal.key in ("", i.key)), None)
-        if item is None:
-            return None
-        hands = scales.RIGHT
-        if goal.together:
-            known = {r["hands"] for r in good if r["item"] == item.key}
-            easy = _easy_streak([r["rating"] for r in rows])
-            missing = [h for h in (scales.RIGHT, scales.LEFT) if h not in known]
-            hands = scales.BOTH if easy or scales.BOTH in known or not missing else missing[0]
-        last = next((r for r in reversed(rows) if r["item"] == item.key and r["hands"] == hands), None)
-        bpm = next_tempo(last["bpm"], last["rating"]) if last else 60
-        octaves = f"{goal.octaves} octave{'s' if goal.octaves > 1 else ''}"
-        return Action(SCALES, goal.id, item.title(self.naming),
-                      f"{scales.HAND_TITLES[hands]} · {octaves} · {bpm} bpm",
-                      {"key": item.key, "hands": hands, "octaves": goal.octaves, "bpm": bpm})
-
     def _piece(self, state: GoalState) -> Action:
         goal = state.goal
         book = Notebook(self.storage)
@@ -237,8 +204,6 @@ class Journey:
         goal = levels.BY_ID.get(config.get("goal"))
         if goal is None or summary.answered < MIN_ANSWERS:
             return None
-        if goal.kind == RHYTHM:
-            return _rhythm_outcome(goal, summary.accuracy)
         task = config["task"]
         verdict = judge(summary.accuracy, summary.avg_response_ms, task)
         data = self._data()
@@ -299,22 +264,29 @@ class Journey:
     # ------------------------------------------------------- séance du jour
     def session(self, subject: str, count: int) -> list[Action]:
         """Jusqu'à ``count`` étapes différentes à enchaîner aujourd'hui (sans choix de morceau)."""
+        if subject == PIANO:
+            return self._passages(count)
         goals = self.open_goals(subject)
-        actions = [a for a in map(self.action, goals) if a and a.kind != CHOOSE]
-        if subject == PIANO:  # une gamme, un passage
-            actions = _one_of_each(actions)
-            # Une seule étape : le morceau d'abord. Deux : la gamme échauffe.
-            actions.sort(key=lambda a: (a.kind == PASSAGE) == (count > 1))
-            return actions[:count]
-        lesson_goals = [g for g in goals if g.goal.kind == LESSON]
-        lessons = [a for g in lesson_goals
+        lessons = [a for g in goals if g.goal.kind == LESSON
                    for a in (self.lesson(g, n) for n in range(g.goal.total)) if a]
-        others = _one_of_each([a for a in actions if a.kind != LESSON])
+        notes = [self.action(g) for g in goals if g.goal.kind == NOTES]
         # Leçon et exercice en alternance : comprendre, puis s'entraîner.
         out: list[Action] = []
-        while len(out) < count and (lessons or others):
-            source = lessons if lessons and (len(out) % 2 == 0 or not others) else others
+        while len(out) < count and (lessons or notes):
+            source = lessons if lessons and (len(out) % 2 == 0 or not notes) else notes
             out.append(source.pop(0))
+        return out
+
+    def _passages(self, count: int) -> list[Action]:
+        """Passages choisis par le carnet, tous morceaux confondus : les révisions échues
+        comptent autant que les nouveautés."""
+        tracks, out = Notebook(self.storage).tracks(), []
+        while len(out) < count:
+            track = next_track(tracks, self.today)
+            if track is None or (out and track["due"] and not is_due(track, self.today)):
+                break  # rien d'autre à revoir aujourd'hui
+            out.append(self.passage(track))
+            tracks = [t for t in tracks if t["id"] != track["id"]]
         return out
 
 
@@ -324,20 +296,3 @@ def _track_key(task: str, octaves: int, track: str) -> str:
 
 def _easy_streak(ratings: list[int]) -> bool:
     return len(ratings) >= EASY_STREAK and all(r == EASY for r in ratings[-EASY_STREAK:])
-
-
-def _one_of_each(actions: list[Action]) -> list[Action]:
-    seen, out = set(), []
-    for a in actions:
-        if a.kind not in seen:
-            seen.add(a.kind)
-            out.append(a)
-    return out
-
-
-def _rhythm_outcome(goal, accuracy: float) -> Outcome:
-    if accuracy >= levels.RHYTHM_FAST:
-        return Outcome(goal.id, FAST, "Une seule séance suffit : rythmes acquis.")
-    if accuracy >= RHYTHM_PROMOTION:
-        return Outcome(goal.id, STEADY, "Bonne séance. Il en faut deux comme celle-ci.")
-    return Outcome(goal.id, SHAKY, "Refaites la séance : comptez à voix haute avant de frapper.")

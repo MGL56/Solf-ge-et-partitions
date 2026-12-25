@@ -4,10 +4,9 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
 from ...core import levels
-from ...core.daily import rhythm_measures
 from ...core.exercise import COUNT, TIMED, ExerciseConfig
 from ...core.journey import CHOOSE, Journey
-from ...core.levels import LESSON, NOTES, PASSAGE, PIANO, RHYTHM, SCALES, SOLFEGE
+from ...core.levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE
 from ...core.pieces import HAND_TITLES
 from .. import theme
 from ..widgets import Card, LevelBar, ModeIcon, Segmented, app, confirm, primary, secondary
@@ -16,9 +15,7 @@ from .path import path_config
 from .pieces import TapCard, chevron, open_book, passage_title, text_column
 from .theory import LessonBadge
 
-ICONS = {LESSON: "book", NOTES: "notes", RHYTHM: "rhythm", SCALES: "scales",
-         PASSAGE: "piano", CHOOSE: "score"}
-GUIDED_MINUTES = 2  # rythme, hors séance du jour
+ICONS = {LESSON: "book", NOTES: "notes", PASSAGE: "piano", CHOOSE: "score"}
 SUBJECTS = list(levels.SUBJECT_TITLES.items())
 PACE = {SOLFEGE: "Plus vous répondez vite et juste, plus vous avancez vite.",
         PIANO: "Le tempo suit votre réponse : «\u00a0Facile\u00a0», «\u00a0Réussi\u00a0» ou «\u00a0Difficile\u00a0»."}
@@ -28,7 +25,7 @@ def open_journey():
     """Parcours à jour. ``open_book`` complète d'abord les carnets d'avant le suivi par main."""
     open_book()
     a = app()
-    return Journey(a.storage, a.catalogue.pieces, naming=a.naming)
+    return Journey(a.storage, a.catalogue.pieces)
 
 
 def describe(action):
@@ -40,6 +37,12 @@ def describe(action):
     text = f"{passage_title(p, score)} · {HAND_TITLES[p['hand']].lower()}"
     bpm = action.params.get("bpm")
     return f"{text} · {bpm} bpm" if bpm else text
+
+
+def readable(action):
+    """Faux si la partition du passage ne peut plus être lue."""
+    p = open_book().track(action.params["passage"], action.params["hand"])
+    return p is not None and app().load_score(p["score_id"]) is not None
 
 
 def launch(kind, params, goal="", minutes=0):
@@ -61,13 +64,6 @@ def launch(kind, params, goal="", minutes=0):
         if minutes:
             config.mode, config.duration_s = TIMED, minutes * 60
         a.start_exercise(config)
-    elif kind == RHYTHM:
-        bpm = a.storage.get("config_rhythm", {}).get("bpm", 70)
-        a.open_rhythm({"level": params["level"], "bpm": bpm, "guided": True, "goal": goal,
-                       "measures": rhythm_measures(minutes or GUIDED_MINUTES, bpm)})
-    elif kind == SCALES:
-        a.open_scale(params["key"], minutes, params.get("hands"), params.get("octaves"),
-                     params.get("bpm"))
     elif kind == PASSAGE:
         return a.open_passage(params["passage"], params["hand"], minutes, params.get("bpm"))
     elif open_book().pieces() and params["level"] <= 1:

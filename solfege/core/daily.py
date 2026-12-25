@@ -10,16 +10,14 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
-LESSON, WARMUP, NOTES, RHYTHM, PASSAGE = "lesson", "warmup", "notes", "rhythm", "passage"
+LESSON, NOTES, PASSAGE = "lesson", "notes", "passage"
 SOLFEGE, PIANO = "solfege", "piano"
-PARTS = {SOLFEGE: (LESSON, NOTES, RHYTHM), PIANO: (WARMUP, PASSAGE)}
+PARTS = {SOLFEGE: (LESSON, NOTES), PIANO: (PASSAGE,)}
 # Durée totale → nombre d'étapes de solfège, puis de piano.
-STEP_COUNTS = {10: (2, 1), 15: (2, 2), 20: (3, 2), 30: (4, 2)}
-STEP_TITLES = {LESSON: "Leçon", WARMUP: "Échauffement", NOTES: "Notes à renforcer", RHYTHM: "Rythme",
-               PASSAGE: "Passage à travailler"}
-SHARES = {LESSON: 4, WARMUP: 3, NOTES: 4, RHYTHM: 3, PASSAGE: 5}
+STEP_COUNTS = {10: (2, 1), 15: (2, 1), 20: (2, 2), 30: (3, 3)}
+STEP_TITLES = {LESSON: "Leçon", NOTES: "Notes à renforcer", PASSAGE: "Passage à travailler"}
+SHARES = {LESSON: 4, NOTES: 4, PASSAGE: 5}
 DURATIONS = (10, 15, 20, 30)
-RHYTHM_PROMOTION = 0.9  # précision à tenir sur deux séances pour monter de niveau
 
 
 def split_minutes(total: int, kinds: Iterable[str]) -> list[int]:
@@ -57,16 +55,3 @@ def part_minutes(session: dict, part: str) -> int:
 
 def next_step(session: dict, part: str) -> Optional[int]:
     return next((i for i, s in part_steps(session, part) if not s["done"]), None)
-
-
-def rhythm_measures(minutes: int, bpm: int) -> int:
-    """Nombre de mesures à 4/4 pour tenir ``minutes`` : chacune a son compte à rebours (3 temps)."""
-    return max(4, round(minutes * bpm / 7))
-
-
-def rhythm_level(level: int, results: list[tuple[int, float]], highest: int = 3) -> int:
-    """``results`` : ``(niveau, précision)`` des séances de rythme, la plus récente d'abord."""
-    last = [acc for lvl, acc in results if lvl == level][:2]
-    if len(last) == 2 and min(last) >= RHYTHM_PROMOTION:
-        return min(highest, level + 1)
-    return level

@@ -357,8 +357,8 @@ class PianoNotesApp(App):
         self.sm.get_screen("quiz").open(lesson)
         self.go("quiz")
 
-    def open_scale(self, key, minutes=0, hands=None, octaves=None, bpm=None):
-        self.sm.get_screen("scale_play").open(key, minutes, hands, octaves, bpm)
+    def open_scale(self, key, minutes=0):
+        self.sm.get_screen("scale_play").open(key, minutes)
         self.go("scale_play")
 
     def open_notebook(self, score_id):

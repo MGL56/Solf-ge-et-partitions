@@ -271,20 +271,15 @@ def test_old_passages_are_migrated(tmp_path):
 
 
 def test_daily_session():
-    for total in daily.DURATIONS:
-        for kinds in ([daily.WARMUP, daily.NOTES, daily.RHYTHM, daily.PASSAGE],
-                      [daily.WARMUP, daily.NOTES, daily.RHYTHM]):
-            minutes = daily.split_minutes(total, kinds)
-            assert sum(minutes) == total and min(minutes) >= 2
-    s = daily.compose("2026-12-22", 15, [(k, {"detail": "", "params": {}}) for k in daily.SHARES
-                                            if k != daily.LESSON])
-    assert [x["minutes"] for x in s["steps"]] == [3, 4, 3, 5]
-    assert not daily.started(s) and daily.next_step(s, daily.PIANO) == 0
+    for total, (solfege, piano) in daily.STEP_COUNTS.items():
+        kinds = [daily.LESSON] * solfege + [daily.PASSAGE] * piano
+        minutes = daily.split_minutes(total, kinds)
+        assert sum(minutes) == total and min(minutes) >= 3
+    s = daily.compose("2026-12-22", 15, [(k, {"detail": "", "params": {}}) for k in daily.SHARES])
+    assert [x["minutes"] for x in s["steps"]] == [5, 4, 6]
+    assert not daily.started(s) and daily.next_step(s, daily.SOLFEGE) == 0
     s["steps"][0]["done"] = True
     assert daily.started(s) and daily.next_step(s, daily.SOLFEGE) == 1
-    assert daily.rhythm_level(1, [(1, 0.95), (1, 0.92)]) == 2
-    assert daily.rhythm_level(1, [(1, 0.95), (1, 0.5)]) == 1
-    assert daily.rhythm_level(3, [(3, 1), (3, 1)]) == 3
 
 
 def test_passage_clock():

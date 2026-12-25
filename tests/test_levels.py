@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from solfege.core import daily, journey, levels, scales, theory
+from solfege.core import daily, journey, levels, theory
 from solfege.core.catalogue import LEVELS
 from solfege.core.exercise import COUNT, CORRECT, READ, Question, SessionSummary
 from solfege.core.journey import FAST, SHAKY, STEADY, Journey
@@ -11,8 +11,7 @@ from solfege.core.levels import PIANO, SOLFEGE
 from solfege.core.notes import BASS, TREBLE, Note
 from solfege.core.path import level_notes, saved_levels, track_for
 from solfege.core.pieces import BOTH, LEFT, RIGHT, Notebook
-from solfege.core.practice import EASY, GOOD, HARD
-from solfege.core.scales import ScaleLog
+from solfege.core.practice import EASY, GOOD
 from solfege.core.storage import Storage
 
 TODAY = date(2026, 12, 25)
@@ -70,7 +69,7 @@ def test_goals_are_well_formed():
     # Au piano, chaque niveau porte le nom des morceaux de la bibliothèque qu'il demande.
     for level, title in LEVELS.items():
         assert title.startswith(levels.TITLES[level])
-    assert set(journey.NEEDS.values()) | {"bass"} <= set(theory.BY_ID)
+    assert set(journey.NEEDS.values()) <= set(theory.BY_ID)
 
 
 def test_new_user_starts_at_level_one(storage):
@@ -97,24 +96,6 @@ def test_notes_learned_with_another_range_count(storage):
     assert done == {"landmarks_treble", "read1_treble", "read2_treble"}
 
 
-def test_rhythm_goal(storage):
-    def session(correct, level=1):
-        storage.save_session(SessionSummary(
-            mode="rhythm", config={"task": "rhythm", "level": level}, duration_s=60, answered=20,
-            correct=correct, errors=0, end_reason="count", score=0, avg_response_ms=30))
-
-    def count(goal):
-        return next(g.count for goals in levels.evaluate(storage)[SOLFEGE].levels for g in goals
-                    if g.goal.id == goal)
-
-    session(12)
-    assert count("rhythm1") == 0
-    session(18)
-    assert count("rhythm1") == 1
-    session(20, level=2)  # très bonne séance, plus difficile : suffit seule
-    assert (count("rhythm1"), count("rhythm2"), count("rhythm3")) == (3, 2, 0)
-
-
 def piece(storage, origin, measures=4):
     with storage.db:
         score_id = storage.db.execute(
@@ -134,6 +115,16 @@ def test_piece_goals(storage, origin, reached):
     states = levels.evaluate(storage, CATALOGUE)
     assert [g.goal.id for goals in states[PIANO].levels for g in goals
             if g.done and g.goal.id.startswith("piece")] == reached
+
+
+def test_repertoire_goal(storage):
+    for _ in range(3):
+        book, score, passage = piece(storage, "catalogue:facile")
+        book.record(passage, BOTH, 80, GOOD, 60, TODAY)
+        # Un morceau su n'est plus proposé pour cet objectif : il en faut un autre.
+        assert goal_action(storage, "piece2").kind == journey.CHOOSE
+    assert {"passage", "together", "piece1", "pieces1x3"} == _done(storage)
+    assert levels.evaluate(storage, CATALOGUE)[PIANO].number == 3
 
 
 # ------------------------------------------------------------- allure du parcours
@@ -192,8 +183,10 @@ def test_short_session_changes_nothing(storage):
     assert goal_action(storage, "read1_treble").params["level"] == 0
 
 
-def test_ear_is_left_out():
-    """Trop difficile pour un débutant : seulement dans « Exercices de solfège »."""
+def test_only_lessons_notes_and_passages():
+    """L'oreille, les gammes et le rythme restent des exercices libres."""
+    assert {goal.kind for goal in levels.BY_ID.values()} == {
+        levels.LESSON, levels.NOTES, levels.PASSAGE, levels.PIECE}
     assert all(goal.task != "ear" for goal in levels.BY_ID.values())
 
 
@@ -206,30 +199,12 @@ def test_whole_solfege_course_can_be_finished(storage):
             break
         if action.kind == levels.LESSON:
             learn(storage, action.params["lesson"])
-        elif action.kind == levels.RHYTHM:
-            storage.save_session(SessionSummary(
-                mode="rhythm", config={"task": "rhythm", "level": action.params["level"]},
-                duration_s=60, answered=20, correct=20, errors=0, end_reason="count", score=20,
-                avg_response_ms=30))
         else:
             path.record(summary(action.params, action.goal))
     assert path.states[SOLFEGE].completed and turn < 60
 
 
 # ----------------------------------------------------------------------- piano
-def test_scale_follows_the_answers(storage):
-    log = ScaleLog(storage)
-    first = goal_action(storage, "scale_c_both").params
-    assert (first["hands"], first["bpm"]) == (scales.RIGHT, 60)
-    log.add(first["key"], scales.RIGHT, 1, 60, HARD, 60, TODAY)
-    assert goal_action(storage, "scale_c_both").params["bpm"] == 51
-    log.add(first["key"], scales.RIGHT, 1, 60, GOOD, 60, TODAY)
-    assert goal_action(storage, "scale_c_both").params["hands"] == scales.LEFT
-    for _ in range(2):  # facile deux fois : mains ensemble sans attendre la gauche
-        log.add(first["key"], scales.RIGHT, 1, 60, EASY, 60, TODAY)
-    assert goal_action(storage, "scale_c_both").params["hands"] == scales.BOTH
-
-
 def test_passage_follows_the_answers(storage):
     assert goal_action(storage, "passage").kind == journey.CHOOSE
     book, _score, passage = piece(storage, "catalogue:facile", measures=12)
@@ -251,15 +226,28 @@ def test_session_alternates_lessons_and_exercises(storage):
     learn(storage, "keyboard", "treble")
     kinds = [a.kind for a in Journey(storage, today=TODAY).session(SOLFEGE, 3)]
     assert kinds == [levels.LESSON, levels.NOTES, levels.LESSON]
-    assert [a.kind for a in Journey(storage, today=TODAY).session(PIANO, 2)] == [levels.SCALES]
+
+
+def test_piano_session_takes_passages_from_the_notebook(storage):
+    def session(count):
+        return [a.params["passage"] for a in Journey(storage, today=TODAY).session(PIANO, count)]
+
+    assert session(3) == []  # aucun morceau : la partie piano est vide
+    book, _score, first = piece(storage, None, measures=8)
+    second = book.passages()[1]["id"]
+    assert session(1) == [first] and session(3) == [first, second]
+    book.record(first, LEFT, 50, GOOD, 60, date(2026, 12, 20))  # révision échue : elle passe devant
+    assert session(1) == [first]
+    book.record(first, LEFT, 50, GOOD, 60, TODAY)
+    assert session(2) == [first, second]  # la main droite, jamais travaillée
 
 
 def test_session_parts():
     steps = [(k, {"detail": "", "params": {}}) for k in
-             (daily.LESSON, daily.NOTES, daily.WARMUP, daily.PASSAGE)]
+             (daily.PASSAGE, daily.LESSON, daily.NOTES, daily.PASSAGE)]
     session = daily.compose("2026-12-25", 15, steps)
     solfege, piano = (daily.part_minutes(session, p) for p in (daily.SOLFEGE, daily.PIANO))
-    assert solfege + piano == 15 and min(solfege, piano) >= 6
-    session["steps"][2]["done"] = True  # le piano seul
-    assert daily.next_step(session, daily.SOLFEGE) == 0 and daily.next_step(session, daily.PIANO) == 3
+    assert solfege + piano == 15 and min(solfege, piano) >= 5
+    session["steps"][0]["done"] = True  # le piano seul
+    assert daily.next_step(session, daily.SOLFEGE) == 1 and daily.next_step(session, daily.PIANO) == 3
     assert set(daily.STEP_COUNTS) == set(daily.DURATIONS)

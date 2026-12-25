@@ -118,15 +118,13 @@ class ScalePlayScreen(PracticeScreen):
         for w in (self.info, self.music, options):
             self.content.add_widget(w)
 
-    def open(self, key, minutes=0, hands=None, octaves=None, bpm=None):
-        """``hands``, ``octaves`` et ``bpm`` : conseillés par le parcours, sinon comme la dernière
-        fois."""
+    def open(self, key, minutes=0):
         self.item = BY_KEY[key]
         self.begin(self.item.title(app().naming), minutes)
         state = ScaleLog(app().storage).state(key)
-        self.tempo.value = bpm or (state["bpm"] if state else 60)
-        self.hand_choice.value = hands or (state["hands"] if state else RIGHT)
-        self.octave_choice.value = octaves or (state["octaves"] if state else 1)
+        self.tempo.value = state["bpm"] if state else 60
+        self.hand_choice.value = state["hands"] if state else RIGHT
+        self.octave_choice.value = state["octaves"] if state else 1
         self.build()
 
     def _changed(self, *_):
