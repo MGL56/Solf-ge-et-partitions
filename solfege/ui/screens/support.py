@@ -5,7 +5,8 @@ from kivy.uix.boxlayout import BoxLayout
 from ...core import support
 from ...core.theory import fill
 from .. import theme
-from ..widgets import ModeIcon, app
+from ..tour import seen_tours
+from ..widgets import ModeIcon, app, confirm
 from .base import ScrollScreen, label, section
 from .pieces import TapCard, chevron, text_column
 
@@ -33,21 +34,32 @@ class FaqCard(TapCard):
             self.sign.text = "\u2212"
 
 
+def action_card(icon, title, detail, target):
+    card = TapCard(target, orientation="horizontal", padding=(dp(14), dp(12)), spacing=dp(12))
+    card.add_widget(ModeIcon(kind=icon, pos_hint={"center_y": 0.5}))
+    card.add_widget(text_column(label(title, size="16sp", bold=True),
+                                label(detail, size="13sp", color=theme.MUTED)))
+    card.add_widget(chevron())
+    return card
+
+
 class SupportScreen(ScrollScreen):
     title = "Aide et suggestions"
 
     def on_pre_enter(self, *_):
         c = self.content
         c.clear_widgets()
+        c.add_widget(section("Apprendre à utiliser l'appli"))
+        c.add_widget(action_card("path", "Revoir la visite guidée",
+                                 "Les parties de l'accueil, expliquées une par une.",
+                                 app().replay_home_tour))
+        c.add_widget(action_card("book", "Revoir les explications des écrans",
+                                 "Elles s'afficheront à la prochaine ouverture de chaque écran.",
+                                 self._replay_screens))
         c.add_widget(section("Nous écrire"))
         for topic in support.TOPICS:
-            card = TapCard(lambda topic=topic: self._write(topic), orientation="horizontal",
-                           padding=(dp(14), dp(12)), spacing=dp(12))
-            card.add_widget(ModeIcon(kind=topic.icon, pos_hint={"center_y": 0.5}))
-            card.add_widget(text_column(label(topic.title, size="16sp", bold=True),
-                                        label(topic.detail, size="13sp", color=theme.MUTED)))
-            card.add_widget(chevron())
-            c.add_widget(card)
+            c.add_widget(action_card(topic.icon, topic.title, topic.detail,
+                                     lambda topic=topic: self._write(topic)))
         self.info = label(
             "Votre messagerie s'ouvre avec un message à compléter. Il indique la version de l'appli "
             "et le modèle du téléphone ; rien ne part sans vous.", size="13sp", color=theme.MUTED)
@@ -57,6 +69,11 @@ class SupportScreen(ScrollScreen):
         for faq in support.FAQ:
             c.add_widget(FaqCard(faq))
         self.scroll.scroll_y = 1
+
+    def _replay_screens(self):
+        seen_tours().replay_screens()
+        confirm("C'est prêt", "Ouvrez par exemple Exercices de solfège ou Mes partitions : les "
+                "explications s'afficheront.", [("OK", None, True)])
 
     def _write(self, topic):
         if not app().write_to_support(topic):

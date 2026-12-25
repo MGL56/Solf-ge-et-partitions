@@ -166,8 +166,10 @@ class HomeScreen(Screen):
 
         # Les grandes rubriques de l'appli
         self.rubrics = GridLayout(cols=2, spacing=dp(8), size_hint_y=None)
+        self.rubric_tiles = {}
         for icon, title, screen in RUBRICS:
-            self.rubrics.add_widget(RubricTile(icon, title, screen))
+            tile = self.rubric_tiles[screen] = RubricTile(icon, title, screen)
+            self.rubrics.add_widget(tile)
 
         self.nav = GridLayout(cols=4, spacing=dp(8), size_hint_y=None)
         self.nav.bind(minimum_height=self.nav.setter("height"))
@@ -215,7 +217,7 @@ class HomeScreen(Screen):
         beginner = not mastery and not minutes
         beginner = beginner and not open_book().pieces()
         self.path = open_journey()
-        top = self._first_notes() if beginner else self._journey_card()
+        top = self.start_card = self._first_notes() if beginner else self._journey_card()
         self.suggestions = self._suggestions(mastery, beginner)
         c = self.content
         c.clear_widgets()
@@ -224,6 +226,11 @@ class HomeScreen(Screen):
                 c.add_widget(w)
         self._refresh_today(beginner)
         self._fit()
+
+    def tour_targets(self):
+        *tools, support = reversed(self.nav.children)
+        return {"start": self.start_card, "today": self.goal_card, "suggestions": self.suggestions,
+                "tools": tools, "help": support, **self.rubric_tiles}
 
     # ----------------------------------------------------------------- parcours
     def _journey_card(self):

@@ -184,6 +184,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   la réinstallation. Le jeton du serveur, les sons, les PDF et les photos n'y sont pas.
 - **Rapport d'erreur** : après un arrêt inattendu, l'appli propose de l'envoyer à l'ouverture
   suivante ; rien ne part sans l'accord de l'utilisateur.
+- **Visite guidée** : au premier lancement, chaque partie de l'accueil est éclairée tour à tour et
+  expliquée, le reste étant assombri. Les autres écrans ont leurs propres explications, à leur
+  première ouverture. On peut les passer, et les revoir depuis Aide.
 - **Aide et suggestions** (accueil et Réglages) : proposer une amélioration, signaler un problème
   ou poser une question par un e-mail prêt à compléter, et réponses aux questions courantes.
   L'adresse de contact est `CONTACT_EMAIL`, dans `solfege/core/support.py`.
@@ -230,6 +233,7 @@ solfege/core/                 logique sans interface, testée
   omr_client.py               client HTTP du serveur de conversion
   backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
   crash.py                    garde la dernière erreur inattendue pour le rapport
+  tour.py                     visites guidées : explications de chaque écran, visites déjà vues
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
 solfege/platform/reminders.py pont pyjnius vers le receiver Android

@@ -137,6 +137,12 @@ class JourneyScreen(ScrollScreen):
         app().daily_index = None
         self.refresh()
 
+    def tour_targets(self):
+        # Ordre de ``refresh`` : onglets, niveau, puis la prochaine étape s'il en reste une.
+        tab, level, following, *_ = reversed(self.content.children)
+        return {"tab": tab, "level": level,
+                "next": following if self.path.next(self.subject) else None}
+
     def on_enter(self, *_):
         announce(self.path.states)
 

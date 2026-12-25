@@ -201,6 +201,8 @@ class PiecesScreen(ScrollScreen):
         gear = GearButton()
         gear.bind(on_release=lambda *_: ask_source())
         self.topbar.add_widget(gear)
+        self.gear = gear
+        self._tour = {}
 
     def on_pre_enter(self, *_):
         self.refresh()
@@ -213,14 +215,19 @@ class PiecesScreen(ScrollScreen):
         book = open_book()
         pieces = book.pieces()
         chosen = book.next(today)
+        self._tour = {"listen": self.gear}
         if chosen:
-            c.add_widget(self._resume_card(chosen, book.piece(chosen["score_id"]), today))
+            card = self._tour["resume"] = self._resume_card(
+                chosen, book.piece(chosen["score_id"]), today)
+            c.add_widget(card)
         if pieces:
             c.add_widget(section("Mes morceaux"))
         else:
             c.add_widget(self._intro())
         for piece in pieces:
-            c.add_widget(self._piece_card(piece, book.tracks(piece["score_id"]), today))
+            card = self._piece_card(piece, book.tracks(piece["score_id"]), today)
+            self._tour.setdefault("piece", card)
+            c.add_widget(card)
 
         known = {p["score_id"] for p in pieces}
         mine, provided = ([r for r in rows if r["id"] not in known and r["status"] == READY]
@@ -228,6 +235,9 @@ class PiecesScreen(ScrollScreen):
         self._choices("Commencer une de mes partitions", mine)
         c.add_widget(secondary("Importer une partition", lambda: a.go("library"), height=dp(46)))
         self._choices("Commencer un morceau fourni", provided)
+
+    def tour_targets(self):
+        return self._tour
 
     def _choices(self, title, rows):
         a = app()
@@ -242,6 +252,7 @@ class PiecesScreen(ScrollScreen):
             card.add_widget(text_column(label(row["title"], size="15sp", bold=True)))
             card.add_widget(chevron())
             c.add_widget(card)
+            self._tour.setdefault("choose", card)
 
     def _intro(self):
         card = Card()
@@ -297,6 +308,7 @@ class NotebookScreen(ScrollScreen):
         self.score = None
         self.hand = None  # rubrique affichée ; None : celle à travailler maintenant
         self.settings = False
+        self._tour = {}
         self.gear = GearButton()
         self.gear.bind(on_release=lambda *_: self._show_settings(True))
         self.topbar.add_widget(self.gear)
@@ -314,6 +326,7 @@ class NotebookScreen(ScrollScreen):
         a = app()
         c = self.content
         c.clear_widgets()
+        self._tour = {}
         book = open_book()
         piece = book.piece(self.score_id)
         if piece is None:
@@ -337,8 +350,9 @@ class NotebookScreen(ScrollScreen):
             best = next_track([t for rows in hands.values() for t in rows], today)
             self.hand = best["hand"] if best else BOTH
         tracks = hands.get(self.hand, [])
+        self._tour["settings"] = self.gear
         if len(hands) > 1:
-            tabs = Segmented(options=[(h, "") for h in hands], value=self.hand,
+            tabs = self._tour["hands"] = Segmented(options=[(h, "") for h in hands], value=self.hand,
                              height=dp(46))
             tabs.bind(value=self._set_hand)
             c.add_widget(tabs)
@@ -347,13 +361,17 @@ class NotebookScreen(ScrollScreen):
                                    piece["target_bpm"], titles=False))
         c.add_widget(section("Passages"))
         for t in tracks:
-            c.add_widget(self._row(t, piece["target_bpm"], today))
+            row = self._row(t, piece["target_bpm"], today)
+            if not t["silent"]:
+                self._tour.setdefault("passage", row)
+            c.add_widget(row)
         chosen = next_track(tracks, today)
         if chosen:
             verb = "Continuer" if chosen["due"] else "Commencer"
             self.set_footer(primary(f"{verb} : {plain_passage_title(chosen, self.score)}",
                                     lambda: a.open_passage(chosen["id"], self.hand), height=dp(54),
                                     shorten=True))
+            self._tour["go"] = self.footer.children[0]
         elif tracks:
             c.add_widget(label("Cette main n'a rien à jouer.", color=theme.MUTED))
             self.footer.clear_widgets()
@@ -361,6 +379,9 @@ class NotebookScreen(ScrollScreen):
         else:
             c.add_widget(label("Aucun passage pour l'instant.", color=theme.MUTED))
             self.set_footer(primary("Ajouter un passage", lambda: self._edit(None), height=dp(54)))
+
+    def tour_targets(self):
+        return self._tour
 
     def _set_hand(self, _w, hand):
         self.hand = hand

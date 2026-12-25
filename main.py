@@ -66,6 +66,7 @@ from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
 from solfege.ui.screens.support import SupportScreen  # noqa: E402
 from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
+from solfege.ui.tour import TourGuide  # noqa: E402
 from solfege.ui.widgets import confirm  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
@@ -131,6 +132,7 @@ class PianoNotesApp(App):
                        InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
                        LessonScreen(name="lesson"), QuizScreen(name="quiz")):
             self.sm.add_widget(screen)
+        self.tours = TourGuide(self.sm)
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
         self.root_box.add_widget(self.sm)
@@ -140,6 +142,11 @@ class PianoNotesApp(App):
     def _apply_insets(self, *_):
         left, top, right, bottom = display.system_insets()
         self.root_box.padding = [left, top, right, bottom]
+
+    def safe_area(self):
+        """Zone de la fenêtre hors barres système : gauche, bas, droite, haut."""
+        left, top, right, bottom = self.root_box.padding
+        return left, bottom, Window.width - right, Window.height - top
 
     def on_start(self):
         if self.plan.enabled or (self.piece_plan.since and self.piece_plan.enabled):
@@ -158,6 +165,8 @@ class PianoNotesApp(App):
             Clock.schedule_once(self._apply_insets, delay)
         Clock.schedule_once(self._confirm_dev_code, 1)
         Clock.schedule_once(self._offer_crash_report, 1)
+        # Après les marges et un éventuel rapport d'erreur.
+        Clock.schedule_once(lambda *_: self.tours.start_when_ready(), 1.6)
 
     # ------------------------------------------------------------ plantages
     def _crash_context(self) -> str:
@@ -302,6 +311,11 @@ class PianoNotesApp(App):
         """Écran où revenir après un exercice : la rubrique dont on vient, sinon l'accueil."""
         return next((s for s in ("journey", "theory", "exercises") if s in self.history), "home")
 
+    def replay_home_tour(self):
+        """Visite de l'accueil, relancée depuis l'aide."""
+        self.go("home", history=False)
+        Clock.schedule_once(lambda *_: self.tours.start("home"), 0.4)
+
     def open_journey(self, subject):
         self.sm.get_screen("journey").open(subject)
         self.go("journey")
@@ -317,6 +331,8 @@ class PianoNotesApp(App):
 
     def _on_keyboard(self, _window, key, *_):
         if key == 27:  # bouton retour Android / Échap
+            if self.tours.back():
+                return True
             if self.sm.current == "home":
                 return False  # quitte l'application
             self.go_back()
