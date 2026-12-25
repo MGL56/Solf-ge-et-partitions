@@ -30,6 +30,7 @@ from solfege.core import backup, crash, dev_code, library, planning, support, th
 from solfege.core.catalogue import Catalogue
 from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
+from solfege.core.journey import Journey
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
 from solfege.core.omr_client import OmrClient, OmrError
@@ -50,6 +51,7 @@ from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
 from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
 from solfege.ui.screens.catalogue import CatalogueScreen, CatalogueSourcesScreen  # noqa: E402
+from solfege.ui.screens.journey import JourneyScreen  # noqa: E402
 from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
@@ -122,7 +124,7 @@ class PianoNotesApp(App):
                        CatalogueScreen(name="catalogue"),
                        CatalogueSourcesScreen(name="catalogue_sources"),
                        LibraryScreen(name="library"), ScoreScreen(name="score"),
-                       PathScreen(name="path"), RhythmScreen(name="rhythm"),
+                       JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
                        ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
                        PiecesScreen(name="pieces"), NotebookScreen(name="notebook"),
                        PassageScreen(name="passage"), DailyScreen(name="daily"),
@@ -298,7 +300,15 @@ class PianoNotesApp(App):
 
     def exercise_hub(self) -> str:
         """Écran où revenir après un exercice : la rubrique dont on vient, sinon l'accueil."""
-        return next((s for s in ("theory", "exercises") if s in self.history), "home")
+        return next((s for s in ("journey", "theory", "exercises") if s in self.history), "home")
+
+    def open_journey(self, subject):
+        self.sm.get_screen("journey").open(subject)
+        self.go("journey")
+
+    def back_to_journey(self):
+        self.history = ["home"]
+        self.sm.current = "journey"
 
     def back_to_hub(self):
         hub = self.exercise_hub()
@@ -333,26 +343,37 @@ class PianoNotesApp(App):
         """Leçon de théorie. D'une leçon à la suivante, le retour ramène à la liste, ou à la
         séance du jour si la leçon en est une étape."""
         self.sm.get_screen("lesson").open(theory.BY_ID[lesson_id])
-        self.history = ["home", "theory" if self.daily_index is None else "daily"]
+        hub = "journey" if "journey" in (*self.history, self.sm.current) else "theory"
+        self.history = ["home", hub if self.daily_index is None else "daily"]
         self.sm.current = "lesson"
+
+    def open_quiz_of(self, lesson_id):
+        """Questions d'une leçon sans la relire, pour montrer qu'on la connaît déjà."""
+        lesson = theory.BY_ID[lesson_id]
+        self.sm.get_screen("lesson").open(lesson)  # « Relire la leçon » et retour
+        self.open_quiz(lesson)
 
     def open_quiz(self, lesson):
         self.sm.get_screen("quiz").open(lesson)
         self.go("quiz")
 
-    def open_scale(self, key, minutes=0):
-        self.sm.get_screen("scale_play").open(key, minutes)
+    def open_scale(self, key, minutes=0, hands=None, octaves=None, bpm=None):
+        self.sm.get_screen("scale_play").open(key, minutes, hands, octaves, bpm)
         self.go("scale_play")
 
     def open_notebook(self, score_id):
         self.sm.get_screen("notebook").open(score_id)
         self.go("notebook")
 
-    def open_passage(self, passage_id, hand="both", minutes=0):
-        if not self.sm.get_screen("passage").open(passage_id, hand, minutes):
+    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None):
+        if not self.sm.get_screen("passage").open(passage_id, hand, minutes, bpm):
             return False
         self.go("passage")
         return True
+
+    def open_daily(self, part):
+        self.sm.get_screen("daily").open(part)
+        self.go("daily")
 
     def back_to_daily(self):
         self.history = ["home"]
@@ -405,7 +426,8 @@ class PianoNotesApp(App):
         reached_now = self._save_session(summary, started_at)
         unlocked = (update_progress(answers_task(summary.config), summary.config["octaves"])
                     if summary.config.get("path") else [])
-        self.sm.get_screen("results").open(summary, best_before, reached_now, unlocked)
+        outcome = Journey(self.storage, self.catalogue.pieces).record(summary)
+        self.sm.get_screen("results").open(summary, best_before, reached_now, unlocked, outcome)
         self.sm.current = "results"
 
     def _save_session(self, summary, started_at) -> bool:

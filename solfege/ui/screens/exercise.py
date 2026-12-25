@@ -326,7 +326,7 @@ class ExerciseScreen(Screen):
         if config.path:
             track = track_for(config.path, config.octaves)
             prefix = "Écriture · " if self.writing else ""
-            self.sub_label.text = f"{prefix}Parcours {track.title.lower()} · niveau {config.level + 1}"
+            self.sub_label.text = f"{prefix}Parcours {track.title.lower()} · étape {config.level + 1}"
         self.lives.dots = []
         self.bar.color = theme.ACCENT
         self._update_header()

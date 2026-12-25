@@ -529,8 +529,9 @@ class PassageScreen(PracticeScreen):
         self.listen_button = secondary("Écouter", self.toggle_listen, size_hint_x=0.75)
         self.tempo_row.add_widget(self.listen_button)
 
-    def open(self, passage_id, hand=BOTH, minutes=0):
-        """Renvoie faux si le passage n'existe plus ou si la partition est illisible."""
+    def open(self, passage_id, hand=BOTH, minutes=0, bpm=None):
+        """Renvoie faux si le passage n'existe plus ou si la partition est illisible. ``bpm`` :
+        tempo conseillé par le parcours."""
         a = app()
         book = open_book()
         p = book.track(passage_id, hand)
@@ -549,7 +550,7 @@ class PassageScreen(PracticeScreen):
         self.view.zoom = a.settings_get("score_zoom", 1.0)
         self.view.score = excerpt(score, p["first"], self.last, hand)
         self.clock = PassageClock(self.view.score)
-        self.tempo.value = p["bpm"] or max(20, round(self.target * START_RATIO))
+        self.tempo.value = bpm or p["bpm"] or max(20, round(self.target * START_RATIO))
         self.view.set_marks({})
         self.source = a.settings_get("piece_input", MIC)
         self._show_info()
