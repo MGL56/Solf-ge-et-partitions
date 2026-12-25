@@ -114,7 +114,9 @@ class PianoNotesApp(App):
         self.daily_index = None  # étape de la séance guidée en cours
         self._score_cache = (None, None)
 
-        self.sm = ScreenManager(transition=FadeTransition(duration=0.12))
+        # Sans clearcolor, le fond est noir pendant le changement d'écran, visible si l'écran
+        # suivant est long à préparer (partition).
+        self.sm = ScreenManager(transition=FadeTransition(duration=0.12, clearcolor=theme.PAPER))
         self.sm.bind(current=self._keep_rotation)
         for screen in (HomeScreen(name="home"), ExercisesScreen(name="exercises"),
                        SetupScreen(name="setup"),
