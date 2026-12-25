@@ -118,10 +118,11 @@ class ExercisesScreen(ScrollScreen):
                                      value=app().settings_get("home_task", READ))
         self.task_choice.bind(value=lambda _w, v: self._set_task(v))
         c.add_widget(self.task_choice)
-        c.add_widget(link_card(
+        self.path_card = link_card(
             "path", "Apprendre les notes",
             "Étape par étape, à partir de notes repères.",
-            lambda: app().open_path(self.task_choice.value)))
+            lambda: app().open_path(self.task_choice.value))
+        c.add_widget(self.path_card)
         # Les cartes sont créées une fois pour toutes : passer de Lecture à Écriture ne fait
         # que changer leurs textes (le défilement est grisé en écriture).
         self.mode_cards = [ModeCard(mode, self.task_choice.value) for mode in MODES]
@@ -149,6 +150,10 @@ class ExercisesScreen(ScrollScreen):
 
     def on_pre_enter(self, *_):
         self._show_input()
+
+    def tour_targets(self):
+        return {"task": self.task_choice, "path": self.path_card, "modes": self.mode_cards,
+                "input": self.input_card}
 
     def _show_input(self):
         self.input_card.set_texts(

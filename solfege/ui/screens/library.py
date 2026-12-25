@@ -101,7 +101,8 @@ class LibraryScreen(ScrollScreen):
         row.add_widget(IconTile(PDF, "PDF", self.import_pdf))
         row.add_widget(IconTile(MUSIC, "MusicXML", self.import_musicxml))
         self.set_footer(row)
-        link = BoxLayout(size_hint_y=None, padding=(dp(16), dp(4), dp(16), dp(12)))
+        self.import_row = row
+        link = self.provided_link = BoxLayout(size_hint_y=None, padding=(dp(16), dp(4), dp(16), dp(12)))
         link.bind(minimum_height=link.setter("height"))
         link.add_widget(LinkCard("Morceaux à apprendre", "29 morceaux fournis avec l'appli, "
                                  "classés par niveau", lambda: app().go("catalogue")))
@@ -128,6 +129,11 @@ class LibraryScreen(ScrollScreen):
                 size="14sp", color=theme.MUTED))
         for row in rows:
             c.add_widget(ScoreCard(row, self._open, self._rename))
+
+    def tour_targets(self):
+        cards = [w for w in reversed(self.content.children) if isinstance(w, ScoreCard)]
+        return {"provided": self.provided_link.children, "import": self.import_row,
+                "first": cards[:1]}
 
     # ------------------------------------------------------------ actions
     def _open(self, row):
