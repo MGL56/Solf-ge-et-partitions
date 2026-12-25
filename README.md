@@ -133,8 +133,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
-  rappel, et le programme des trois prochaines séances (quels passages, quelle main). Les
-  changements s'appliquent avec « Enregistrer » ; le travail se lance depuis l'accueil.
+  rappel. Les changements s'appliquent avec « Enregistrer ».
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
   recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, lus sur le téléphone
   par [homr](https://github.com/liebharc/homr), ou en option par votre serveur

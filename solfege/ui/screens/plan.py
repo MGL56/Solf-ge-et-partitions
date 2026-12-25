@@ -5,7 +5,6 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
 from ...core import planning
-from ...core.pieces import HAND_TITLES, passages_per_session, programme
 from ...core.planning import DAY_NAMES, PracticePlan
 from ...core.practice import PIECE
 from ...core.storage import SOLFEGE
@@ -14,20 +13,11 @@ from .. import theme
 from ..widgets import Card, DotRow, Segmented, Stepper, SwitchRow, app, confirm, primary, secondary
 from .base import ScrollScreen, label, section
 from .home import week_dots
-from .pieces import open_book, passage_title
 
 FOLLOW_UPS = [(60, "1 h après"), (120, "2 h après"), (180, "3 h après")]
 
 
 TABS = [(SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
-SESSIONS = 3  # séances détaillées dans le programme
-
-
-def day_title(day, today):
-    days = (day - today).days
-    if days < 2:
-        return ("Aujourd'hui", "Demain")[days]
-    return DAY_NAMES[day.weekday()] + (f" {day.day}" if days >= 7 else "")
 
 
 class PlanScreen(ScrollScreen):
@@ -89,8 +79,8 @@ class PlanScreen(ScrollScreen):
         c.add_widget(self.tab)
 
         card = Card()
-        card.add_widget(label("Choisissez vos jours au piano et un objectif. Le temps passé sur vos "
-                              "morceaux comptera ici, à part du solfège." if self.pieces else
+        card.add_widget(label("Fixez vos jours au piano et un objectif : le temps passé sur vos "
+                              "morceaux est suivi ici, à part du solfège." if self.pieces else
                               "Fixez vos jours de séance et un objectif : l'appli vous le rappelle "
                               "et suit si vous le respectez.", size="13sp", color=theme.MUTED))
         enabled = SwitchRow("Rappels activés", "Notification à l'heure choisie, les jours prévus",
@@ -132,10 +122,6 @@ class PlanScreen(ScrollScreen):
         card.add_widget(self.next_label)
         c.add_widget(card)
 
-        self.program = None
-        if self.pieces:
-            self.program = Card()
-            c.add_widget(self.program)
         if not self.creating:
             c.add_widget(self._regularity_card())
         if self.pieces and not self.creating:
@@ -179,38 +165,6 @@ class PlanScreen(ScrollScreen):
                 "au piano comptera de nouveau avec le solfège.",
                 [("Supprimer", do, True), ("Annuler", None, False)])
 
-    def _fill_program(self):
-        """Passages prévus aux prochaines séances, si chacun est réussi. Pour information : ces
-        lignes ne se touchent pas."""
-        a = app()
-        box = self.program
-        box.clear_widgets()
-        box.add_widget(section("Au programme"))
-        book = open_book()
-        titles = {p["score_id"]: p["title"] for p in book.pieces()}
-        if not titles:
-            box.add_widget(label("Le contenu de vos séances s'affichera ici quand vous aurez choisi un "
-                                 "morceau dans « Apprendre un morceau ».", size="14sp",
-                                 color=theme.MUTED))
-            return
-        today = date.today()
-        days = planning.next_days(self.plan, self._minutes(), today, SESSIONS)
-        rows = programme(book.tracks(), days, passages_per_session(self.plan.goal_minutes))
-        for day, tracks in rows:
-            if not tracks:
-                continue
-            box.add_widget(label(day_title(day, today), size="14sp", bold=True))
-            title = None
-            for t in tracks:
-                if t["score_id"] != title:
-                    title = t["score_id"]
-                    box.add_widget(label(titles[title], size="13sp", color=theme.MUTED))
-                box.add_widget(label(f"{passage_title(t, a.load_score(title))} · "
-                                     f"{HAND_TITLES[t['hand']].lower()}", size="14sp"))
-        box.add_widget(label("Le programme s'adapte à vos réussites. Pour travailler, passez par "
-                             "l'accueil." if days else "Choisissez au moins un jour.", size="12sp",
-                             color=theme.MUTED))
-
     # ------------------------------------------------------------- réglages
     def _set(self, **changes):
         for k, v in changes.items():
@@ -249,11 +203,9 @@ class PlanScreen(ScrollScreen):
 
     def _refresh(self):
         p = self.plan
-        if self.pieces:
-            self._fill_program()
         b = self.save_button
         waiting = bool(self.changed) or self.creating
-        b.text = "Créer mon planning" if self.creating else "Enregistrer" if waiting else "Enregistré"
+        b.text = "Enregistrer" if waiting else "Enregistré"
         b.disabled = not waiting
         b.bg = theme.ACCENT if waiting else theme.BORDER
         nxt = p.next_reminder(datetime.now())
