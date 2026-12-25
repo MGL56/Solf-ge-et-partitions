@@ -3,19 +3,33 @@ titre: Entrée MIDI ou micro
 type: evolution
 statut: a-faire
 session:
-fichiers: main.py README.md buildozer.spec solfege/platform/note_input.py solfege/ui/screens/settings.py solfege/ui/screens/exercise.py solfege/ui/screens/rhythm.py solfege/ui/screens/input_test.py tests/test_reading.py tests/test_java.py tests/java/PitchTest.java android_src/org/solfege/pianonotes/NoteTracker.java android_src/org/solfege/pianonotes/PitchDetector.java android_src/org/solfege/pianonotes/MidiInput.java android_src/org/solfege/pianonotes/MicInput.java
-maj: 2026-12-22 15:24
+fichiers: solfege/platform/note_input.py solfege/core/exercise.py solfege/ui/screens/exercise.py solfege/ui/screens/exercises.py solfege/ui/screens/setup.py solfege/ui/screens/settings.py solfege/ui/screens/pieces.py solfege/ui/widgets.py tests/test_reading.py README.md
+maj: 2026-12-25 10:43
 ---
 
 # 004 · Entrée MIDI ou micro
 
-**À faire** · évolution · mis à jour le 2026-12-22 15:24
+**À faire** · évolution · mis à jour le 2026-12-25 10:43
 
 ## Description
 
 Point 7 de la feuille de route, après l'oreille et le rythme.
 
 ## Journal
+
+### 2026-12-25 10:43 · Rendu, à continuer
+
+Répondre aux exercices sur son piano : choix bien visible, intervalles et accords joués d'un coup.
+
+- **Décision de l'utilisateur** : piano numérique, pas branchable pour l'instant, donc micro d'abord.
+- **Fait** : « Répondre avec » avant chaque exercice de lecture et sur la liste des exercices (answer_input.py, partagé avec Réglages).
+- **Fait** : intervalles jouables au piano (micro ou MIDI) ; au micro, accords et intervalles d'un coup (ChordDetector guette les notes écrites).
+- **Fait** : au micro, l'appli ne joue plus ses notes ni le métronome de Survie, qu'il pouvait prendre pour des réponses ; écran allumé.
+- **Limites** : au micro, fausses notes non signalées pour intervalles et accords ; une octave peut être validée avec une seule note.
+- **Tests** : suite complète OK, écrans essayés avec un micro simulé.
+- **Reste** : essai sur le téléphone, au micro puis en USB-MIDI.
+
+### 2026-12-25 10:40 · Pris (session 2b910070)
 
 ### 2026-12-22 15:24 · Note
 

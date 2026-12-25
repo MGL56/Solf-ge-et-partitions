@@ -101,3 +101,46 @@ def test_midi_numbers_map_to_keys():
     assert midi_to_key(61) == (Note.parse("C4").step, 1)  # do#4 = touche noire après do4
     step, alter = midi_to_key(70)
     assert Note(step, alter).midi == 70
+
+
+def test_interval_can_be_played_on_a_piano():
+    ex = make(INTERVALS, note_count=2, page_size=2)
+    q = ex.current
+    low, high = q.notes
+    outside = next(s for s in range(low.step + 1, low.step + 7)
+                   if s % 7 not in (low.step % 7, high.step % 7))
+    assert ex.answer_key(outside, now=0.5).kind == "wrong"
+    assert 2 <= q.first_wrong <= 8  # une taille, comme avec les boutons
+    assert ex.answer_key(high.step, high.alter, now=1.0).kind == "partial"
+    assert ex.answer_key(low.step, low.alter, now=1.1).kind == "correct"
+    assert q.status == "correct" and q.interval and ex.current is not q
+
+
+def test_mic_keeps_the_expected_notes_when_it_reopens():
+    from solfege.platform.note_input import MIC, NoteInput
+
+    class FakeMic:
+        wanted = "toutes"
+
+        def start(self):
+            self.wanted = "toutes"  # comme MicInput : tout est oublié à l'ouverture
+            return True
+
+        def listenFor(self, notes):
+            self.wanted = notes
+
+        def stop(self):
+            pass
+
+    inp, mic = NoteInput(), FakeMic()
+    inp.source, inp._java = MIC, mic
+    inp.listen_for([60, 64])  # permission pas encore donnée
+    inp._start_mic(True, lambda _msg: None)
+    assert mic.wanted == [60, 64]
+    inp.suspend()
+    inp.resume()
+    assert mic.wanted == [60, 64]
+    inp.stop()
+    inp.source, inp._java = MIC, mic
+    inp._start_mic(True, lambda _msg: None)
+    assert mic.wanted == "toutes"  # exercice suivant : rien de l'ancien

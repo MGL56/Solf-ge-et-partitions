@@ -7,7 +7,9 @@ from kivy.uix.label import Label
 from ...core.exercise import (
     EAR, MODE_DESCRIPTIONS, MODE_TITLES, MODES, READ, WRITE, WRITE_DESCRIPTIONS, WRITE_MODES,
 )
+from ...platform.note_input import SCREEN
 from .. import theme
+from ..answer_input import SUMMARY, ask_input
 from ..widgets import Card, ModeIcon, Segmented, app
 from .base import ScrollScreen, label, section
 
@@ -137,10 +139,21 @@ class ExercisesScreen(ScrollScreen):
             lambda: app().open_path(EAR)))
 
         c.add_widget(section("Au piano"))
+        self.input_card = link_card(
+            "piano", "Répondre sur mon piano", "", lambda: ask_input(self._show_input))
+        c.add_widget(self.input_card)
         c.add_widget(link_card(
             "scales", "Gammes et arpèges",
             "Avec les doigtés et le métronome.",
             lambda: app().go("scales")))
+
+    def on_pre_enter(self, *_):
+        self._show_input()
+
+    def _show_input(self):
+        self.input_card.set_texts(
+            "Répondre sur mon piano", "Au micro ou par câble, sans toucher l'écran. "
+            + SUMMARY[app().settings_get("input", SCREEN)])
 
     def _set_task(self, task):
         app().settings_set("home_task", task)
