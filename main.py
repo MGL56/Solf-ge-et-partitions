@@ -98,6 +98,7 @@ class PianoNotesApp(App):
         try:
             self.catalogue.sort_existing(self.library, examples)
             self.library.install_examples(examples)
+            self.library.shorten_dated_titles()
         except OSError:
             pass
         self._conversions = set()

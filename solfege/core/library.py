@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
 from typing import Callable, Optional
 
 from . import musicxml
@@ -38,6 +39,20 @@ MAX_PHOTOS = 20  # comme le serveur
 PHOTO_TYPES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
 POLL_SECONDS = 1.0
 ON_PHONE = "telephone"  # à la place du numéro de travail : lecture sur l'appareil
+
+
+MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+          "octobre", "novembre", "décembre")
+# Nom donné autrefois aux photos, avec la date ; la fin est celle d'une copie ou d'une suite.
+DATED_TITLE = re.compile(r"Partition photographiée le \d\d/\d\d à \d\d:\d\d((?: \([^()]*\))*)")
+NUMBERED_TITLE = re.compile(r"Partition (\d+)\b")
+
+
+def added_on(row: dict, today: Optional[date] = None) -> str:
+    """Jour d'ajout d'une partition : « 25 décembre », avec l'année si elle est passée."""
+    day = datetime.fromisoformat(row["created_at"]).date()
+    text = f"{'1er' if day.day == 1 else day.day} {MONTHS[day.month - 1]}"
+    return text if day.year == (today or date.today()).year else f"{text} {day.year}"
 
 
 def step_text(status: dict) -> Optional[str]:
@@ -91,6 +106,18 @@ class Library:
         """(partitions de l'utilisateur, partitions fournies avec l'appli)."""
         rows = self.scores()
         return [r for r in rows if not r["origin"]], [r for r in rows if r["origin"]]
+
+    def next_title(self) -> str:
+        """Nom proposé pour des photos : « Partition 3 » si la 2 est la dernière."""
+        found = (NUMBERED_TITLE.match(r["title"]) for r in self.scores())
+        return f"Partition {max((int(m.group(1)) for m in found if m), default=0) + 1}"
+
+    def shorten_dated_titles(self):
+        """Remplace les anciens noms automatiques, avec la date, par des noms numérotés."""
+        for row in reversed(self.scores()):  # les plus anciennes d'abord
+            old = DATED_TITLE.fullmatch(row["title"])
+            if old:
+                self.rename(row["id"], self.next_title() + old.group(1))
 
     def get(self, score_id: int) -> Optional[dict]:
         row = self.db.execute("SELECT * FROM scores WHERE id = ?", (score_id,)).fetchone()
@@ -337,7 +364,7 @@ class Library:
                 raise OmrError(f"{os.path.basename(path)} : format non pris en charge "
                                "(JPEG ou PNG seulement)")
             exts.append(ext)
-        score_id = self._insert(title or "Partition photographiée", UPLOADING)
+        score_id = self._insert(title or self.next_title(), UPLOADING)
         folder = os.path.join(self.folder(score_id), "photos")
         os.makedirs(folder, exist_ok=True)
         for number, (path, ext) in enumerate(zip(paths, exts), start=1):

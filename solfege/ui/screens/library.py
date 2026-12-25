@@ -58,6 +58,7 @@ class ScoreCard(ButtonBehavior, Card):
                 parts.append("fichier .mscz")
             if row.get("has_audio"):
                 parts.append("audio")
+            parts.append(lib.added_on(row))
             text, color = " · ".join(parts), theme.MUTED
         elif status == lib.FAILED:
             text, color = f"Échec : {row.get('error') or 'erreur inconnue'}", theme.BAD
@@ -260,7 +261,7 @@ class LibraryScreen(ScrollScreen):
                 confirm("Import impossible", message, [("OK", None, True)])
             return
         pages = f"{len(paths)} page{'s' if len(paths) > 1 else ''}"
-        ask_text("Nom de la partition", f"{pages} à convertir.", _photo_title(),
+        ask_text("Nom de la partition", f"{pages} à convertir.", app().library.next_title(),
                  lambda title: self._import_photos(paths, title), ok_label="Convertir",
                  cancel_label="Annuler l'import",
                  on_cancel=lambda: shutil.rmtree(self._photo_dir(), ignore_errors=True))
@@ -299,11 +300,6 @@ class LibraryScreen(ScrollScreen):
             _remove(path)
         self.refresh()
         a.open_score(score_id)
-
-
-def _photo_title():
-    from datetime import datetime
-    return f"Partition photographiée le {datetime.now():%d/%m à %H:%M}"
 
 
 def _remove(path):
