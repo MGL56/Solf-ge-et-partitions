@@ -139,7 +139,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
   Tout exercice compte, dans la séance du jour ou en dehors, théorie comprise.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
-  rappel, et le programme des trois prochaines séances (quels passages, quelle main).
+  rappel. Les changements s'appliquent avec « Enregistrer ».
 - **Niveau** : chaque partition importée reçoit un niveau, de « Premiers pas » à « Avancé », avec une
   pastille de couleur. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
   altérations, les accords larges et l'armure.
