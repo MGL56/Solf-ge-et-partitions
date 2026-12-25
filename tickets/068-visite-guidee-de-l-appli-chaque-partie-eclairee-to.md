@@ -4,12 +4,12 @@ type: evolution
 statut: fait
 session: 9c0c6359-5db5-510a-9a75-83f8084292f1
 fichiers: main.py solfege/core/tour.py solfege/ui/tour.py solfege/ui/screens/home.py solfege/ui/screens/exercises.py solfege/ui/screens/library.py solfege/ui/screens/pieces.py solfege/ui/screens/score.py solfege/ui/screens/journey.py solfege/ui/screens/support.py tests/test_tour.py README.md
-maj: 2026-12-25 18:19
+maj: 2026-12-25 18:23
 ---
 
 # 068 · Visite guidée de l'appli : chaque partie éclairée tour à tour
 
-**Fait** · évolution · mis à jour le 2026-12-25 18:19
+**Fait** · évolution · mis à jour le 2026-12-25 18:23
 
 ## Description
 
@@ -21,6 +21,14 @@ Un didacticiel pour apprendre à utiliser l'appli, avec des explications.
 - **Libre** : on peut passer, revenir en arrière et tout revoir depuis Aide
 
 ## Journal
+
+### 2026-12-25 18:23 · Note
+
+La partie éclairée scintille, à la demande de l'utilisateur.
+
+- **Effet** : halo doré qui respire lentement (1,8 s) et petites étincelles sur le contour, sans clignotement rapide
+- **Réglages** : constantes en haut de solfege/ui/tour.py
+- **Tests** : 365 passent, 2 ignorés
 
 ### 2026-12-25 18:19 · Fait
 

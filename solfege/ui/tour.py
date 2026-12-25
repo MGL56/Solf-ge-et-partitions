@@ -3,11 +3,14 @@
 Le contenu est dans ``core/tour.py``. Un écran visité a une méthode ``tour_targets`` qui
 renvoie ``{nom: widget ou liste de widgets}`` ; une étape dont la partie est absente est sautée.
 """
+import math
+import random
+
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.graphics import (
-    Color, Line, Rectangle, RoundedRectangle, StencilPop, StencilPush, StencilUnUse, StencilUse,
+    Color, InstructionGroup, Line, Quad, Rectangle, RoundedRectangle, StencilPop, StencilPush, StencilUnUse, StencilUse,
 )
 from kivy.metrics import dp
 from kivy.properties import ListProperty
@@ -26,6 +29,10 @@ DIM = (0.05, 0.06, 0.09, 0.72)
 MARGIN = dp(6)  # entre la partie éclairée et le bord de l'ombre
 GAP = dp(12)  # entre la partie éclairée et la bulle
 RADIUS = dp(16)
+GLOW = theme.hexc("#FFD36B")  # halo et étincelles du contour
+PULSE_S = 1.8  # une respiration du halo ; lente, pour ne pas gêner la lecture
+SPARKS = 9
+SPARK_S = 1.5  # durée de vie d'une étincelle
 LOW_WINDOW = dp(480)  # téléphone en paysage
 
 
@@ -49,6 +56,19 @@ def _scroller(widget):
     return None
 
 
+def _on_border(box, along):
+    """Point du contour d'un rectangle ; ``along`` va de 0 à 1 et en fait le tour."""
+    x, y, w, h = box
+    d = along * 2 * (w + h)
+    for length, start, (dx, dy) in ((w, (x, y), (1, 0)), (h, (x + w, y), (0, 1)),
+                                    (w, (x + w, y + h), (-1, 0)), (h, (x, y + h), (0, -1))):
+        if d <= length:
+            break
+        d -= length
+    d = min(d, length)
+    return start[0] + dx * d, start[1] + dy * d
+
+
 def _window_box(widget):
     x, y = widget.to_window(*widget.pos)
     return x, y, x + widget.width, y + widget.height
@@ -69,6 +89,8 @@ class TourOverlay(Widget):
         self.card = Card(size_hint=(None, None), spacing=dp(8))
         self.add_widget(self.card)
         self._settle = Clock.create_trigger(self._place, 0)
+        self._shine = InstructionGroup()
+        self._shine_event = None
         self.bind(hole=self._draw, size=self._draw)
         self.card.bind(height=self._settle)
         Window.bind(size=self._resized)
@@ -76,6 +98,7 @@ class TourOverlay(Widget):
     def open(self):
         Window.add_widget(self)
         self._show()
+        self._shine_event = Clock.schedule_interval(self._draw_shine, 1 / 30)
 
     # -------------------------------------------------------------- étapes
     def _show(self):
@@ -123,6 +146,7 @@ class TourOverlay(Widget):
         Window.unbind(size=self._resized)
         Animation.cancel_all(self)
         self._settle.cancel()
+        self._shine_event.cancel()
         Window.remove_widget(self)
         self.on_end(skipped)
 
@@ -221,6 +245,32 @@ class TourOverlay(Widget):
             StencilPop()
             Color(*theme.WHITE)
             Line(rounded_rectangle=(x, y, w, h, radius[0]), width=dp(1.2))
+        self.canvas.before.add(self._shine)
+        self._draw_shine()
+
+    def _draw_shine(self, *_):
+        """Contour qui scintille : un halo qui respire, et des étincelles qui s'y allument."""
+        x, y, w, h = self.hole
+        group = self._shine
+        group.clear()
+        if w <= 0 or h <= 0:
+            return
+        now = Clock.get_time()
+        pulse = 0.5 - 0.5 * math.cos(2 * math.pi * now / PULSE_S)
+        radius = min(RADIUS, w / 2, h / 2)
+        for width, alpha in ((7, 0.10), (4.5, 0.16), (2.5, 0.28), (1.3, 0.9)):
+            group.add(Color(*GLOW[:3], alpha * (0.25 + 0.75 * pulse)))
+            group.add(Line(rounded_rectangle=(x, y, w, h, radius), width=dp(width)))
+        for i in range(SPARKS):
+            life, age = divmod(now / SPARK_S + i / SPARKS, 1)
+            # Même tirage pendant toute la vie de l'étincelle, un autre pour la suivante.
+            draw = random.Random(int(life) * SPARKS + i)
+            cx, cy = _on_border(self.hole, (i + draw.random()) / SPARKS)
+            light = math.sin(math.pi * age)
+            long, thin = dp(draw.uniform(5, 9)) * light, dp(1.4) * light
+            group.add(Color(1, 1, 1, light))
+            group.add(Quad(points=[cx - long, cy, cx, cy - thin, cx + long, cy, cx, cy + thin]))
+            group.add(Quad(points=[cx, cy - long, cx + thin, cy, cx, cy + long, cx - thin, cy]))
 
     # -------------------------------------------------------------- appuis
     def on_touch_down(self, touch):
