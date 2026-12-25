@@ -22,7 +22,7 @@ from ..widgets import (
     BusyBar, Card, GearButton, IconTile, LevelBar, PencilButton, app, ask_text, confirm,
 )
 from .base import ScrollScreen, label
-from .catalogue import LinkCard
+from .catalogue import LevelTag, LinkCard
 
 STATUS_TEXT = {
     lib.UPLOADING: "Envoi au serveur…",
@@ -69,7 +69,16 @@ class ScoreCard(ButtonBehavior, Card):
             elif row.get("progress"):
                 text += f" ({row['progress']})"
             color = theme.ACCENT
-        self.add_widget(label(text, size="13sp", color=color))
+        details = label(text, size="13sp", color=color)
+        if status == lib.READY and row["level"]:
+            line = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
+            line.add_widget(LevelTag(row["level"]))
+            details.pos_hint = {"center_y": 0.5}
+            line.add_widget(details)
+            details.bind(height=lambda _w, h: setattr(line, "height", max(dp(24), h)))
+            self.add_widget(line)
+        else:
+            self.add_widget(details)
         if status in STATUS_TEXT:
             part = app().library.fractions.get(row["id"])
             self.add_widget(BusyBar(height=dp(6)) if part is None

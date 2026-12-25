@@ -23,7 +23,7 @@ import time
 from datetime import date, datetime
 from typing import Callable, Optional
 
-from . import musicxml
+from . import difficulty, musicxml
 from .omr_client import OmrClient, OmrError
 from .page_reader import PageReader, ReaderError, Stopped
 
@@ -68,6 +68,11 @@ def step_text(status: dict) -> Optional[str]:
     if step == "render":
         return "Création du son…"
     return None
+
+
+def _facts(score: musicxml.Score) -> dict:
+    """Ce que la liste affiche d'une partition, à recalculer quand ses notes changent."""
+    return {"measures": score.measure_count, "level": difficulty.level(score)}
 
 
 class Library:
@@ -190,7 +195,7 @@ class Library:
     def update(self, score_id: int, **fields):
         allowed = {"title", "status", "job_id", "error", "score_file", "has_mscz", "tempo",
                    "measures", "progress", "has_audio", "audio_status", "audio_job",
-                   "audio_error", "audio_tempo", "origin"}
+                   "audio_error", "audio_tempo", "origin", "level"}
         keys = [k for k in fields if k in allowed]
         if not keys:
             return
@@ -198,6 +203,20 @@ class Library:
             self.db.execute(
                 f"UPDATE scores SET {', '.join(k + ' = ?' for k in keys)} WHERE id = ?",
                 [fields[k] for k in keys] + [score_id])
+
+    def fill_levels(self, should_stop: Callable[[], bool] = lambda: False) -> bool:
+        """Calcule le niveau des partitions importées avant qu'il existe. Long : à lancer dans
+        un fil séparé. Vrai si au moins un niveau a été ajouté."""
+        rows = [r for r in self.split_scores()[0] if r["status"] == READY and r["level"] is None]
+        for row in rows:
+            if should_stop():
+                break
+            try:
+                level = difficulty.level(self.load(row))
+            except (musicxml.ScoreError, OSError):
+                level = difficulty.UNKNOWN
+            self.update(row["id"], level=level)
+        return bool(rows)
 
     def rename(self, score_id: int, title: str):
         title = title.strip()
@@ -248,8 +267,8 @@ class Library:
             os.replace(draft, original)
         os.replace(tmp, os.path.join(folder, "score.mxl"))
         self._drop_renders(score_id)
-        self.update(score_id, score_file="score.mxl", measures=score.measure_count, has_mscz=0,
-                    has_audio=0, audio_status=None, audio_job=None, audio_error=None)
+        self.update(score_id, score_file="score.mxl", **_facts(score), has_mscz=0, has_audio=0,
+                    audio_status=None, audio_job=None, audio_error=None)
 
     def restore_original(self, score_id: int):
         """Annule toutes les corrections enregistrées."""
@@ -266,7 +285,7 @@ class Library:
         shutil.rmtree(original)
         has_audio = bool(self.audio_versions({"id": score_id}))
         self.update(score_id, score_file=score_file,
-                    measures=musicxml.load(os.path.join(folder, score_file)).measure_count,
+                    **_facts(musicxml.load(os.path.join(folder, score_file))),
                     has_mscz=int("score.mscz" in names), has_audio=int(has_audio),
                     audio_status=READY if has_audio else None, audio_job=None, audio_error=None)
 
@@ -277,6 +296,7 @@ class Library:
         shutil.copytree(self.folder(score_id), self.folder(copy_id), dirs_exist_ok=True)
         has_audio = bool(self.audio_versions({"id": copy_id}))
         self.update(copy_id, score_file=row["score_file"], measures=row["measures"],
+                    level=row["level"],
                     tempo=row["tempo"], has_mscz=row["has_mscz"], has_audio=int(has_audio),
                     audio_status=READY if has_audio else None)
         return copy_id
@@ -300,7 +320,7 @@ class Library:
         dest = os.path.join(self.folder(score_id), "score" + ext)
         with open(dest, "wb") as f:
             f.write(data)
-        self.update(score_id, score_file="score" + ext, measures=score.measure_count)
+        self.update(score_id, score_file="score" + ext, **_facts(score))
         return score_id
 
     def install_examples(self, examples_dir: str) -> list[int]:
@@ -514,7 +534,7 @@ class Library:
             score = musicxml.load(result)
             os.replace(result, os.path.join(folder, "score.musicxml"))
             self.update(score_id, status=READY, job_id=None, score_file="score.musicxml",
-                        measures=score.measure_count, error=None, progress=None)
+                        **_facts(score), error=None, progress=None)
         except Stopped:
             pass  # supprimée, ou appli fermée : voir fail_interrupted
         except ReaderError as exc:
@@ -551,7 +571,7 @@ class Library:
             score = musicxml.load(dest)
             extras = self._fetch_extras(client, job_id, movement, target)
             self.update(target, status=READY, score_file="score.mxl",
-                        measures=score.measure_count, error=None, progress=None, **extras)
+                        **_facts(score), error=None, progress=None, **extras)
         client.delete(job_id)
 
     def _fetch_extras(self, client: OmrClient, job_id: str, movement: dict, score_id: int) -> dict:

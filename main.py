@@ -160,6 +160,7 @@ class PianoNotesApp(App):
             self._convert_on_server(row["id"])
         for row in self.library.pending_audio():
             self.start_audio_render(row["id"])
+        threading.Thread(target=self._fill_levels, daemon=True).start()
         display.use_dark_system_icons()
         # Les marges ne sont connues qu'une fois la fenêtre Android affichée.
         for delay in (0, 0.5, 1.5):
@@ -573,6 +574,16 @@ class PianoNotesApp(App):
                     page_reading.release_thread()
 
         threading.Thread(target=run, daemon=True).start()
+
+    def _fill_levels(self):
+        """Niveau des partitions importées avant ce calcul (fil séparé)."""
+        try:
+            if self.library.fill_levels(lambda: self._stopping):
+                self._library_changed()
+        except Exception as exc:  # le niveau n'est qu'une indication
+            Logger.warning(f"Partitions: niveaux non calculés ({exc})")
+        finally:
+            self.library.close_thread_connection()
 
     def _library_changed(self):
         def refresh(*_):
