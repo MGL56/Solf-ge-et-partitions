@@ -82,7 +82,8 @@ TOURS = {
              "En photo, en PDF ou en fichier MusicXML. Pour une photo, prenez une partition "
              "imprimée, bien à plat et bien éclairée."),
         Step("first", "Ouvrir ou renommer",
-             "Touchez une partition pour la voir et l'écouter. Le crayon change son nom."),
+             "Touchez une partition pour la voir et l'écouter. Le crayon change son nom. Son "
+             "niveau est estimé d'après ses notes."),
     ),
     "score": (
         Step("page", "La partition",

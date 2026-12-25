@@ -1,17 +1,44 @@
 """Morceaux à apprendre, livrés avec l'appli et classés par niveau, et leurs sources."""
 from __future__ import annotations
 
+from kivy.graphics import Color, Ellipse, RoundedRectangle
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 
 from ...core.catalogue import LEVELS
+from ...core.difficulty import NAMES
 from ...core.library import EXAMPLE
 from ...core.musicxml import ScoreError
 from .. import theme
 from ..widgets import Card, app, confirm, secondary
 from .base import ScrollScreen, label, section
+
+
+LEVEL_COLORS = {1: (theme.GOOD, theme.GOOD_SOFT), 2: (theme.ACCENT, theme.ACCENT_SOFT),
+                3: (theme.OCHRE, theme.OCHRE_SOFT), 4: (theme.BAD, theme.BAD_SOFT)}
+
+
+class LevelTag(Label):
+    """Pastille du niveau d'un morceau : point de couleur et nom, sur un fond de même teinte."""
+
+    def __init__(self, level, text=None, **kw):
+        self.ink, self.soft = LEVEL_COLORS[level]
+        super().__init__(text=text or NAMES[level], color=self.ink, font_size="12sp", bold=True,
+                         size_hint=(None, None), height=dp(22), padding=(dp(20), 0, dp(9), 0),
+                         pos_hint={"center_y": 0.5}, **kw)
+        self.bind(texture_size=lambda w, s: setattr(w, "width", s[0]), pos=self._draw,
+                  size=self._draw)
+
+    def _draw(self, *_):
+        dot = dp(7)
+        self.canvas.before.clear()
+        with self.canvas.before:
+            Color(*self.soft)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[self.height / 2])
+            Color(*self.ink)
+            Ellipse(pos=(self.x + dp(8), self.center_y - dot / 2), size=(dot, dot))
 
 
 class LinkCard(ButtonBehavior, Card):
@@ -55,7 +82,9 @@ class CatalogueScreen(ScrollScreen):
         c.clear_widgets()
         opened = a.catalogue.in_library(a.library)
         for level, pieces in a.catalogue.by_level():
-            c.add_widget(section(LEVELS[level]))
+            head = BoxLayout(size_hint_y=None, height=dp(30))
+            head.add_widget(LevelTag(level, LEVELS[level]))
+            c.add_widget(head)
             for piece in pieces:
                 detail = f"{piece['composer']} · {piece['measures']} mesures"
                 if piece["id"] in opened:

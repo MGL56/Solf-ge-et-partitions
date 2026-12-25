@@ -64,7 +64,8 @@ CREATE TABLE IF NOT EXISTS scores (
     audio_job TEXT,
     audio_error TEXT,
     audio_tempo INTEGER,
-    origin TEXT
+    origin TEXT,
+    level INTEGER
 );
 CREATE TABLE IF NOT EXISTS scale_log (
     id INTEGER PRIMARY KEY,
@@ -149,8 +150,9 @@ class Storage:
         columns = {r["name"] for r in self.db.execute("PRAGMA table_info(scores)")}
         for name, decl in (("has_audio", "INTEGER NOT NULL DEFAULT 0"), ("audio_status", "TEXT"),
                            ("audio_job", "TEXT"), ("audio_error", "TEXT"),
-                           ("audio_tempo", "INTEGER"), ("origin", "TEXT")):
-            if name not in columns:  # bases créées avant l'audio MuseScore, puis avant ``origin``
+                           ("audio_tempo", "INTEGER"), ("origin", "TEXT"),
+                           ("level", "INTEGER")):
+            if name not in columns:  # bases créées avant l'audio MuseScore, puis avant ``origin`` et ``level``
                 with self.db:
                     self.db.execute(f"ALTER TABLE scores ADD COLUMN {name} {decl}")
         self._migrate_passages()

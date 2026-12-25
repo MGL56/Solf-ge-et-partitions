@@ -22,7 +22,7 @@ from ..widgets import (
     BusyBar, Card, GearButton, IconTile, LevelBar, PencilButton, app, ask_text, confirm,
 )
 from .base import ScrollScreen, label
-from .catalogue import LinkCard
+from .catalogue import LevelTag, LinkCard
 
 STATUS_TEXT = {
     lib.UPLOADING: "Envoi au serveur…",
@@ -58,6 +58,7 @@ class ScoreCard(ButtonBehavior, Card):
                 parts.append("fichier .mscz")
             if row.get("has_audio"):
                 parts.append("audio")
+            parts.append(lib.added_on(row))
             text, color = " · ".join(parts), theme.MUTED
         elif status == lib.FAILED:
             text, color = f"Échec : {row.get('error') or 'erreur inconnue'}", theme.BAD
@@ -68,7 +69,16 @@ class ScoreCard(ButtonBehavior, Card):
             elif row.get("progress"):
                 text += f" ({row['progress']})"
             color = theme.ACCENT
-        self.add_widget(label(text, size="13sp", color=color))
+        details = label(text, size="13sp", color=color)
+        if status == lib.READY and row["level"]:
+            line = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
+            line.add_widget(LevelTag(row["level"]))
+            details.pos_hint = {"center_y": 0.5}
+            line.add_widget(details)
+            details.bind(height=lambda _w, h: setattr(line, "height", max(dp(24), h)))
+            self.add_widget(line)
+        else:
+            self.add_widget(details)
         if status in STATUS_TEXT:
             part = app().library.fractions.get(row["id"])
             self.add_widget(BusyBar(height=dp(6)) if part is None
@@ -260,7 +270,7 @@ class LibraryScreen(ScrollScreen):
                 confirm("Import impossible", message, [("OK", None, True)])
             return
         pages = f"{len(paths)} page{'s' if len(paths) > 1 else ''}"
-        ask_text("Nom de la partition", f"{pages} à convertir.", _photo_title(),
+        ask_text("Nom de la partition", f"{pages} à convertir.", app().library.next_title(),
                  lambda title: self._import_photos(paths, title), ok_label="Convertir",
                  cancel_label="Annuler l'import",
                  on_cancel=lambda: shutil.rmtree(self._photo_dir(), ignore_errors=True))
@@ -299,11 +309,6 @@ class LibraryScreen(ScrollScreen):
             _remove(path)
         self.refresh()
         a.open_score(score_id)
-
-
-def _photo_title():
-    from datetime import datetime
-    return f"Partition photographiée le {datetime.now():%d/%m à %H:%M}"
 
 
 def _remove(path):

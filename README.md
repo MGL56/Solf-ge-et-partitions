@@ -140,6 +140,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   Tout exercice compte, dans la séance du jour ou en dehors, théorie comprise.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel, et le programme des trois prochaines séances (quels passages, quelle main).
+- **Niveau** : chaque partition importée reçoit un niveau, de « Premiers pas » à « Avancé », avec une
+  pastille de couleur. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
+  altérations, les accords larges et l'armure.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
   recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, lus sur le téléphone
   par [homr](https://github.com/liebharc/homr), ou en option par votre serveur
@@ -231,6 +234,7 @@ solfege/core/                 logique sans interface, testée
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
   library.py                  bibliothèque de partitions et suivi des conversions
   catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
+  difficulty.py               niveau d'une partition, estimé d'après ses notes (critères et poids)
   page_reader.py              lecture d'une photo de partition sur l'appareil, avec homr
   omr_client.py               client HTTP du serveur de conversion
   backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
