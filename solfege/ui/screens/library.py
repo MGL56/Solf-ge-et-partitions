@@ -151,10 +151,13 @@ class LibraryScreen(ScrollScreen):
             ])
 
     def _retry(self, row):
-        a = app()
-        a.library.update(row["id"], status=lib.UPLOADING, error=None)
-        a.start_conversion(row["id"])
-        self.refresh()
+        def start():
+            a = app()
+            a.library.update(row["id"], status=lib.UPLOADING, error=None)
+            a.start_conversion(row["id"])
+            self.refresh()
+
+        self._when_ready(start)
 
     def _delete(self, row):
         confirm("Supprimer la partition ?", f"« {row['title']} » sera retirée de ce téléphone.", [

@@ -3,6 +3,8 @@ import hashlib
 import io
 import os
 import shutil
+import subprocess
+import sys
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -174,3 +176,23 @@ def test_homr_loads_and_refuses_a_blank_page(tmp_path):
     cv2.imwrite(page, np.full((900, 700, 3), 255, np.uint8))
     with pytest.raises(ReaderError, match="Aucune partition"):
         page_reader.PageReader(Models(folder)).read([page], str(tmp_path / "score.musicxml"))
+
+
+def test_homr_loads_with_only_what_the_apk_contains():
+    """Dans l'APK, cv2 est un module seul (pas de cv2.typing), et Python n'a pas lzma."""
+    pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    code = """
+import sys, types
+ort = types.ModuleType("onnxruntime")
+ort.InferenceSession = ort.OrtValue = object
+sys.modules["onnxruntime"] = ort
+absent = "cv2.typing", "lzma", "PIL", "requests", "rapidocr", "pypdfium2", "typing_extensions"
+import cv2
+sys.modules.update(dict.fromkeys(absent))  # None : l'import échoue
+from solfege.core.page_reader import Models, PageReader
+PageReader(Models("absent"))._load()
+"""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    run = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
