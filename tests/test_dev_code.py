@@ -116,3 +116,14 @@ def test_launcher_runs_downloaded_code_and_recovers_from_a_crash(dev):
     assert launch(dev).returncode != 0
     assert launch(dev).stdout == "apk\n"
     assert "oups" in dev.state["error"]
+
+
+def test_apk_build_is_shown_when_known(dev):
+    path = os.path.join(dev.app_dir, "assets", "build.json")
+    assert dev.apk_build() == {}  # APK d'avant
+    for text, expected in (("[]", {}), ('{"time": 5}', {}),
+                           (f'{{"time": 5, "branch": "main", "sha": "{SHA}"}}',
+                            {"time": 5.0, "branch": "main", "sha": SHA})):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        assert dev.apk_build() == expected

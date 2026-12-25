@@ -68,10 +68,13 @@ jobs:
       - name: Compilation
         run: |
           mkdir -p out
-          python3 tools/native_id.py  # pour le mode test de l'appli
+          python3 tools/native_id.py  # version affichée dans l'appli, et mode test
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" \
             -v "$RUNNER_TEMP/debug.keystore:/keystore:ro" "$IMAGE"
-          echo "APK=$(ls out/*.apk)" >> "$GITHUB_ENV"
+          # Un nom par compilation : sur le téléphone, on ne rouvre pas un ancien APK par erreur.
+          apk="out/clair-de-note-$(TZ=Europe/Paris date +%d-%m-%Hh%M)-${GITHUB_SHA:0:7}.apk"
+          sudo mv out/*.apk "$apk"
+          echo "APK=$apk" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v7
         if: env.SIGNED == 'true'

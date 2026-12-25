@@ -32,12 +32,18 @@ class DevCard(Card):
                                   lambda: dev_mode.open_page(dev_code.APK_PAGE)))
 
     def _describe(self):
-        state = self.dev.state
+        def when(data):
+            return datetime.fromtimestamp(data.get("time", 0)).strftime("%d/%m à %H:%M")
+
+        state, build = self.dev.state, self.dev.apk_build()
+        text = "APK installé : " + (
+            f"compilé le {when(build)}, {build['branch']} ({build['sha'][:7]})." if build
+            else "date de compilation inconnue.")
         if state.get("dir"):
-            when = datetime.fromtimestamp(state.get("time", 0)).strftime("%d/%m à %H:%M")
-            text = f"Code de {state.get('branch')} ({state.get('sha', '')[:7]}), pris le {when}."
+            text += (f"\nCode utilisé : téléchargé le {when(state)}, {state.get('branch')} "
+                     f"({state.get('sha', '')[:7]}).")
         else:
-            text = "Code de l'APK installé."
+            text += "\nCode utilisé : celui de l'APK."
         if state.get("error"):
             text += f"\n\nLe dernier code téléchargé a planté :\n{state['error'][-600:]}"
         return text

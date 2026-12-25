@@ -252,14 +252,14 @@ class FakeClient:
         self.fields = []
         self.deleted = []
 
-    def submit(self, pdf, filename=None, content_type=None, fields=None):
+    def submit(self, pdf, filename=None, content_type=None, fields=None, on_progress=None):
         if self.fail:
             raise OmrError(self.fail)
         self.submitted.append(filename)
         self.fields.append(fields)
         return "job1"
 
-    def submit_files(self, files, fields=None):
+    def submit_files(self, files, fields=None, on_progress=None):
         self.submitted.append([(os.path.basename(p), name, ctype) for p, name, ctype in files])
         self.fields.append(fields)
         return "job1"
@@ -425,6 +425,36 @@ def test_client_against_stub(server, tmp_path):
         client.status("zzz")
     with pytest.raises(OmrError, match="Jeton"):
         OmrClient(server, "wrong").ping()
+
+
+def test_upload_progress_is_shown(server, library, tmp_path):
+    path = tmp_path / "Sonate.pdf"
+    path.write_bytes(b"%PDF-1.4 test" + b"x" * 300_000)
+    sid = library.add_pdf(str(path))
+    seen = []
+
+    def on_change():
+        row = library.get(sid)
+        if row["status"] == UPLOADING and row["progress"]:
+            seen.append((row["progress"], library.fractions[sid]))
+
+    library.convert(sid, OmrClient(server, "secret"), on_change=on_change, sleep=lambda _s: None)
+    assert seen[0] == ("0 %", 0.0) and seen[-1] == ("100 %", 1.0) and 5 < len(seen) <= 21
+    assert library.get(sid)["job_id"] is None  # le faux serveur ne connaît pas le travail
+    assert library.fractions == {}
+
+
+def test_silent_server_is_reported_before_sending(library, tmp_path, monkeypatch):
+    import socket
+    from solfege.core import omr_client
+    monkeypatch.setattr(omr_client, "PING_TIMEOUT", 0.3)
+    with socket.socket() as silent:  # accepte la connexion mais ne répond jamais
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        sid = library.add_pdf(_pdf(tmp_path))
+        library.convert(sid, OmrClient(f"http://127.0.0.1:{silent.getsockname()[1]}", "t"))
+    row = library.get(sid)
+    assert row["status"] == FAILED and "vérifiez qu'il est allumé" in row["error"]
 
 
 def test_client_url_validation():

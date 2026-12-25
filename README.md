@@ -2,8 +2,9 @@
 
 Application Android écrite en Python avec [Kivy](https://kivy.org). Elle fonctionne
 hors ligne : toutes les données (séances, statistiques, planning, partitions) sont stockées
-sur le téléphone. Seule la conversion des photos et des PDF de partitions passe par un serveur,
-le vôtre (voir [omr_server/README.md](omr_server/README.md)).
+sur le téléphone. Les photos et les PDF de partitions y sont
+lus aussi, une fois le lecteur de notes téléchargé au premier scan. Un serveur de conversion
+reste possible, en option (voir [omr_server/README.md](omr_server/README.md)).
 
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
@@ -134,7 +135,8 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel, et le programme des trois prochaines séances (quels passages, quelle main).
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
-  recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, convertis par votre serveur
+  recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, lus sur le téléphone
+  par [homr](https://github.com/liebharc/homr), ou en option par votre serveur
   ([Audiveris](https://github.com/Audiveris/audiveris) puis MuseScore) en partition
   MusicXML et en fichier MuseScore `.mscz`. Import direct de fichiers MusicXML
   (`.mxl`/`.musicxml`). La partition est regravée pour l'écran du téléphone (accords,
@@ -218,6 +220,7 @@ solfege/core/                 logique sans interface, testée
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
   library.py                  bibliothèque de partitions et suivi des conversions
   catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
+  page_reader.py              lecture d'une photo de partition sur l'appareil, avec homr
   omr_client.py               client HTTP du serveur de conversion
   backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
   crash.py                    garde la dernière erreur inattendue pour le rapport
@@ -250,6 +253,7 @@ android_src/                  ReminderReceiver.java (rappels), FileHelper.java (
                               ScanHelper.java (scanner de documents ML Kit), MidiInput.java et
                               MicInput.java (entrées), PitchDetector.java, ChordDetector.java et
                               NoteTracker.java (reconnaissance des notes au micro)
+solfege/vendor/homr/          homr 1.0.0, copié sans changement (AGPL-3.0 et permission pour les applis)
 omr_server/                   serveur de conversion PDF → partition (Docker, à déployer sur un VPS)
 p4a_hook.py                   receiver des rappels et règles de sauvegarde dans l'AndroidManifest
 recipes/kivy/                 recette Kivy allégée pour python-for-android
@@ -297,6 +301,8 @@ mais pas forcément fusionnée.
 - **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
 - **Nouvel APK installé** : il remplace le code téléchargé.
+- **Version en cours** : la carte Mode test affiche la date, la branche et le commit de l'APK
+  installé, et le code utilisé.
 - **Il faut un nouvel APK** quand `android_src/`, `recipes/`, `p4a_hook.py` ou `buildozer.spec`
   changent (hors version, icônes et listes de fichiers `source.*`). L'appli le signale et ouvre la page de compilation.
 

@@ -1,4 +1,5 @@
-"""Hook python-for-android : receiver des rappels et règles de sauvegarde dans le manifeste.
+"""Hook python-for-android : receiver des rappels et règles de sauvegarde dans le manifeste,
+réglages de Gradle.
 
 Appelé par p4a (option ``p4a.hook`` de buildozer.spec) après la génération
 de ``src/main/AndroidManifest.xml`` et avant la compilation Gradle.
@@ -31,6 +32,26 @@ BACKUP_RULES = {
 BACKUP_ATTRIBUTES = ('android:dataExtractionRules="@xml/sauvegarde_android12" '
                      'android:fullBackupContent="@xml/sauvegarde" ')
 
+# ONNX Runtime est livré pour quatre types de processeurs (50 Mo de trop) : on ne garde que
+# celui de l'APK (android.archs).
+JNI_LIBS = "jniLibs {"
+OTHER_ARCHS = """
+            excludes += ['lib/armeabi-v7a/**', 'lib/x86/**', 'lib/x86_64/**']"""
+GRADLE_MEMORY = "org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\n"  # 512 Mo ne suffisent plus
+
+
+def _patch_gradle(dist_dir: Path):
+    build = dist_dir / "build.gradle"
+    text = build.read_text(encoding="utf-8")
+    if OTHER_ARCHS not in text:
+        if JNI_LIBS not in text:
+            raise RuntimeError("build.gradle : bloc jniLibs introuvable (p4a a changé)")
+        build.write_text(text.replace(JNI_LIBS, JNI_LIBS + OTHER_ARCHS, 1), encoding="utf-8")
+    properties = dist_dir / "gradle.properties"
+    text = properties.read_text(encoding="utf-8") if properties.exists() else ""
+    if "org.gradle.jvmargs" not in text:
+        properties.write_text(text.rstrip() + "\n" + GRADLE_MEMORY, encoding="utf-8")
+
 
 def _patch(manifest: Path):
     text = manifest.read_text(encoding="utf-8")
@@ -43,6 +64,7 @@ def _patch(manifest: Path):
 
 def after_apk_build(toolchain):
     dist_dir = Path(toolchain._dist.dist_dir)
+    _patch_gradle(dist_dir)
     xml_dir = dist_dir / "src" / "main" / "res" / "xml"
     xml_dir.mkdir(parents=True, exist_ok=True)
     for name, rules in BACKUP_RULES.items():

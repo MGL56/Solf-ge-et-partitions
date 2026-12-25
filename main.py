@@ -37,7 +37,7 @@ from solfege.core.planning import PracticePlan
 from solfege.core.practice import PIECE
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import crash_report, dev_mode, display, reminders, sounds
+from solfege.platform import crash_report, dev_mode, display, page_reading, reminders, sounds
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
@@ -98,6 +98,7 @@ class PianoNotesApp(App):
         except OSError:
             pass
         self._conversions = set()
+        self._readings = 0  # lectures de photos en cours sur le téléphone
         self._stopping = False
         self.sounds = SoundCache(os.path.join(data_dir, "sounds"),
                                  bundled=os.path.join(theme.ROOT, "assets", "sounds"))
@@ -144,8 +145,9 @@ class PianoNotesApp(App):
         reminders.apply_plan(self.plan)  # resynchronise après installation/mise à jour
         reminders.apply_piece_plan(self.piece_plan)
         # Conversions interrompues par la fermeture de l'appli : on reprend le suivi.
+        self.library.fail_interrupted()
         for row in self.library.pending():
-            self.start_conversion(row["id"])
+            self._convert_on_server(row["id"])
         for row in self.library.pending_audio():
             self.start_audio_render(row["id"])
         display.use_dark_system_icons()
@@ -452,10 +454,42 @@ class PianoNotesApp(App):
                 return None
         return self._score_cache[1]
 
+    def reads_on_phone(self) -> bool:
+        """Photos et PDF lus sur le téléphone, ou envoyés au serveur (réglage)."""
+        return self.settings_get("reader", "phone") == "phone" and page_reading.available()
+
+    @property
+    def page_reader(self):
+        return page_reading.reader(self.data_dir)
+
     def start_conversion(self, score_id):
-        """Envoie le PDF au serveur et suit la conversion dans un fil séparé."""
+        """Convertit des photos ou un PDF dans un fil séparé."""
+        if self.reads_on_phone():
+            self._read_on_phone(score_id)
+        else:
+            self._convert_on_server(score_id)
+
+    def _convert_on_server(self, score_id):
         self._background(("pdf", score_id), score_id, self.library.convert,
                          lambda msg: dict(status=library.FAILED, error=msg))
+
+    def _read_on_phone(self, score_id):
+        reader = self.page_reader
+
+        def read(sid, _client, **kw):
+            Clock.schedule_once(lambda *_: self._reading(+1), 0)
+            try:
+                self.library.read_here(sid, reader, page_reading.pdf_pages, **kw)
+            finally:
+                Clock.schedule_once(lambda *_: self._reading(-1), 0)
+
+        self._background(("pdf", score_id), score_id, read,
+                         lambda msg: dict(status=library.FAILED, job_id=None, error=msg),
+                         server=False)
+
+    def _reading(self, change):
+        self._readings += change
+        page_reading.keep_screen_on(self._readings > 0)
 
     def start_audio_render(self, score_id, tempo=None):
         """Demande au serveur l'audio MuseScore d'une partition (fil séparé)."""
@@ -473,12 +507,12 @@ class PianoNotesApp(App):
     def audio_rendering(self, score_id) -> bool:
         return ("audio", score_id) in self._conversions
 
-    def _background(self, key, score_id, task, failure):
+    def _background(self, key, score_id, task, failure, server=True):
         if key in self._conversions:
             return
         self._conversions.add(key)
         try:
-            client = self.omr_client()  # lit les réglages : fil principal (SQLite)
+            client = self.omr_client() if server else None  # réglages : fil principal (SQLite)
         except OmrError as exc:
             self.library.update(score_id, **failure(str(exc)))
             self._conversions.discard(key)
@@ -496,6 +530,8 @@ class PianoNotesApp(App):
             finally:
                 self.library.close_thread_connection()
                 self._conversions.discard(key)
+                if not server:
+                    page_reading.release_thread()
 
         threading.Thread(target=run, daemon=True).start()
 

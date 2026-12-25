@@ -8,8 +8,8 @@ MuseScore produit par le serveur) et ``audio/<tempo>.ogg`` + ``.mpos``
 version par tempo demandé). Une partition corrigée dans l'appli garde sa version
 d'origine, avec son audio, dans ``original/``. Les métadonnées sont dans SQLite.
 
-Les méthodes ``convert`` et ``resume`` sont bloquantes (réseau) : l'interface
-les appelle dans un fil d'exécution séparé.
+Les méthodes ``convert`` (serveur) et ``read_here`` (sur l'appareil) sont
+bloquantes : l'interface les appelle dans un fil d'exécution séparé.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from typing import Callable, Optional
 
 from . import musicxml
 from .omr_client import OmrClient, OmrError
+from .page_reader import PageReader, ReaderError, Stopped
 
 UPLOADING, QUEUED, CONVERTING, READY, FAILED = (
     "uploading", "queued", "converting", "ready", "failed")
@@ -36,7 +37,7 @@ UNKNOWN_TEMPO = 0  # audio d'un ancien serveur, tempo non communiqué
 MAX_PHOTOS = 20  # comme le serveur
 PHOTO_TYPES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
 POLL_SECONDS = 1.0
-
+ON_PHONE = "telephone"  # à la place du numéro de travail : lecture sur l'appareil
 
 
 def step_text(status: dict) -> Optional[str]:
@@ -59,6 +60,7 @@ class Library:
         self.storage = storage
         self.root = root
         self._local = threading.local()
+        self.fractions: dict[int, float] = {}  # avancement (0 → 1) de l'étape en cours, si connu
         os.makedirs(root, exist_ok=True)
 
     @property
@@ -321,7 +323,7 @@ class Library:
         return score_id
 
     def add_photos(self, paths: list[str], title: Optional[str] = None) -> int:
-        """Photos d'une partition (une par page, dans l'ordre), converties par le serveur."""
+        """Photos d'une partition (une par page, dans l'ordre), à convertir."""
         if not paths:
             raise OmrError("Aucune photo")
         if len(paths) > MAX_PHOTOS:
@@ -384,18 +386,31 @@ class Library:
             return
         try:
             job_id = row.get("job_id")
-            if not job_id:
-                self.update(score_id, status=UPLOADING, error=None)
+            if not job_id or job_id == ON_PHONE:
+                self.update(score_id, status=UPLOADING, job_id=None, error=None, progress=None)
                 on_change()
+                shown = -1
+
+                def on_progress(part):
+                    nonlocal shown
+                    percent = int(part * 20) * 5  # de 5 en 5 : chaque pas redessine la liste
+                    if percent != shown:
+                        shown = percent
+                        self.fractions[score_id] = part
+                        self.update(score_id, progress=f"{percent} %")
+                        on_change()
+
                 photos = self.photos(score_id)
                 if photos:
                     job_id = client.submit_files([
                         (p, os.path.basename(p), "image/png" if p.endswith(".png") else "image/jpeg")
-                        for p in photos])
+                        for p in photos], on_progress=on_progress)
                 else:
                     pdf = os.path.join(self.folder(score_id), "source.pdf")
-                    job_id = client.submit(pdf, filename=f"{row['title']}.pdf")
-                self.update(score_id, job_id=job_id, status=QUEUED)
+                    job_id = client.submit(pdf, filename=f"{row['title']}.pdf",
+                                           on_progress=on_progress)
+                self.fractions.pop(score_id, None)
+                self.update(score_id, job_id=job_id, status=QUEUED, progress=None)
                 on_change()
             state = {"row": row}
 
@@ -403,6 +418,11 @@ class Library:
                 new = CONVERTING if status.get("status") == "running" else QUEUED
                 progress = (f"{status['position']}e dans la file" if status.get("position")
                             else step_text(status))
+                page, pages = status.get("page"), status.get("pages")
+                if status.get("step") == "recognize" and page and pages and pages > 1:
+                    self.fractions[score_id] = (page - 1) / pages
+                else:
+                    self.fractions.pop(score_id, None)
                 current = state["row"]
                 if new != current["status"] or progress != current.get("progress"):
                     self.update(score_id, status=new, progress=progress)
@@ -423,6 +443,71 @@ class Library:
             self.update(score_id, status=FAILED, error=f"Résultat illisible : {exc}",
                         progress=None)
             on_change()
+        finally:
+            self.fractions.pop(score_id, None)
+
+    def read_here(self, score_id: int, reader: PageReader,
+                  pdf_pages: Callable[[str, str], list[str]],
+                  on_change: Callable[[], None] = lambda: None,
+                  should_stop: Callable[[], bool] = lambda: False):
+        """Lit les photos ou le PDF sur l'appareil, sans serveur."""
+        folder = self.folder(score_id)
+        work = os.path.join(folder, "lecture")
+        self.update(score_id, status=CONVERTING, job_id=ON_PHONE, error=None, progress=None)
+        on_change()
+        shown = None
+
+        def on_step(text, part):
+            nonlocal shown
+            step = text, None if part is None else int(part * 50)
+            if step == shown:  # chaque changement redessine la liste
+                return
+            shown = step
+            if part is None:
+                self.fractions.pop(score_id, None)
+            else:
+                self.fractions[score_id] = part
+            self.update(score_id, progress=text)
+            on_change()
+
+        def failed(message):
+            self.update(score_id, status=FAILED, job_id=None, error=message, progress=None)
+
+        try:
+            shutil.rmtree(work, ignore_errors=True)
+            os.makedirs(work)
+            pages = self.photos(score_id)
+            if not pages:
+                images = os.path.join(work, "pages")
+                os.makedirs(images)
+                pages = pdf_pages(os.path.join(folder, "source.pdf"), images)
+            result = os.path.join(work, "score.musicxml")
+            reader.read(pages, result, on_step,
+                        lambda: should_stop() or not os.path.isdir(folder))
+            score = musicxml.load(result)
+            os.replace(result, os.path.join(folder, "score.musicxml"))
+            self.update(score_id, status=READY, job_id=None, score_file="score.musicxml",
+                        measures=score.measure_count, error=None, progress=None)
+        except Stopped:
+            pass  # supprimée, ou appli fermée : voir fail_interrupted
+        except ReaderError as exc:
+            failed(str(exc))
+        except musicxml.ScoreError as exc:
+            failed(f"Résultat illisible : {exc}")
+        finally:
+            self.fractions.pop(score_id, None)
+            shutil.rmtree(work, ignore_errors=True)
+            on_change()
+
+    def fail_interrupted(self):
+        """Lectures sur l'appareil coupées par la fermeture de l'appli. Elles ne reprennent
+        pas seules : si le téléphone a manqué de mémoire, l'appli se refermerait sans fin."""
+        with self.db:
+            self.db.execute(
+                "UPDATE scores SET status = ?, job_id = NULL, progress = NULL, error = ? "
+                "WHERE job_id = ? AND status = ?",
+                (FAILED, "Lecture interrompue par la fermeture de l'appli. Réessayez en "
+                 "gardant l'appli ouverte.", ON_PHONE, CONVERTING))
 
     def _fetch(self, score_id: int, title: str, job_id: str, status: dict, client: OmrClient):
         movements = status.get("movements") or []

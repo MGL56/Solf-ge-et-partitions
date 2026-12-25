@@ -30,6 +30,7 @@ SPEC_COSMETIC = (b"title", b"version", b"source.", b"icon.", b"presplash.", b"an
 OLD_IDS = dict.fromkeys(("c82c4fed0ee6ce27", "026e9dec417932e8", "bb6c00c4df5998e5"),
                         "b3dcfffd26622773")
 NATIVE_FILE = os.path.join("assets", "native.txt")  # écrit à la compilation de l'APK
+BUILD_FILE = os.path.join("assets", "build.json")  # idem : date, branche et commit de l'APK
 
 
 class DevCodeError(Exception):
@@ -150,6 +151,15 @@ class DevCode:
                 return f.read().strip()
         except OSError:
             return ""
+
+    def apk_build(self) -> dict:
+        """``time``, ``branch`` et ``sha`` de l'APK installé, ``{}`` s'il est plus ancien."""
+        try:
+            build = json.loads(self._read_app(BUILD_FILE))
+            return {"time": float(build["time"]), "branch": str(build["branch"]),
+                    "sha": str(build["sha"])}
+        except (ValueError, KeyError, TypeError):
+            return {}
 
     def needs_apk(self, files: dict[str, bytes]) -> bool:
         """Vrai si ces fichiers demandent un autre APK que celui installé."""

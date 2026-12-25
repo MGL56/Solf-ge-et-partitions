@@ -554,6 +554,37 @@ class LevelBar(Widget):
                 RoundedRectangle(pos=self.pos, size=(max(self.height, self.width * v), self.height), radius=[r])
 
 
+class BusyBar(LevelBar):
+    """Barre d'attente : un segment va et vient tant que la durée est inconnue."""
+
+    PART, PERIOD = 0.3, 1.8  # largeur du segment, secondes d'un aller-retour
+
+    def __init__(self, **kw):
+        self._event = None
+        super().__init__(**kw)
+        self.bind(parent=self._watch)
+
+    def _watch(self, _w, parent):
+        if parent is None and self._event is not None:
+            self._event.cancel()
+            self._event = None
+        elif parent is not None and self._event is None:
+            self._event = Clock.schedule_interval(self._draw, 1 / 30)
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        r = self.height / 2
+        # Heure commune : le mouvement continue quand la liste est reconstruite.
+        phase = Clock.get_boottime() / self.PERIOD % 1.0
+        place = 1 - abs(2 * phase - 1)
+        with self.canvas:
+            Color(*self.track)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[r])
+            Color(*self.color)
+            RoundedRectangle(pos=(self.x + place * self.width * (1 - self.PART), self.y),
+                             size=(self.width * self.PART, self.height), radius=[r])
+
+
 class SeekBar(Widget):
     """Progression d'un lecteur audio : toucher ou glisser pour se déplacer.
     ``on_seek(valeur)`` est envoyé au lâcher, entre 0 et 1."""
