@@ -11,6 +11,8 @@ from ...core.levels import NOTES as NOTES_GOAL
 from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
 from ...core.pieces import BOTH
+from ...core.practice import PIECE
+from ...core.storage import SOLFEGE as SOLFEGE_PLAN
 from .. import theme
 from ..widgets import Card, ModeIcon, Segmented, app, primary, secondary
 from .base import ScrollScreen, label
@@ -57,29 +59,34 @@ def _review():
                          "params": {}}
 
 
-def _details(total, path):
-    """Contenu de chaque étape : le parcours, puis des révisions s'il est terminé."""
-    solfege, piano = daily.STEP_COUNTS[total]
-    steps = [_step(x) for x in path.session(SOLFEGE, solfege)] or [_review()]
-    return steps + [_step(x) for x in path.session(PIANO, piano) if readable(x)]
+def _part(part, minutes, path):
+    """Étapes d'une partie : le parcours, puis des révisions s'il est terminé."""
+    actions = path.session(part, daily.step_count(part, minutes))
+    if part == PIANO:
+        return daily.compose(minutes, [_step(x) for x in actions if readable(x)])
+    return daily.compose(minutes, [_step(x) for x in actions] or [_review()])
 
 
 def todays_session(path=None):
-    """Séance du jour : celle qui est commencée, sinon composée d'après l'état du parcours."""
-    session = current_session()
-    if session is None:
-        total = app().settings_get("daily_minutes", 15)
-        session = daily.compose(date.today().isoformat(), total, _details(total, path or open_journey()))
-        app().storage.set(KEY, session)
+    """Séance du jour. Une partie commencée ne change plus ; l'autre suit le parcours et les
+    objectifs du planning."""
+    a = app()
+    today = date.today().isoformat()
+    saved = a.storage.get(KEY)
+    if not saved or saved["day"] != today:
+        saved = {"day": today, "steps": []}
+    has_pieces = any(a.load_score(p["score_id"]) for p in open_book().pieces())
+    minutes = daily.targets(a.plan, a.piece_plan, has_pieces)
+    steps = []
+    for part in daily.PARTS:
+        if daily.started(saved, part):
+            steps += [s for _, s in daily.part_steps(saved, part)]
+        else:
+            path = path or open_journey()
+            steps += _part(part, minutes[part], path)
+    session = {"day": today, "steps": steps}
+    a.storage.set(KEY, session)
     return session
-
-
-def current_session():
-    """Séance du jour enregistrée, ou ``None`` si elle n'a pas commencé."""
-    session = app().storage.get(KEY)
-    if daily.started(session) and session["day"] == date.today().isoformat():
-        return session
-    return None
 
 
 def mark_done(index):
@@ -147,7 +154,6 @@ class DailyScreen(ScrollScreen):
     def refresh(self):
         a = app()
         session = todays_session()
-        started = daily.started(session)
         c = self.content
         c.clear_widgets()
         parts = Segmented(options=[(p, part_label(session, p)) for p in daily.PARTS],
@@ -155,13 +161,7 @@ class DailyScreen(ScrollScreen):
         parts.bind(value=self._set_part)
         c.add_widget(parts)
         current = daily.next_step(session, self.part)
-        if not started:
-            c.add_widget(label("Durée totale, solfège et piano", size="13sp", color=theme.MUTED))
-            choice = Segmented(options=[(d, f"{d} min") for d in daily.DURATIONS],
-                               value=session["total"])
-            choice.bind(value=self._set_duration)
-            c.add_widget(choice)
-        elif current is None and daily.part_steps(session, self.part):
+        if current is None and daily.part_steps(session, self.part):
             card = Card(bg=theme.GOOD_SOFT)
             card.add_widget(label(f"{SUBJECT_TITLES[self.part]} : séance terminée, bravo !",
                                   size="18sp", bold=True, color=theme.GOOD, halign="center"))
@@ -175,6 +175,9 @@ class DailyScreen(ScrollScreen):
                                   "ses passages.", size="14sp", color=theme.MUTED))
             card.add_widget(secondary("Apprendre un morceau", lambda: a.go("pieces"), height=dp(48)))
             c.add_widget(card)
+        elif not daily.started(session, self.part):
+            c.add_widget(secondary("Changer la durée dans le planning", self._open_plan,
+                                   height=dp(46), font_size="13sp"))
         other = next(p for p in daily.PARTS if p != self.part)
         name = SUBJECT_TITLES[self.part].lower()
         if current is not None:
@@ -194,9 +197,11 @@ class DailyScreen(ScrollScreen):
         self.part = value
         self.refresh()
 
-    def _set_duration(self, _w, value):
-        app().settings_set("daily_minutes", value)
-        self.refresh()
+    def _open_plan(self):
+        a = app()
+        a.sm.get_screen("plan").tab.value = (
+            PIECE if self.part == PIANO and a.piece_plan.since else SOLFEGE_PLAN)
+        a.go("plan")
 
     def _card(self, index, step, current):
         card = Card(orientation="horizontal", spacing=dp(12))

@@ -347,11 +347,15 @@ def test_piano_session_takes_passages_from_the_notebook(storage):
 
 
 def test_session_parts():
-    steps = [(k, {"detail": "", "params": {}}) for k in
-             (daily.PASSAGE, daily.LESSON, daily.NOTES, daily.PASSAGE)]
-    session = daily.compose("2026-12-25", 15, steps)
-    solfege, piano = (daily.part_minutes(session, p) for p in (daily.SOLFEGE, daily.PIANO))
-    assert solfege + piano == 15 and min(solfege, piano) >= 5
-    session["steps"][0]["done"] = True  # le piano seul
-    assert daily.next_step(session, daily.SOLFEGE) == 1 and daily.next_step(session, daily.PIANO) == 3
-    assert set(daily.STEP_COUNTS) == set(daily.DURATIONS)
+    def steps(*kinds):
+        return [(k, {"detail": "", "params": {}}) for k in kinds]
+
+    session = {"day": "2026-12-25",
+               "steps": daily.compose(10, steps(daily.LESSON, daily.NOTES, daily.SPEED))
+               + daily.compose(15, steps(daily.PASSAGE, daily.PASSAGE))}
+    assert daily.part_minutes(session, daily.SOLFEGE) == 10
+    assert daily.part_minutes(session, daily.PIANO) == 15
+    session["steps"][3]["done"] = True  # le piano seul
+    assert daily.started(session, daily.PIANO) and not daily.started(session, daily.SOLFEGE)
+    assert daily.next_step(session, daily.SOLFEGE) == 0 and daily.next_step(session, daily.PIANO) == 4
+    assert daily.compose(0, []) == []

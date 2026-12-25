@@ -1,9 +1,9 @@
-"""Séance guidée du jour : le temps disponible réparti entre quelques étapes.
+"""Séance guidée du jour : le temps prévu par le planning, réparti entre quelques étapes.
 
 Elle a deux parties, solfège et piano, qui se lancent l'une sans l'autre. Leurs étapes sont les
 prochaines du parcours (voir ``journey.py``), et des révisions quand il est terminé.
 
-La séance est recomposée tant qu'elle n'est pas commencée, puis figée jusqu'au lendemain
+Une partie est recomposée tant qu'elle n'est pas commencée, puis figée jusqu'au lendemain
 (``session`` est un dictionnaire enregistré tel quel dans les réglages).
 """
 from __future__ import annotations
@@ -13,12 +13,26 @@ from typing import Iterable, Optional
 LESSON, NOTES, SPEED, PASSAGE = "lesson", "notes", "speed", "passage"
 SOLFEGE, PIANO = "solfege", "piano"
 PARTS = {SOLFEGE: (LESSON, NOTES, SPEED), PIANO: (PASSAGE,)}
-# Durée totale → nombre d'étapes de solfège, puis de piano.
-STEP_COUNTS = {10: (2, 1), 15: (3, 1), 20: (3, 2), 30: (4, 3)}
+STEP_MINUTES = {SOLFEGE: 3.5, PIANO: 5}  # durée visée d'une étape
+MAX_STEPS = {SOLFEGE: 6, PIANO: 4}
+PIANO_SHARE = 0.4  # part du piano quand un seul objectif couvre les deux
 STEP_TITLES = {LESSON: "Leçon", NOTES: "Notes à renforcer", SPEED: "Rapidité",
                PASSAGE: "Passage à travailler"}
 SHARES = {LESSON: 4, NOTES: 4, SPEED: 2, PASSAGE: 5}
-DURATIONS = (10, 15, 20, 30)
+
+
+def targets(plan, piece_plan, has_pieces: bool) -> dict[str, int]:
+    """Durée de chaque partie : son objectif dans le planning. Sans planning des morceaux,
+    l'objectif compte aussi le temps passé au piano : il est partagé."""
+    goal = plan.goal_minutes
+    if piece_plan.since:
+        return {SOLFEGE: goal, PIANO: piece_plan.goal_minutes}
+    piano = round(goal * PIANO_SHARE) if has_pieces else 0
+    return {SOLFEGE: goal - piano, PIANO: piano}
+
+
+def step_count(part: str, minutes: int) -> int:
+    return min(MAX_STEPS[part], max(1, round(minutes / STEP_MINUTES[part])))
 
 
 def split_minutes(total: int, kinds: Iterable[str]) -> list[int]:
@@ -32,17 +46,15 @@ def split_minutes(total: int, kinds: Iterable[str]) -> list[int]:
     return out
 
 
-def compose(day: str, total: int, steps: list[tuple[str, dict]]) -> dict:
-    """``steps`` : ``(étape, {"detail": texte, "params": {…}})``, dans l'ordre de la séance.
-    Une étape absente (aucun morceau dans le carnet) laisse son temps aux autres."""
-    minutes = split_minutes(total, (k for k, _ in steps))
-    return {"day": day, "total": total,
-            "steps": [{"kind": k, "minutes": m, "done": False, **detail}
-                      for (k, detail), m in zip(steps, minutes)]}
+def compose(minutes: int, steps: list[tuple[str, dict]]) -> list[dict]:
+    """Étapes d'une partie, qui durent ``minutes`` en tout. ``steps`` : ``(étape, {"detail":
+    texte, "params": {…}})``, dans l'ordre."""
+    return [{"kind": k, "minutes": m, "done": False, **detail}
+            for (k, detail), m in zip(steps, split_minutes(minutes, (k for k, _ in steps)))]
 
 
-def started(session: Optional[dict]) -> bool:
-    return bool(session) and any(s["done"] for s in session["steps"])
+def started(session: dict, part: str) -> bool:
+    return any(s["done"] for _, s in part_steps(session, part))
 
 
 def part_steps(session: dict, part: str) -> list[tuple[int, dict]]:
