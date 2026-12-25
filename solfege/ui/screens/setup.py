@@ -80,8 +80,12 @@ class SetupScreen(ScrollScreen):
         return self._drills[score_id]
 
     def _ready_scores(self):
+        """(titre, partitions) : celles de l'utilisateur, puis celles fournies avec l'appli."""
         lib = app().library
-        return [r for r in lib.scores() if r.get("status") == READY and lib.score_path(r)]
+        mine, provided = ([r for r in rows if r["status"] == READY and lib.score_path(r)]
+                          for rows in lib.split_scores())
+        return [(title, rows) for title, rows in (("Mes partitions", mine),
+                                                  ("Morceaux fournis", provided)) if rows]
 
     def _key(self):
         return f"config_{self.mode}" if self.task == READ else f"config_write_{self.mode}"
@@ -163,21 +167,22 @@ class SetupScreen(ScrollScreen):
 
     def _build_score_choice(self, card):
         cfg = self.config
-        rows = self._ready_scores()
-        if not rows:
-            card.add_widget(label("Aucune partition dans la bibliothèque. Importez-en une depuis "
-                                  "« Mes partitions » sur l'accueil.",
+        groups = self._ready_scores()
+        if not groups:
+            card.add_widget(label("Aucune partition pour l'instant. Importez-en une ou ouvrez un "
+                                  "morceau fourni depuis « Mes partitions », sur l'accueil.",
                                   size="13sp", color=MUTED))
             return
-        card.add_widget(section("Morceau"))
-        for row in rows:
-            chosen = row["id"] == cfg.score_id
-            make = primary if chosen else secondary
-            btn = make(row["title"], lambda sid=row["id"]: self._set_score(sid),
-                       size_hint_y=None, height=dp(46), shorten=True, shorten_from="right",
-                       halign="left", padding=(dp(14), 0))
-            btn.bind(size=lambda b, sz: setattr(b, "text_size", (sz[0], None)))
-            card.add_widget(btn)
+        for title, rows in groups:
+            card.add_widget(section(title))
+            for row in rows:
+                chosen = row["id"] == cfg.score_id
+                make = primary if chosen else secondary
+                btn = make(row["title"], lambda sid=row["id"]: self._set_score(sid),
+                           size_hint_y=None, height=dp(46), shorten=True, shorten_from="right",
+                           halign="left", padding=(dp(14), 0))
+                btn.bind(size=lambda b, sz: setattr(b, "text_size", (sz[0], None)))
+                card.add_widget(btn)
         drill = self._drill(cfg.score_id)
         if not cfg.score_id:
             card.add_widget(label("Choisissez le morceau à travailler.", size="13sp", color=MUTED))
@@ -204,9 +209,10 @@ class SetupScreen(ScrollScreen):
             if value == "random":
                 self.config.score_id = 0
             else:
-                # Le dernier morceau travaillé, sinon le plus récent qui se lit.
+                # Le dernier morceau travaillé, sinon le plus récent qui se lit,
+                # en commençant par les partitions de l'utilisateur.
                 last = app().storage.get("last_drill_score")
-                ids = [r["id"] for r in self._ready_scores()]
+                ids = [r["id"] for _title, rows in self._ready_scores() for r in rows]
                 for sid in ([last] if last in ids else []) + ids:
                     if self._drill(sid):
                         self.config.score_id = sid

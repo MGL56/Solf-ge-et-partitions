@@ -30,6 +30,8 @@ UPLOADING, QUEUED, CONVERTING, READY, FAILED = (
 AUDIO_PENDING = "pending"
 MAX_AUDIO_VERSIONS = 6  # tempos gardés par partition (environ 1 Mo par minute de musique)
 RENDERS = ("score.mscz", "score.ogg", "score.mpos", "audio")  # tirés de la partition
+# Colonne ``origin`` : d'où vient une partition fournie avec l'appli (vide : à l'utilisateur).
+EXAMPLE, PIECE = "example:", "catalogue:"
 UNKNOWN_TEMPO = 0  # audio d'un ancien serveur, tempo non communiqué
 MAX_PHOTOS = 20  # comme le serveur
 PHOTO_TYPES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
@@ -82,6 +84,11 @@ class Library:
     def scores(self) -> list[dict]:
         rows = self.db.execute("SELECT * FROM scores ORDER BY created_at DESC, id DESC")
         return [dict(r) for r in rows]
+
+    def split_scores(self) -> tuple[list[dict], list[dict]]:
+        """(partitions de l'utilisateur, partitions fournies avec l'appli)."""
+        rows = self.scores()
+        return [r for r in rows if not r["origin"]], [r for r in rows if r["origin"]]
 
     def get(self, score_id: int) -> Optional[dict]:
         row = self.db.execute("SELECT * FROM scores WHERE id = ?", (score_id,)).fetchone()
@@ -154,7 +161,7 @@ class Library:
     def update(self, score_id: int, **fields):
         allowed = {"title", "status", "job_id", "error", "score_file", "has_mscz", "tempo",
                    "measures", "progress", "has_audio", "audio_status", "audio_job",
-                   "audio_error", "audio_tempo"}
+                   "audio_error", "audio_tempo", "origin"}
         keys = [k for k in fields if k in allowed]
         if not keys:
             return
@@ -298,7 +305,7 @@ class Library:
                         has_mscz=int(os.path.exists(os.path.join(dest, "score.mscz"))),
                         measures=meta.get("measures"), tempo=meta.get("tempo"),
                         has_audio=int(has_audio),
-                        audio_status=READY if has_audio else None)
+                        audio_status=READY if has_audio else None, origin=EXAMPLE + name)
             done.add(name)
             added.append(score_id)
         if added:
