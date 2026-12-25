@@ -55,7 +55,7 @@ class CatalogueScreen(ScrollScreen):
         c.clear_widgets()
         opened = a.catalogue.in_library(a.library)
         for level, pieces in a.catalogue.by_level():
-            c.add_widget(section(f"Niveau {level} · {LEVELS[level]}"))
+            c.add_widget(section(LEVELS[level]))
             for piece in pieces:
                 detail = f"{piece['composer']} · {piece['measures']} mesures"
                 if piece["id"] in opened:
@@ -87,8 +87,8 @@ class CatalogueSourcesScreen(ScrollScreen):
         c.add_widget(label(
             "Tous ces morceaux sont dans le domaine public. Les pièces du répertoire ont été "
             "recopiées par les bénévoles du projet Mutopia (mutopiaproject.org), qui ont placé "
-            "leurs fichiers dans le domaine public (CC0). Les airs du niveau 1 ont été arrangés "
-            "pour cette appli.\n\nLes nuances, les ornements et les doigtés ne sont pas "
+            "leurs fichiers dans le domaine public (CC0). Les airs « Premiers pas » ont été "
+            "arrangés pour cette appli.\n\nLes nuances, les ornements et les doigtés ne sont pas "
             "affichés.", size="14sp", color=theme.MUTED))
         for _level, pieces in app().catalogue.by_level():
             for piece in pieces:
