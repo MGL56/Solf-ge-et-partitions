@@ -381,8 +381,8 @@ class Exercise:
         return (pressed.midi - target.midi) % 12 == 0
 
     def _answer_chord(self, q: Question, pressed: Note, now: Optional[float]):
-        """Accord : chaque note jouée (dans n'importe quel ordre) est retenue ; l'accord est
-        trouvé quand toutes l'ont été. Une touche hors de l'accord est une erreur."""
+        """Accord, ou intervalle joué au piano : chaque note jouée (dans n'importe quel ordre)
+        est retenue ; il est trouvé quand toutes l'ont été. Une autre touche est une erreur."""
         if self.finished or self.paused:
             return None
         match = next((i for i, n in enumerate(q.notes) if i not in q.found and self._same(pressed, n)),
@@ -391,6 +391,9 @@ class Exercise:
             if any(self._same(pressed, n) for n in q.notes):
                 return AnswerEvent(q, "repeat", pressed.letter)  # déjà jouée : sans effet
             given = spell(pressed, q.note)
+            if q.interval:  # comme ``answer_interval`` : l'erreur retient une taille
+                size = abs(given.step - q.note.step) % 7 + 1
+                return self._judge(False, max(2, size), now)
             return self._judge(False, given.letter, now, given.alter)
         q.found = q.found | {match}
         if len(q.found) < len(q.notes):

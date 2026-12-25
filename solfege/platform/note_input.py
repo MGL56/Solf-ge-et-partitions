@@ -38,6 +38,7 @@ class NoteInput:
         self._java = None
         self._mic_on = False  # micro réellement ouvert (permission accordée)
         self._suspended = False
+        self._wanted: Optional[list[int]] = None  # notes guettées au micro (None : toutes)
 
     @property
     def available(self) -> bool:
@@ -86,13 +87,14 @@ class NoteInput:
 
         request_permissions([Permission.RECORD_AUDIO], done)
 
-    def request_mic_permission(self, on_status: Callable[[str], None]):
-        """Demande l'accès au micro (depuis les réglages, pas en plein exercice)."""
+    def request_mic_permission(self, on_answer: Callable[[bool, str], None]):
+        """Demande l'accès au micro (au moment du choix, pas en plein exercice).
+        ``on_answer`` reçoit la réponse et le message à afficher."""
         if not IS_ANDROID:
-            on_status("Micro : sur le téléphone seulement.")
+            on_answer(False, "Micro : sur le téléphone seulement.")
             return
-        self._with_mic_permission(lambda ok: on_status(
-            "Micro autorisé : jouez sur votre piano près du téléphone." if ok else
+        self._with_mic_permission(lambda ok: on_answer(
+            ok, "Micro autorisé : jouez sur votre piano près du téléphone." if ok else
             "Micro refusé : autorisez-le dans les réglages d'Android."))
 
     def _start_mic(self, granted: bool, say):
@@ -102,12 +104,17 @@ class NoteInput:
             say("Micro refusé : autorisez-le dans les réglages d'Android.")
             self.source, self._java = SCREEN, None
             return
-        self._mic_on = self._java.start()
+        self._open_mic()
         if self._mic_on:
             say("Micro : jouez la note sur votre piano.")
         else:
             say("Micro indisponible.")
             self.source, self._java = SCREEN, None
+
+    def _open_mic(self):
+        self._mic_on = self._java.start()
+        if self._mic_on and self._wanted is not None:  # l'ouverture du micro les oublie
+            self._java.listenFor(self._wanted)
 
     def status(self) -> str:
         if self.source == MIDI and self._java is not None:
@@ -140,10 +147,11 @@ class NoteInput:
         return out
 
     def listen_for(self, notes: list[int]):
-        """Micro : notes de la partition à guetter (accords compris). Sans effet en MIDI, où
-        toutes les notes arrivent."""
+        """Micro : notes à guetter (accords compris), les autres ne sont plus signalées. Sans
+        effet en MIDI, où toutes les notes arrivent."""
+        self._wanted = list(notes)
         if self._mic_on:
-            self._java.listenFor(list(notes))
+            self._java.listenFor(self._wanted)
 
     def stop(self):
         if self._java is not None:
@@ -151,7 +159,7 @@ class NoteInput:
                 self._java.stop()
             except Exception as exc:  # appareil déjà parti
                 Logger.warning(f"Entrée : arrêt ({exc})")
-        self._java = None
+        self._java = self._wanted = None
         self._mic_on = self._suspended = False
         self.source = SCREEN
 
@@ -164,7 +172,7 @@ class NoteInput:
     def resume(self):
         if self._suspended:
             self._suspended = False
-            self._mic_on = self._java.start()
+            self._open_mic()
 
     def level(self) -> float:
         """Niveau sonore entendu par le micro, de 0 à 1."""
