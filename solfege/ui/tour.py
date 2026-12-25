@@ -33,6 +33,9 @@ GLOW = theme.hexc("#FFD36B")  # halo et étincelles du contour
 PULSE_S = 1.8  # une respiration du halo ; lente, pour ne pas gêner la lecture
 SPARKS = 9
 SPARK_S = 1.5  # durée de vie d'une étincelle
+GLIDE_S = 0.45  # passage de la lumière d'une partie à l'autre
+FADE_S = 0.14  # disparition de la bulle, avant la suivante
+SLIDE = dp(18)  # la bulle arrive en glissant un peu
 LOW_WINDOW = dp(480)  # téléphone en paysage
 
 
@@ -69,6 +72,16 @@ def _on_border(box, along):
     return start[0] + dx * d, start[1] + dy * d
 
 
+def _halt(scroll):
+    """Arrête l'élan ou le rebond du défilement, qui contrarierait celui de la visite."""
+    y = min(1, max(0, scroll.scroll_y))
+    effect = scroll.effect_y
+    effect.velocity = 0
+    effect.value = -(scroll.children[0].height - scroll.height) * y
+    effect.trigger_velocity_update.cancel()
+    scroll.scroll_y = y
+
+
 def _window_box(widget):
     x, y = widget.to_window(*widget.pos)
     return x, y, x + widget.width, y + widget.height
@@ -87,21 +100,45 @@ class TourOverlay(Widget):
         self.steps = [s for s in steps if not s.target or _as_list(targets.get(s.target))]
         self.index = 0
         self.card = Card(size_hint=(None, None), spacing=dp(8))
+        self.card.opacity = 0
         self.add_widget(self.card)
         self._settle = Clock.create_trigger(self._place, 0)
         self._shine = InstructionGroup()
         self._shine_event = None
+        self._box = None  # où va la lumière ; ``hole`` est où elle en est
+        self._scrolling = None  # défilement en cours : (ScrollView, position finale)
+        self._leaving = False  # la bulle s'efface avant l'étape suivante
+        self._closing = False
         self.bind(hole=self._draw, size=self._draw)
         self.card.bind(height=self._settle)
         Window.bind(size=self._resized)
 
     def open(self):
         Window.add_widget(self)
+        self.opacity = 0
+        Animation(opacity=1, duration=0.25).start(self)
         self._show()
         self._shine_event = Clock.schedule_interval(self._draw_shine, 1 / 30)
 
     # -------------------------------------------------------------- étapes
+    def _change(self, index):
+        """Efface la bulle, puis passe à l'étape ``index``."""
+        if self._leaving or self._closing:
+            return  # deuxième appui trop rapide
+        self._leaving = True
+
+        def follow(*_):
+            self._leaving = False
+            self.index = index
+            self._show()
+
+        Animation.cancel_all(self.card)
+        fade = Animation(opacity=0, duration=FADE_S)
+        fade.bind(on_complete=follow)
+        fade.start(self.card)
+
     def _show(self):
+        self._finish_scrolling()
         step = self.steps[self.index]
         last = self.index == len(self.steps) - 1
         card = self.card
@@ -127,27 +164,32 @@ class TourOverlay(Widget):
             row.add_widget(secondary("Précédent", self.previous, height=dp(48)))
         row.add_widget(primary("Terminer" if last else "Suivant", self.next, height=dp(48)))
         card.add_widget(row)
-        self._reveal()
+        self._aim()
         self._settle()
 
     def next(self):
-        if self.index == len(self.steps) - 1:
+        if self.index == len(self.steps) - 1 and not self._leaving:
             self.close()
             return
-        self.index += 1
-        self._show()
+        self._change(self.index + 1)
 
     def previous(self):
         if self.index:
-            self.index -= 1
-            self._show()
+            self._change(self.index - 1)
 
     def close(self, skipped=False):
+        if self._closing:
+            return
+        self._closing = True
         Window.unbind(size=self._resized)
         Animation.cancel_all(self)
+        Animation.cancel_all(self.card)
+        self._finish_scrolling()
         self._settle.cancel()
         self._shine_event.cancel()
-        Window.remove_widget(self)
+        fade = Animation(opacity=0, duration=0.2)  # l'écran répond déjà pendant ce fondu
+        fade.bind(on_complete=lambda *_: Window.remove_widget(self))
+        fade.start(self)
         self.on_end(skipped)
 
     # ----------------------------------------------------------- placement
@@ -155,22 +197,50 @@ class TourOverlay(Widget):
         name = self.steps[self.index].target
         return _as_list(self.screen.tour_targets().get(name)) if name else []
 
+    def _finish_scrolling(self):
+        if self._scrolling:
+            scroll, y = self._scrolling
+            Animation.cancel_all(scroll, "scroll_y")
+            scroll.scroll_y = y
+            scroll.update_from_scroll()
+            self._scrolling = None
+
+    def _aim(self):
+        """Repère où doit aller la lumière, et fait défiler l'écran en même temps qu'elle."""
+        found = self._reveal()
+        self._box = self._target_box()
+        if found:
+            scroll, before = found
+            self._scrolling = scroll, scroll.scroll_y
+            glide = Animation(scroll_y=scroll.scroll_y, duration=GLIDE_S,
+                              transition="in_out_cubic")
+            scroll.scroll_y = before
+            scroll.update_from_scroll()
+            glide.start(scroll)
+
     def _reveal(self):
         """Fait défiler l'écran jusqu'à la partie expliquée, placée en haut si elle est cachée
-        (toujours en paysage, où la bulle a besoin de la place)."""
+        (toujours en paysage, où la bulle a besoin de la place). Renvoie la zone défilante et sa
+        position d'avant, ou ``None`` si rien ne bouge."""
         targets = self._targets()
         scroll = _scroller(targets[0]) if targets else None
         if scroll is None:
-            return
+            return None
         spare = scroll.children[0].height - scroll.height
         if spare <= 0:
-            return
+            return None
+        _halt(scroll)
+        scroll.update_from_scroll()
         boxes = [_window_box(w) for w in targets]
         low, high = min(b[1] for b in boxes), max(b[3] for b in boxes)
         _, bottom, _, top = _window_box(scroll)
         if self.low or low < bottom or high > top:
             move = (top - 2 * MARGIN - high) / spare
-            scroll.scroll_y = min(1, max(0, scroll.scroll_y - move))
+            before = scroll.scroll_y
+            scroll.scroll_y = min(1, max(0, before - move))
+            scroll.update_from_scroll()
+            return scroll, before
+        return None
 
     def _target_box(self):
         """Rectangle de la partie éclairée, limité à ce que l'écran en montre."""
@@ -195,17 +265,19 @@ class TourOverlay(Widget):
             Clock.schedule_once(self._replace, delay)
 
     def _replace(self, *_):
-        if self.parent is not None:
+        if self.parent is not None and not self._closing:
             self._show()
 
     def _place(self, *_):
         card = self.card
         left, low, right, high = app().safe_area()
         card.width = min(dp(560 if self.low else 420), right - left - 2 * GAP)
-        box = self._target_box()
+        shown, box = tuple(card.pos), self._box
+        rise = 0
         if box is None:
             card.center = (left + right) / 2, (low + high) / 2
-            box = [card.center_x, card.center_y, 0, 0]
+            x, y, w, h = self.hole
+            box = [x + w / 2, y + h / 2, 0, 0]  # la lumière se referme sur place
         else:
             x, y, w, h = box
             card.x = min(max(x + w / 2 - card.width / 2, left + GAP), right - GAP - card.width)
@@ -213,17 +285,31 @@ class TourOverlay(Widget):
             need = card.height + 2 * GAP
             if below >= need:
                 card.top = y - GAP
+                rise = -SLIDE  # la bulle arrive en se rapprochant de la partie éclairée
             elif above >= need:
                 card.y = y + h + GAP
+                rise = SLIDE
             elif left + GAP + card.width + GAP <= x:  # paysage : à côté
                 card.pos = x - GAP - card.width, max(low + GAP, min(y, high - need + GAP))
             else:  # la partie occupe presque tout l'écran : bulle par-dessus, au plus loin
                 card.y = low + GAP if below >= above else high - GAP - card.height
+        self._glide(box)
+        if card.opacity < 1 and not self._leaving:
+            end = tuple(card.pos)
+            Animation.cancel_all(card)
+            card.y += rise * (1 - card.opacity)
+            Animation(pos=end, opacity=1, duration=GLIDE_S - FADE_S,
+                      transition="out_cubic").start(card)
+        elif self._leaving:
+            card.pos = shown
+
+    def _glide(self, box):
+        """Fait glisser la lumière jusqu'à ``box``, ou l'ouvre depuis le centre de la partie."""
         Animation.cancel_all(self, "hole")
-        if self.hole[2]:
-            Animation(hole=box, duration=0.2, transition="out_quad").start(self)
-        else:
-            self.hole = box
+        if not self.hole[2]:
+            x, y, w, h = box
+            self.hole = [x + w / 2, y + h / 2, 0, 0]
+        Animation(hole=box, duration=GLIDE_S, transition="in_out_cubic").start(self)
 
     # -------------------------------------------------------------- dessin
     def _draw(self, *_):
@@ -274,16 +360,20 @@ class TourOverlay(Widget):
 
     # -------------------------------------------------------------- appuis
     def on_touch_down(self, touch):
+        if self._closing:
+            return False
         super().on_touch_down(touch)
         return True
 
     def on_touch_move(self, touch):
+        if self._closing:
+            return False
         super().on_touch_move(touch)
         return True
 
     def on_touch_up(self, touch):
         super().on_touch_up(touch)
-        return True
+        return not self._closing
 
 
 class TourGuide:

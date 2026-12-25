@@ -4,12 +4,12 @@ type: evolution
 statut: fait
 session: 9c0c6359-5db5-510a-9a75-83f8084292f1
 fichiers: main.py solfege/core/tour.py solfege/ui/tour.py solfege/ui/screens/home.py solfege/ui/screens/exercises.py solfege/ui/screens/library.py solfege/ui/screens/pieces.py solfege/ui/screens/score.py solfege/ui/screens/journey.py solfege/ui/screens/support.py tests/test_tour.py README.md
-maj: 2026-12-25 18:23
+maj: 2026-12-25 18:29
 ---
 
 # 068 · Visite guidée de l'appli : chaque partie éclairée tour à tour
 
-**Fait** · évolution · mis à jour le 2026-12-25 18:23
+**Fait** · évolution · mis à jour le 2026-12-25 18:29
 
 ## Description
 
@@ -21,6 +21,15 @@ Un didacticiel pour apprendre à utiliser l'appli, avec des explications.
 - **Libre** : on peut passer, revenir en arrière et tout revoir depuis Aide
 
 ## Journal
+
+### 2026-12-25 18:29 · Note
+
+Transition entre les étapes, à la demande de l'utilisateur.
+
+- **Effet** : la lumière glisse et change de taille jusqu'à la partie suivante, l'écran défile avec elle, la bulle s'efface puis revient
+- **Corrigé** : l'élan d'un défilement encore en cours pouvait décaler la partie éclairée
+- **Réglages** : GLIDE_S, FADE_S et SLIDE dans solfege/ui/tour.py
+- **Tests** : 365 passent, 2 ignorés ; visites rejouées en portrait, en paysage et sur petit écran
 
 ### 2026-12-25 18:23 · Note
 
