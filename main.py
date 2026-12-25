@@ -91,8 +91,10 @@ class PianoNotesApp(App):
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
         self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
         self.note_input = NoteInput()  # clavier MIDI ou micro (Android)
+        examples = os.path.join(theme.ROOT, "assets", "examples")
         try:
-            self.library.install_examples(os.path.join(theme.ROOT, "assets", "examples"))
+            self.catalogue.sort_existing(self.library, examples)
+            self.library.install_examples(examples)
         except OSError:
             pass
         self._conversions = set()

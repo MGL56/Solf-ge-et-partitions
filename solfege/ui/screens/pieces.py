@@ -223,10 +223,18 @@ class PiecesScreen(ScrollScreen):
             c.add_widget(self._piece_card(piece, book.tracks(piece["score_id"]), today))
 
         known = {p["score_id"] for p in pieces}
-        others = [r for r in a.library.scores() if r["id"] not in known and r["status"] == READY]
-        if others:
-            c.add_widget(section("Commencer un autre morceau" if pieces else "Choisir un morceau"))
-        for row in others:
+        mine, provided = ([r for r in rows if r["id"] not in known and r["status"] == READY]
+                          for rows in a.library.split_scores())
+        self._choices("Commencer une de mes partitions", mine)
+        c.add_widget(secondary("Importer une partition", lambda: a.go("library"), height=dp(46)))
+        self._choices("Commencer un morceau fourni", provided)
+
+    def _choices(self, title, rows):
+        a = app()
+        c = self.content
+        if rows:
+            c.add_widget(section(title))
+        for row in rows:
             card = TapCard(lambda s=row["id"]: ask_split(s, lambda: a.open_notebook(s)),
                            orientation="horizontal", padding=(dp(14), dp(10)), spacing=dp(12))
             card.add_widget(ModeIcon(kind="score", size=(dp(36), dp(36)),
@@ -234,7 +242,6 @@ class PiecesScreen(ScrollScreen):
             card.add_widget(text_column(label(row["title"], size="15sp", bold=True)))
             card.add_widget(chevron())
             c.add_widget(card)
-        c.add_widget(secondary("Importer une partition", lambda: a.go("library"), height=dp(46)))
 
     def _intro(self):
         card = Card()

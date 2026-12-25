@@ -20,7 +20,7 @@ le vôtre (voir [omr_server/README.md](omr_server/README.md)).
 <p align="center">
   <img src="docs/presentation/ecran16.png" width="30%" alt="Théorie : les leçons acquises et la prochaine à suivre">
   <img src="docs/presentation/ecran12.png" width="30%" alt="Morceaux à apprendre, classés par niveau">
-  <img src="docs/presentation/ecran10.png" width="30%" alt="Mes partitions : morceaux ouverts et boutons d'import">
+  <img src="docs/presentation/ecran10.png" width="30%" alt="Mes partitions : partitions importées et boutons d'import">
 </p>
 
 ## Fonctionnalités
@@ -155,10 +155,13 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   Export `.mscz`, MusicXML ou audio `.ogg` vers le stockage du téléphone.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
-  déjà rendus) est installée au premier lancement : elle s'écoute sans serveur.
+  déjà rendus) est installée au premier lancement, dans « Morceaux à apprendre » : elle s'écoute
+  sans serveur.
 - **Morceaux à apprendre** (en haut de « Mes partitions ») : 29 morceaux libres de droits, livrés
-  avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ouvrir un
-  morceau l'ajoute à « Mes partitions ». L'écran « Sources et droits » donne l'origine de
+  avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ils
+  ne se mélangent pas avec les partitions importées : « Apprendre un morceau » et la lecture
+  des notes d'un morceau les proposent dans une rubrique à part. Une copie faite par
+  l'utilisateur va dans « Mes partitions ». L'écran « Sources et droits » donne l'origine de
   chacun. Les nuances, les ornements et les doigtés ne sont pas affichés.
 - **Théorie** : 18 leçons courtes en 5 chapitres (clavier et portée, rythme, tonalités,
   intervalles et accords, lecture d'une partition). Les portées, claviers et rythmes se

@@ -77,6 +77,8 @@ def fill(app):
     pieces = {p["id"]: p for _, group in app.catalogue.by_level() for p in group}
     for key in PIECES:
         app.demo_scores.append(app.catalogue.open(app.library, pieces[key]))
+    for key in ("schumann-reverie", "beethoven-lettre-a-elise"):  # comme importées par l'utilisateur
+        app.library.import_musicxml(app.catalogue.path(pieces[key]))
     book = Notebook(app.storage)
     score_id = app.demo_scores[0]
     score = app.load_score(score_id)
