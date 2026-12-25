@@ -70,7 +70,7 @@ ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "pass
 
 
 class PianoNotesApp(App):
-    title = "Lecture de notes"
+    title = "Clair de Note"
 
     def build(self):
         Window.clearcolor = theme.PAPER
@@ -169,7 +169,7 @@ class PianoNotesApp(App):
             return
 
         def send():
-            if crash_report.share("Lecture de notes : rapport d'erreur", crash.as_text(report)):
+            if crash_report.share("Clair de Note : rapport d'erreur", crash.as_text(report)):
                 self.crashes.clear()
 
         confirm("L'appli a eu un problème",

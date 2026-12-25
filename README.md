@@ -1,4 +1,4 @@
-# Lecture de notes — apprentissage du solfège au piano
+# Clair de Note — apprentissage du solfège au piano
 
 Application Android écrite en Python avec [Kivy](https://kivy.org). Elle fonctionne
 hors ligne : toutes les données (séances, statistiques, planning, partitions) sont stockées

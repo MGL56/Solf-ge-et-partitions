@@ -1,5 +1,5 @@
 [app]
-title = Lecture de notes
+title = Clair de Note
 package.name = pianonotes
 package.domain = org.solfege
 version = 0.6.0
