@@ -28,8 +28,8 @@ reste possible, en option (voir [omr_server/README.md](omr_server/README.md)).
 
 L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
 morceau**, **Exercices de solfège** et **Théorie** (un cours pas à pas, depuis zéro).
-Au-dessus : de quoi reprendre en un geste (le passage à travailler, sinon le niveau en cours
-pour apprendre les notes), l'objectif et la séance du jour, les notes à renforcer (exercice
+Au-dessus : **Mon parcours** (la prochaine étape en solfège et au piano), l'objectif et la séance
+du jour, les notes à renforcer (exercice
 ciblé de 2 minutes) et la notion du jour (prochaine leçon de théorie). En bas : les progrès,
 le planning, les réglages et l'aide. Au premier lancement, l'accueil propose les premières notes.
 
@@ -62,7 +62,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   ou dans l'ordre, main droite ou main gauche, page après page comme un déchiffrage.
 - **Oreille** : la note est jouée sans être montrée (précédée du Do4 de référence si
   souhaité), on la retrouve au clavier ; elle s'affiche sur la portée une fois trouvée.
-  **Reconnaître à l'oreille** avance par niveaux : Do, Mi, Sol d'abord, puis toute la gamme et
+  **Reconnaître à l'oreille** avance par étapes : Do, Mi, Sol d'abord, puis toute la gamme et
   les touches noires.
 - **Lecture rythmique** : mesures à 4/4 (noires et blanches, puis croches, puis notes
   pointées et silences) à frapper sur la pulsation du métronome, après un compte à
@@ -75,11 +75,16 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   hauteur écrite et sans signaler les fausses notes. Pas de micro pour l'oreille ni le rythme.
   Le son de l'appli est alors coupé. « Tester le micro ou le clavier MIDI » affiche les notes
   entendues.
-- **Séance du jour** : 10, 15, 20 ou 30 minutes réparties entre une gamme, les notes à
-  renforcer, du rythme et un passage d'une partition à apprendre, choisis d'après le suivi. Les étapes
-  s'enchaînent, et une séance interrompue se reprend dans la journée. Avec « Je débute » (par
-  défaut), elle part de zéro : des leçons de théorie et le parcours par notes repères, puis le
-  rythme et les gammes quand les leçons correspondantes sont acquises.
+- **Mon parcours** : un niveau en solfège et un niveau au piano, de 1 à 5, qui montent sur de
+  vraies réussites (leçons acquises, notes lues, exercices de rapidité, passages et morceaux au
+  tempo), et la
+  prochaine étape de chacun. Répondre vite et juste fait sauter une étape, hésiter la fait
+  refaire, se tromper ajoute un exercice court sur les notes ratées. Au piano, le tempo proposé
+  suit la réponse « Facile », « Réussi » ou « Difficile ». Un test permet de passer ce qu'on sait
+  déjà ; un niveau trop simple se passe aussi sans rien faire, et on peut y revenir.
+- **Séance du jour** : deux parties, solfège et piano, qui se lancent l'une sans l'autre et durent
+  le temps de leur objectif dans le planning. Elle enchaîne les prochaines étapes du parcours et
+  un passage du morceau à apprendre. Une séance interrompue se reprend dans la journée.
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
@@ -132,8 +137,12 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
     par jour, passages à retravailler, avancement de chaque morceau.
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
+  Tout exercice compte, dans la séance du jour ou en dehors, théorie comprise.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel. Les changements s'appliquent avec « Enregistrer ».
+- **Niveau** : chaque partition importée reçoit un niveau, de « Premiers pas » à « Avancé », avec une
+  pastille de couleur. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
+  altérations, les accords larges et l'armure.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
   recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, lus sur le téléphone
   par [homr](https://github.com/liebharc/homr), ou en option par votre serveur
@@ -180,6 +189,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   la réinstallation. Le jeton du serveur, les sons, les PDF et les photos n'y sont pas.
 - **Rapport d'erreur** : après un arrêt inattendu, l'appli propose de l'envoyer à l'ouverture
   suivante ; rien ne part sans l'accord de l'utilisateur.
+- **Visite guidée** : au premier lancement, chaque partie de l'accueil est éclairée tour à tour et
+  expliquée, le reste étant assombri. Les autres écrans ont leurs propres explications, à leur
+  première ouverture. On peut les passer, et les revoir depuis Aide.
 - **Aide et suggestions** (accueil et Réglages) : proposer une amélioration, signaler un problème
   ou poser une question par un e-mail prêt à compléter, et réponses aux questions courantes.
   L'adresse de contact est `CONTACT_EMAIL`, dans `solfege/core/support.py`.
@@ -199,6 +211,8 @@ solfege/core/                 logique sans interface, testée
   notes.py                    notes, clés, positions sur la portée, tirage aléatoire
   exercise.py                 moteur des 4 modes (temps injecté)
   mastery.py                  maîtrise des notes (justesse, vitesse, oubli) et confusions
+  levels.py                   niveaux en solfège et au piano : objectifs et mesure
+  journey.py                  « Mon parcours » : prochaine étape et allure
   path.py                     parcours par notes repères (pistes, niveaux, indices)
   keys.py                     armures, altérations affichées (règle de la mesure)
   score_drill.py              exercices tirés d'une partition (au hasard, dans l'ordre)
@@ -220,10 +234,12 @@ solfege/core/                 logique sans interface, testée
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
   library.py                  bibliothèque de partitions et suivi des conversions
   catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
+  difficulty.py               niveau d'une partition, estimé d'après ses notes (critères et poids)
   page_reader.py              lecture d'une photo de partition sur l'appareil, avec homr
   omr_client.py               client HTTP du serveur de conversion
   backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
   crash.py                    garde la dernière erreur inattendue pour le rapport
+  tour.py                     visites guidées : explications de chaque écran, visites déjà vues
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
 solfege/platform/reminders.py pont pyjnius vers le receiver Android

@@ -15,14 +15,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sqlite3
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
 from typing import Callable, Optional
 
-from . import musicxml
+from . import difficulty, musicxml
 from .omr_client import OmrClient, OmrError
 from .page_reader import PageReader, ReaderError, Stopped
 
@@ -40,6 +41,20 @@ POLL_SECONDS = 1.0
 ON_PHONE = "telephone"  # à la place du numéro de travail : lecture sur l'appareil
 
 
+MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+          "octobre", "novembre", "décembre")
+# Nom donné autrefois aux photos, avec la date ; la fin est celle d'une copie ou d'une suite.
+DATED_TITLE = re.compile(r"Partition photographiée le \d\d/\d\d à \d\d:\d\d((?: \([^()]*\))*)")
+NUMBERED_TITLE = re.compile(r"Partition (\d+)\b")
+
+
+def added_on(row: dict, today: Optional[date] = None) -> str:
+    """Jour d'ajout d'une partition : « 25 décembre », avec l'année si elle est passée."""
+    day = datetime.fromisoformat(row["created_at"]).date()
+    text = f"{'1er' if day.day == 1 else day.day} {MONTHS[day.month - 1]}"
+    return text if day.year == (today or date.today()).year else f"{text} {day.year}"
+
+
 def step_text(status: dict) -> Optional[str]:
     """Étape en cours annoncée par le serveur (None : ancien serveur)."""
     step = status.get("step")
@@ -53,6 +68,11 @@ def step_text(status: dict) -> Optional[str]:
     if step == "render":
         return "Création du son…"
     return None
+
+
+def _facts(score: musicxml.Score) -> dict:
+    """Ce que la liste affiche d'une partition, à recalculer quand ses notes changent."""
+    return {"measures": score.measure_count, "level": difficulty.level(score)}
 
 
 class Library:
@@ -91,6 +111,18 @@ class Library:
         """(partitions de l'utilisateur, partitions fournies avec l'appli)."""
         rows = self.scores()
         return [r for r in rows if not r["origin"]], [r for r in rows if r["origin"]]
+
+    def next_title(self) -> str:
+        """Nom proposé pour des photos : « Partition 3 » si la 2 est la dernière."""
+        found = (NUMBERED_TITLE.match(r["title"]) for r in self.scores())
+        return f"Partition {max((int(m.group(1)) for m in found if m), default=0) + 1}"
+
+    def shorten_dated_titles(self):
+        """Remplace les anciens noms automatiques, avec la date, par des noms numérotés."""
+        for row in reversed(self.scores()):  # les plus anciennes d'abord
+            old = DATED_TITLE.fullmatch(row["title"])
+            if old:
+                self.rename(row["id"], self.next_title() + old.group(1))
 
     def get(self, score_id: int) -> Optional[dict]:
         row = self.db.execute("SELECT * FROM scores WHERE id = ?", (score_id,)).fetchone()
@@ -163,7 +195,7 @@ class Library:
     def update(self, score_id: int, **fields):
         allowed = {"title", "status", "job_id", "error", "score_file", "has_mscz", "tempo",
                    "measures", "progress", "has_audio", "audio_status", "audio_job",
-                   "audio_error", "audio_tempo", "origin"}
+                   "audio_error", "audio_tempo", "origin", "level"}
         keys = [k for k in fields if k in allowed]
         if not keys:
             return
@@ -171,6 +203,20 @@ class Library:
             self.db.execute(
                 f"UPDATE scores SET {', '.join(k + ' = ?' for k in keys)} WHERE id = ?",
                 [fields[k] for k in keys] + [score_id])
+
+    def fill_levels(self, should_stop: Callable[[], bool] = lambda: False) -> bool:
+        """Calcule le niveau des partitions importées avant qu'il existe. Long : à lancer dans
+        un fil séparé. Vrai si au moins un niveau a été ajouté."""
+        rows = [r for r in self.split_scores()[0] if r["status"] == READY and r["level"] is None]
+        for row in rows:
+            if should_stop():
+                break
+            try:
+                level = difficulty.level(self.load(row))
+            except (musicxml.ScoreError, OSError):
+                level = difficulty.UNKNOWN
+            self.update(row["id"], level=level)
+        return bool(rows)
 
     def rename(self, score_id: int, title: str):
         title = title.strip()
@@ -221,8 +267,8 @@ class Library:
             os.replace(draft, original)
         os.replace(tmp, os.path.join(folder, "score.mxl"))
         self._drop_renders(score_id)
-        self.update(score_id, score_file="score.mxl", measures=score.measure_count, has_mscz=0,
-                    has_audio=0, audio_status=None, audio_job=None, audio_error=None)
+        self.update(score_id, score_file="score.mxl", **_facts(score), has_mscz=0, has_audio=0,
+                    audio_status=None, audio_job=None, audio_error=None)
 
     def restore_original(self, score_id: int):
         """Annule toutes les corrections enregistrées."""
@@ -239,7 +285,7 @@ class Library:
         shutil.rmtree(original)
         has_audio = bool(self.audio_versions({"id": score_id}))
         self.update(score_id, score_file=score_file,
-                    measures=musicxml.load(os.path.join(folder, score_file)).measure_count,
+                    **_facts(musicxml.load(os.path.join(folder, score_file))),
                     has_mscz=int("score.mscz" in names), has_audio=int(has_audio),
                     audio_status=READY if has_audio else None, audio_job=None, audio_error=None)
 
@@ -250,6 +296,7 @@ class Library:
         shutil.copytree(self.folder(score_id), self.folder(copy_id), dirs_exist_ok=True)
         has_audio = bool(self.audio_versions({"id": copy_id}))
         self.update(copy_id, score_file=row["score_file"], measures=row["measures"],
+                    level=row["level"],
                     tempo=row["tempo"], has_mscz=row["has_mscz"], has_audio=int(has_audio),
                     audio_status=READY if has_audio else None)
         return copy_id
@@ -273,7 +320,7 @@ class Library:
         dest = os.path.join(self.folder(score_id), "score" + ext)
         with open(dest, "wb") as f:
             f.write(data)
-        self.update(score_id, score_file="score" + ext, measures=score.measure_count)
+        self.update(score_id, score_file="score" + ext, **_facts(score))
         return score_id
 
     def install_examples(self, examples_dir: str) -> list[int]:
@@ -337,7 +384,7 @@ class Library:
                 raise OmrError(f"{os.path.basename(path)} : format non pris en charge "
                                "(JPEG ou PNG seulement)")
             exts.append(ext)
-        score_id = self._insert(title or "Partition photographiée", UPLOADING)
+        score_id = self._insert(title or self.next_title(), UPLOADING)
         folder = os.path.join(self.folder(score_id), "photos")
         os.makedirs(folder, exist_ok=True)
         for number, (path, ext) in enumerate(zip(paths, exts), start=1):
@@ -487,7 +534,7 @@ class Library:
             score = musicxml.load(result)
             os.replace(result, os.path.join(folder, "score.musicxml"))
             self.update(score_id, status=READY, job_id=None, score_file="score.musicxml",
-                        measures=score.measure_count, error=None, progress=None)
+                        **_facts(score), error=None, progress=None)
         except Stopped:
             pass  # supprimée, ou appli fermée : voir fail_interrupted
         except ReaderError as exc:
@@ -524,7 +571,7 @@ class Library:
             score = musicxml.load(dest)
             extras = self._fetch_extras(client, job_id, movement, target)
             self.update(target, status=READY, score_file="score.mxl",
-                        measures=score.measure_count, error=None, progress=None, **extras)
+                        **_facts(score), error=None, progress=None, **extras)
         client.delete(job_id)
 
     def _fetch_extras(self, client: OmrClient, job_id: str, movement: dict, score_id: int) -> dict:

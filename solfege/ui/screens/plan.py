@@ -69,6 +69,8 @@ class PlanScreen(ScrollScreen):
             self.initial[kind] = replace(plan, days=list(plan.days))
 
     def _tab_changed(self, *_):
+        if not self.drafts:  # onglet choisi par la séance du jour, avant la première ouverture
+            return
         self.build()
         self.scroll.scroll_y = 1
 

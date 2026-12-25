@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import zipfile
+from datetime import date
 from fractions import Fraction
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -11,7 +12,7 @@ import pytest
 
 from solfege.core import engrave, musicxml, playback
 from solfege.core import library as lib
-from solfege.core.library import FAILED, QUEUED, READY, UPLOADING, Library
+from solfege.core.library import FAILED, QUEUED, READY, UPLOADING, Library, added_on
 from solfege.core.omr_client import OmrClient, OmrError, normalize_url
 from solfege.core.storage import Storage
 
@@ -306,8 +307,32 @@ def test_library_refuses_other_images(library, tmp_path):
         library.add_photos([str(heic)])
     with pytest.raises(OmrError):
         library.add_photos([])
-    assert library.scores() == [] or all(r["title"] != "Partition photographiée"
-                                         for r in library.scores())
+    assert library.scores() == []
+
+
+def test_photos_get_a_short_numbered_title(library, tmp_path):
+    photo = tmp_path / "1.jpg"
+    photo.write_bytes(b"\xff\xd8\xff\xe0 page")
+    first, second = (library.add_photos([str(photo)]) for _ in range(2))
+    assert [library.get(i)["title"] for i in (first, second)] == ["Partition 1", "Partition 2"]
+    library.rename(second, "Clair de lune")
+    assert library.next_title() == "Partition 2"
+
+
+def test_old_dated_titles_are_shortened(library):
+    titles = ("Partition photographiée le 24/12 à 18:05", "Partition photographiée le soir",
+              "Partition photographiée le 25/12 à 20:10 (copie)", "Valse")
+    ids = [library._insert(t, READY) for t in titles]
+    for _ in range(2):  # sans effet la deuxième fois
+        library.shorten_dated_titles()
+        assert [library.get(i)["title"] for i in ids] == [
+            "Partition 1", "Partition photographiée le soir", "Partition 2 (copie)", "Valse"]
+
+
+def test_added_on():
+    row = {"created_at": "2026-12-01T20:10:00"}
+    assert added_on(row, date(2026, 12, 25)) == "1er décembre"
+    assert added_on(row, date(2027, 1, 2)) == "1er décembre 2026"
 
 
 def test_library_import_musicxml(library, tmp_path):

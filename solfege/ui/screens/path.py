@@ -9,8 +9,8 @@ from ...core.keys import displayed_accidentals
 from ...core.mastery import note_mastery
 from ...core.notes import Note, position_range, staff_position
 from ...core.path import (
-    DEFAULT_OCTAVES, TRACKS_BY_OCTAVES, advance, carry_over, is_mastered, level_notes, level_progress, new_notes, track_for,
-    track_states,
+    DEFAULT_OCTAVES, is_mastered, level_notes, level_progress, new_notes, saved_levels, track_for,
+    track_states, update_levels,
 )
 from .. import theme
 from ..staff import StaffItem, StaffView
@@ -23,16 +23,11 @@ OCTAVE_HELP = {1: "La portée seule, sans ligne supplémentaire.",
                2: "Avec le do central et 1 ligne supplémentaire au-dessus et en dessous.",
                3: "Jusqu'à 3 lignes supplémentaires au-dessus et en dessous."}
 INTRO = ("On apprend d'abord quelques notes repères, puis leurs voisines deux par deux. "
-         "Le niveau suivant se débloque quand toutes les notes vues sont trouvées justes "
+         "L'étape suivante se débloque quand toutes les notes vues sont trouvées justes "
          "et sans hésiter.")
 EAR_INTRO = ("Une note est jouée après le Do4 : retrouvez-la au clavier. On commence par trois "
-             "notes bien distinctes, puis on complète la gamme et on ajoute les touches noires. Le niveau suivant se débloque "
+             "notes bien distinctes, puis on complète la gamme et on ajoute les touches noires. L'étape suivante se débloque "
              "quand toutes les notes entendues sont reconnues sans hésiter.")
-
-
-def _progress_key(task, octaves):
-    # Sans suffixe pour l'étendue par défaut : progression d'avant le choix de l'étendue.
-    return f"path_{task}" if octaves == DEFAULT_OCTAVES else f"path_{task}_{octaves}"
 
 
 def path_octaves(task):
@@ -41,10 +36,7 @@ def path_octaves(task):
 
 
 def unlocked_levels(task, octaves=DEFAULT_OCTAVES):
-    storage = app().storage
-    if task == EAR:
-        return dict(storage.get(_progress_key(task, DEFAULT_OCTAVES), {}))
-    return carry_over({o: storage.get(_progress_key(task, o), {}) for o in TRACKS_BY_OCTAVES}, octaves)
+    return saved_levels(app().storage, task, octaves)
 
 
 def path_config(track_key, level, task, octaves=DEFAULT_OCTAVES):
@@ -57,31 +49,8 @@ def path_config(track_key, level, task, octaves=DEFAULT_OCTAVES):
 
 
 def update_progress(task, octaves=DEFAULT_OCTAVES):
-    """Débloque les niveaux maîtrisés. Renvoie les niveaux débloqués : ``[(piste, index)]``."""
-    storage = app().storage
-    unlocked = unlocked_levels(task, octaves)
-    mastery = note_mastery(storage.answer_rows(task=task))
-    gained = []
-    for state in track_states(unlocked, task, octaves):
-        if not state.available:
-            continue
-        key = state.track.key
-        new = advance(state.track, state.unlocked, mastery)
-        if new > state.unlocked:
-            unlocked[key] = new
-            gained.extend((key, i) for i in range(state.unlocked + 1, new + 1))
-    if gained:
-        storage.set(_progress_key(task, octaves), unlocked)
-    return gained
-
-
-def current_state(mastery, octaves):
-    """Piste de lecture à continuer : la plus avancée, ou ``None`` si tout est acquis."""
-    states = [s for s in track_states(unlocked_levels(READ, octaves), READ, octaves)
-              if s.available and not s.completed]
-    # La piste entamée plutôt que la première : on peut avoir commencé par la clé de fa.
-    return max(states, key=lambda s: level_progress(s.track, s.current, mastery) + s.unlocked,
-               default=None)
+    """Débloque les étapes maîtrisées. Renvoie les étapes débloquées : ``[(piste, index)]``."""
+    return update_levels(app().storage, task, octaves)
 
 
 def mastery_colors(m, fresh):
@@ -156,7 +125,7 @@ class PathScreen(ScrollScreen):
                 for i in range(len(track.levels))
             ]))
             if state.completed:
-                card.add_widget(label("Parcours terminé. Vous pouvez revoir chaque niveau.",
+                card.add_widget(label("Parcours terminé. Vous pouvez revoir chaque étape.",
                                       size="13sp", color=theme.GOOD))
             else:
                 self._current_level(card, track, state.current, mastery, naming)
@@ -166,7 +135,7 @@ class PathScreen(ScrollScreen):
 
     def _current_level(self, card, track, index, mastery, naming):
         level = track.levels[index]
-        card.add_widget(label(f"Niveau {index + 1} · {level.title}", size="16sp", bold=True))
+        card.add_widget(label(f"Étape {index + 1} · {level.title}", size="16sp", bold=True))
         card.add_widget(label(level.tip, size="13sp", color=theme.MUTED))
         notes = sorted(level_notes(track, index), key=lambda k: (k[0] != "bass", Note(*k[1:]).midi))
         pairs = [(clef, Note(*note)) for clef, *note in notes]

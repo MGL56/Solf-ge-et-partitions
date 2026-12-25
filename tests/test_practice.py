@@ -5,11 +5,12 @@ from fractions import Fraction
 
 import pytest
 
-from solfege.core import daily, pieces, practice, scales, theory
+from solfege.core import daily, pieces, practice, scales
 from solfege.core.engrave import engrave
 from solfege.core.exercise import SessionSummary
 from solfege.core.library import Library
 from solfege.core.musicxml import load
+from solfege.core.planning import PracticePlan
 from solfege.core.playback import Timeline, build_timeline
 from solfege.core.storage import SOLFEGE, Storage
 
@@ -271,42 +272,19 @@ def test_old_passages_are_migrated(tmp_path):
 
 
 def test_daily_session():
-    for total in daily.DURATIONS:
-        for kinds in ([daily.WARMUP, daily.NOTES, daily.RHYTHM, daily.PASSAGE],
-                      [daily.WARMUP, daily.NOTES, daily.RHYTHM]):
-            minutes = daily.split_minutes(total, kinds)
-            assert sum(minutes) == total and min(minutes) >= 2
-    s = daily.compose("2026-12-22", 15, [(k, {"detail": "", "params": {}}) for k in daily.SHARES
-                                            if k != daily.LESSON])
-    assert [x["minutes"] for x in s["steps"]] == [3, 4, 3, 5]
-    assert not daily.started(s) and daily.next_step(s) == 0
-    s["steps"][0]["done"] = True
-    assert daily.started(s) and daily.next_step(s) == 1
-    assert daily.rhythm_level(1, [(1, 0.95), (1, 0.92)]) == 2
-    assert daily.rhythm_level(1, [(1, 0.95), (1, 0.5)]) == 1
-    assert daily.rhythm_level(3, [(3, 1), (3, 1)]) == 3
+    for total in range(5, 95, 5):  # objectifs possibles du planning
+        for part, kind in ((daily.SOLFEGE, daily.LESSON), (daily.PIANO, daily.PASSAGE)):
+            minutes = daily.split_minutes(total, [kind] * daily.step_count(part, total))
+            assert sum(minutes) == total and min(minutes) >= 3
 
 
-def test_beginner_daily_session():
-    LESSON, WARMUP, NOTES, RHYTHM, PASSAGE = daily.SHARES
-    assert daily.beginner_steps(10, 18, set()) == [LESSON, NOTES]
-    assert daily.beginner_steps(15, 18, set()) == [LESSON, LESSON, NOTES]
-    assert daily.beginner_steps(30, 18, set()) == [LESSON, NOTES, LESSON, NOTES]
-    assert daily.beginner_steps(30, 1, set()) == [LESSON, NOTES]
-    assert daily.beginner_steps(15, 14, {"values"}) == [LESSON, NOTES, RHYTHM]
-    everything = {"values", "major"}
-    assert daily.beginner_steps(15, 14, everything) == [LESSON, WARMUP, NOTES, RHYTHM]
-    assert daily.beginner_steps(10, 7, everything) == [LESSON, NOTES, RHYTHM]  # trop court
-    # Ce qui a déjà été pratiqué reste, même sans la leçon.
-    assert daily.beginner_steps(15, 14, set(), scales=True) == [LESSON, WARMUP, NOTES]
-    # Cours terminé : on retrouve la séance de quelqu'un qui lit déjà les notes.
-    assert daily.beginner_steps(10, 0, everything) == [WARMUP, NOTES, RHYTHM]
-    for total in daily.DURATIONS:
-        for acquired in (set(), {"values"}, everything):
-            kinds = daily.beginner_steps(total, 14, acquired) + [PASSAGE]
-            minutes = daily.split_minutes(total, kinds)
-            assert sum(minutes) == total and min(minutes) >= 2
-    assert {daily.RHYTHM_LESSON, daily.SCALE_LESSON} <= set(theory.BY_ID)
+def test_daily_session_lasts_the_planned_time():
+    plan = PracticePlan(goal_minutes=10)
+    pieces_plan = PracticePlan(goal_minutes=15, since="2026-12-01")
+    assert daily.targets(plan, pieces_plan, True) == {daily.SOLFEGE: 10, daily.PIANO: 15}
+    # Un seul planning : son objectif couvre le solfège et le piano.
+    assert daily.targets(plan, PracticePlan(), True) == {daily.SOLFEGE: 6, daily.PIANO: 4}
+    assert daily.targets(plan, PracticePlan(), False) == {daily.SOLFEGE: 10, daily.PIANO: 0}
 
 
 def test_passage_clock():

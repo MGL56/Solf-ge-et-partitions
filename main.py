@@ -30,6 +30,7 @@ from solfege.core import backup, crash, dev_code, library, planning, support, th
 from solfege.core.catalogue import Catalogue
 from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
+from solfege.core.journey import Journey
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
 from solfege.core.omr_client import OmrClient, OmrError
@@ -50,6 +51,7 @@ from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
 from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
 from solfege.ui.screens.catalogue import CatalogueScreen, CatalogueSourcesScreen  # noqa: E402
+from solfege.ui.screens.journey import JourneyScreen  # noqa: E402
 from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
@@ -64,6 +66,7 @@ from solfege.ui.screens.setup import SetupScreen  # noqa: E402
 from solfege.ui.screens.stats import StatsScreen  # noqa: E402
 from solfege.ui.screens.support import SupportScreen  # noqa: E402
 from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
+from solfege.ui.tour import TourGuide  # noqa: E402
 from solfege.ui.widgets import confirm  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
@@ -95,6 +98,7 @@ class PianoNotesApp(App):
         try:
             self.catalogue.sort_existing(self.library, examples)
             self.library.install_examples(examples)
+            self.library.shorten_dated_titles()
         except OSError:
             pass
         self._conversions = set()
@@ -111,7 +115,9 @@ class PianoNotesApp(App):
         self.daily_index = None  # étape de la séance guidée en cours
         self._score_cache = (None, None)
 
-        self.sm = ScreenManager(transition=FadeTransition(duration=0.12))
+        # Sans clearcolor, le fond est noir pendant le changement d'écran, visible si l'écran
+        # suivant est long à préparer (partition).
+        self.sm = ScreenManager(transition=FadeTransition(duration=0.12, clearcolor=theme.PAPER))
         self.sm.bind(current=self._keep_rotation)
         for screen in (HomeScreen(name="home"), ExercisesScreen(name="exercises"),
                        SetupScreen(name="setup"),
@@ -122,13 +128,14 @@ class PianoNotesApp(App):
                        CatalogueScreen(name="catalogue"),
                        CatalogueSourcesScreen(name="catalogue_sources"),
                        LibraryScreen(name="library"), ScoreScreen(name="score"),
-                       PathScreen(name="path"), RhythmScreen(name="rhythm"),
+                       JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
                        ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
                        PiecesScreen(name="pieces"), NotebookScreen(name="notebook"),
                        PassageScreen(name="passage"), DailyScreen(name="daily"),
                        InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
                        LessonScreen(name="lesson"), QuizScreen(name="quiz")):
             self.sm.add_widget(screen)
+        self.tours = TourGuide(self.sm)
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
         self.root_box.add_widget(self.sm)
@@ -138,6 +145,11 @@ class PianoNotesApp(App):
     def _apply_insets(self, *_):
         left, top, right, bottom = display.system_insets()
         self.root_box.padding = [left, top, right, bottom]
+
+    def safe_area(self):
+        """Zone de la fenêtre hors barres système : gauche, bas, droite, haut."""
+        left, top, right, bottom = self.root_box.padding
+        return left, bottom, Window.width - right, Window.height - top
 
     def on_start(self):
         if self.plan.enabled or (self.piece_plan.since and self.piece_plan.enabled):
@@ -150,12 +162,15 @@ class PianoNotesApp(App):
             self._convert_on_server(row["id"])
         for row in self.library.pending_audio():
             self.start_audio_render(row["id"])
+        threading.Thread(target=self._fill_levels, daemon=True).start()
         display.use_dark_system_icons()
         # Les marges ne sont connues qu'une fois la fenêtre Android affichée.
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
         Clock.schedule_once(self._confirm_dev_code, 1)
         Clock.schedule_once(self._offer_crash_report, 1)
+        # Après les marges et un éventuel rapport d'erreur.
+        Clock.schedule_once(lambda *_: self.tours.start_when_ready(), 1.6)
 
     # ------------------------------------------------------------ plantages
     def _crash_context(self) -> str:
@@ -298,7 +313,20 @@ class PianoNotesApp(App):
 
     def exercise_hub(self) -> str:
         """Écran où revenir après un exercice : la rubrique dont on vient, sinon l'accueil."""
-        return next((s for s in ("theory", "exercises") if s in self.history), "home")
+        return next((s for s in ("journey", "theory", "exercises") if s in self.history), "home")
+
+    def replay_home_tour(self):
+        """Visite de l'accueil, relancée depuis l'aide."""
+        self.go("home", history=False)
+        Clock.schedule_once(lambda *_: self.tours.start("home"), 0.4)
+
+    def open_journey(self, subject):
+        self.sm.get_screen("journey").open(subject)
+        self.go("journey")
+
+    def back_to_journey(self):
+        self.history = ["home"]
+        self.sm.current = "journey"
 
     def back_to_hub(self):
         hub = self.exercise_hub()
@@ -307,6 +335,8 @@ class PianoNotesApp(App):
 
     def _on_keyboard(self, _window, key, *_):
         if key == 27:  # bouton retour Android / Échap
+            if self.tours.back():
+                return True
             if self.sm.current == "home":
                 return False  # quitte l'application
             self.go_back()
@@ -333,11 +363,18 @@ class PianoNotesApp(App):
         """Leçon de théorie. D'une leçon à la suivante, le retour ramène à la liste, ou à la
         séance du jour si la leçon en est une étape."""
         self.sm.get_screen("lesson").open(theory.BY_ID[lesson_id])
-        self.history = ["home", "theory" if self.daily_index is None else "daily"]
+        hub = "journey" if "journey" in (*self.history, self.sm.current) else "theory"
+        self.history = ["home", hub if self.daily_index is None else "daily"]
         self.sm.current = "lesson"
 
+    def open_quiz_of(self, lesson_id):
+        """Questions d'une leçon sans la relire, pour montrer qu'on la connaît déjà."""
+        lesson = theory.BY_ID[lesson_id]
+        self.sm.get_screen("lesson").open(lesson)  # « Relire la leçon » et retour
+        self.open_quiz(lesson)
+
     def open_quiz(self, lesson):
-        self.sm.get_screen("quiz").open(lesson)
+        self.sm.get_screen("quiz").open(lesson, self.sm.get_screen("lesson").started_at)
         self.go("quiz")
 
     def open_scale(self, key, minutes=0):
@@ -348,11 +385,15 @@ class PianoNotesApp(App):
         self.sm.get_screen("notebook").open(score_id)
         self.go("notebook")
 
-    def open_passage(self, passage_id, hand="both", minutes=0):
-        if not self.sm.get_screen("passage").open(passage_id, hand, minutes):
+    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None):
+        if not self.sm.get_screen("passage").open(passage_id, hand, minutes, bpm):
             return False
         self.go("passage")
         return True
+
+    def open_daily(self, part):
+        self.sm.get_screen("daily").open(part)
+        self.go("daily")
 
     def back_to_daily(self):
         self.history = ["home"]
@@ -377,8 +418,8 @@ class PianoNotesApp(App):
         self.leave_practice()
 
     def finish_lesson(self, lesson, duration_s, started_at):
-        """Leçon de la séance du jour, questions comprises : l'étape est faite, même si la leçon
-        n'est pas encore acquise (elle reviendra à la prochaine séance)."""
+        """Leçon, questions comprises : compte dans le temps de pratique. Dans la séance du jour,
+        l'étape est faite même si la leçon n'est pas encore acquise (elle reviendra)."""
         self._save_practice(theory.THEORY, lesson.title, duration_s, started_at)
 
     def _save_practice(self, mode, title, duration_s, started_at):
@@ -405,7 +446,8 @@ class PianoNotesApp(App):
         reached_now = self._save_session(summary, started_at)
         unlocked = (update_progress(answers_task(summary.config), summary.config["octaves"])
                     if summary.config.get("path") else [])
-        self.sm.get_screen("results").open(summary, best_before, reached_now, unlocked)
+        outcome = Journey(self.storage, self.catalogue.pieces).record(summary)
+        self.sm.get_screen("results").open(summary, best_before, reached_now, unlocked, outcome)
         self.sm.current = "results"
 
     def _save_session(self, summary, started_at) -> bool:
@@ -534,6 +576,16 @@ class PianoNotesApp(App):
                     page_reading.release_thread()
 
         threading.Thread(target=run, daemon=True).start()
+
+    def _fill_levels(self):
+        """Niveau des partitions importées avant ce calcul (fil séparé)."""
+        try:
+            if self.library.fill_levels(lambda: self._stopping):
+                self._library_changed()
+        except Exception as exc:  # le niveau n'est qu'une indication
+            Logger.warning(f"Partitions: niveaux non calculés ({exc})")
+        finally:
+            self.library.close_thread_connection()
 
     def _library_changed(self):
         def refresh(*_):

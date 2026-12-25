@@ -170,9 +170,10 @@ class LessonScreen(SoundScreen):
 class QuizScreen(SoundScreen):
     title = "Questions"
 
-    def open(self, lesson, counted=False):
+    def open(self, lesson, started_at):
+        """``started_at`` : début de la lecture, qui compte dans le temps de pratique."""
         self.lesson = lesson
-        self.counted = counted  # temps de la leçon déjà enregistré (séance du jour)
+        self.started_at = started_at
         self.topbar.title = lesson.title
         self.sound = app().settings_get("sound", True)
         self.questions = lesson.questions(sound=self.sound)
@@ -293,11 +294,8 @@ class QuizScreen(SoundScreen):
                                   size="14sp", color=theme.MUTED, halign="center"))
         c.add_widget(card)
         in_daily = a.daily_index is not None
-        if in_daily and not self.counted:
-            self.counted = True
-            started = a.sm.get_screen("lesson").started_at
-            a.finish_lesson(lesson, min(LESSON_MAX_S, (datetime.now() - started).total_seconds()),
-                            started)
+        spent = (datetime.now() - self.started_at).total_seconds()
+        a.finish_lesson(lesson, min(LESSON_MAX_S, spent), self.started_at)
         if lesson.practice and not in_daily:
             card = Card(spacing=dp(12))
             card.add_widget(label("Pour vous entraîner", size="14sp", color=theme.MUTED))
@@ -306,25 +304,29 @@ class QuizScreen(SoundScreen):
             c.add_widget(card)
         c.add_widget(secondary("Refaire des questions", self._restart))
         following = theory.after(lesson)
+        back = "Mon parcours" if a.exercise_hub() == "journey" else "Toutes les leçons"
         if in_daily:
             if not passed:
                 c.add_widget(secondary("Relire la leçon", lambda: a.open_lesson(lesson.id)))
             footer = primary("Suite de la séance", a.back_to_daily, height=dp(52))
         elif not passed:
-            c.add_widget(secondary("Toutes les leçons", self._to_list))
+            c.add_widget(secondary(back, self._to_list))
             footer = primary("Relire la leçon", lambda: a.open_lesson(lesson.id), height=dp(52))
         elif following:
-            c.add_widget(secondary("Toutes les leçons", self._to_list))
+            c.add_widget(secondary(back, self._to_list))
             footer = primary(f"Suite : {following.title}", lambda: a.open_lesson(following.id),
                              height=dp(52))
         else:
-            footer = primary("Toutes les leçons", self._to_list, height=dp(52))
+            footer = primary(back, self._to_list, height=dp(52))
         self.set_footer(footer)
         self.scroll.scroll_y = 1
 
     def _restart(self):
-        self.open(self.lesson, counted=self.counted)
+        self.open(self.lesson, datetime.now())
 
     def _to_list(self):
+        if app().exercise_hub() == "journey":
+            app().back_to_journey()
+            return
         app().history = ["home"]
         app().sm.current = "theory"

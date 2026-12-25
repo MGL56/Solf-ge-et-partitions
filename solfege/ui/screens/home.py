@@ -9,20 +9,21 @@ from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 
-from ...core import planning
+from ...core import daily, planning
 from ...core.exercise import READ, TIMED, ExerciseConfig
+from ...core.levels import SOLFEGE, SUBJECT_TITLES
 from ...core.mastery import note_mastery, weak_group
 from ...core.notes import TREBLE, Note, note_range, staff_position
 from ...core.path import level_notes, track_for
-from ...core.pieces import HAND_TITLES
 from ...core.practice import PIECE
 from .. import theme
 from ..staff import StaffItem, StaffView
 from ..widgets import MODE_ICONS, Card, DotRow, LevelBar, ModeIcon, app, primary
-from .daily import current_session
+from .daily import part_label, todays_session
+from .journey import announce, open_journey
 from .base import label
-from .path import current_state, path_octaves
-from .pieces import TapCard, chevron, open_book, passage_title, text_column
+from .path import path_octaves
+from .pieces import TapCard, chevron, open_book, text_column
 
 STATUS_STYLE = {
     planning.DONE: (theme.GOOD, theme.GOOD),
@@ -121,7 +122,7 @@ def resume_link(icon, kicker, title, detail, target):
 class HomeScreen(Screen):
     """Accueil : tient sur une page de téléphone. Il ne défile que sur un petit écran.
 
-    En haut, de quoi reprendre en un geste, puis la journée, les suggestions du moment et les
+    En haut, la prochaine étape du parcours, puis la journée, les suggestions du moment et les
     rubriques. Une suggestion sans contenu n'est pas affichée.
     """
 
@@ -153,13 +154,22 @@ class HomeScreen(Screen):
         self.piece_goal.add_widget(self.piece_bar)
         self.week = DotRow()
         goal_card.add_widget(self.week)
-        self.daily_button = primary("", lambda: app().go("daily"), height=dp(48))
-        goal_card.add_widget(self.daily_button)
+        # La séance du jour, en deux parties qui se lancent l'une sans l'autre.
+        goal_card.add_widget(label("Séance du jour", size="14sp", bold=True))
+        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        self.daily_buttons = {}
+        for part in daily.PARTS:
+            button = self.daily_buttons[part] = primary(
+                "", lambda p=part: app().open_daily(p), height=dp(48))
+            row.add_widget(button)
+        goal_card.add_widget(row)
 
         # Les grandes rubriques de l'appli
         self.rubrics = GridLayout(cols=2, spacing=dp(8), size_hint_y=None)
+        self.rubric_tiles = {}
         for icon, title, screen in RUBRICS:
-            self.rubrics.add_widget(RubricTile(icon, title, screen))
+            tile = self.rubric_tiles[screen] = RubricTile(icon, title, screen)
+            self.rubrics.add_widget(tile)
 
         self.nav = GridLayout(cols=4, spacing=dp(8), size_hint_y=None)
         self.nav.bind(minimum_height=self.nav.setter("height"))
@@ -196,15 +206,18 @@ class HomeScreen(Screen):
     def on_pre_enter(self, *_):
         self.refresh()
 
+    def on_enter(self, *_):
+        announce(self.path.states)
+
     def refresh(self):
         a = app()
         a.daily_index = None
         mastery = note_mastery(a.storage.answer_rows(task=READ))
         minutes = a.storage.minutes_by_day()
         beginner = not mastery and not minutes
-        resume = self._resume_card()
-        beginner = beginner and resume is None
-        top = resume or (self._first_notes() if beginner else self._path_card(mastery))
+        beginner = beginner and not open_book().pieces()
+        self.path = open_journey()
+        top = self.start_card = self._first_notes() if beginner else self._journey_card()
         self.suggestions = self._suggestions(mastery, beginner)
         c = self.content
         c.clear_widgets()
@@ -214,30 +227,21 @@ class HomeScreen(Screen):
         self._refresh_today(beginner)
         self._fit()
 
-    # ---------------------------------------------------------------- reprendre
-    def _resume_card(self):
-        """Passage à travailler maintenant, s'il y a un morceau dans le carnet."""
-        book = open_book()
-        p = book.next()
-        score = app().load_score(p["score_id"]) if p else None
-        if score is None:
-            return None
-        started = any(t["due"] for t in book.tracks(p["score_id"]))
-        return resume_link("piano", "Reprendre" if started else "À commencer",
-                           book.piece(p["score_id"])["title"],
-                           f"{passage_title(p, score)} · {HAND_TITLES[p['hand']].lower()}",
-                           lambda: app().open_passage(p["id"], p["hand"]))
+    def tour_targets(self):
+        *tools, support = reversed(self.nav.children)
+        return {"start": self.start_card, "today": self.goal_card, "suggestions": self.suggestions,
+                "tools": tools, "help": support, **self.rubric_tiles}
 
-    def _path_card(self, mastery):
-        """Niveau en cours pour apprendre les notes, ou rien si tout est acquis."""
-        octaves = path_octaves(READ)
-        state = current_state(mastery, octaves)
-        if state is None:
-            return None
-        level = state.track.levels[state.current]
-        return resume_link("path", "Reprendre" if mastery else "À commencer", "Apprendre les notes",
-                           f"{state.track.title} · niveau {state.current + 1} : {level.title.lower()}",
-                           lambda: app().open_path(READ))
+    # ----------------------------------------------------------------- parcours
+    def _journey_card(self):
+        """Prochaine étape du parcours : solfège d'abord, piano si le solfège est terminé."""
+        states = self.path.states
+        subject = next((s for s in states if not states[s].completed), SOLFEGE)
+        action = self.path.next(subject)
+        detail = " · ".join(f"{SUBJECT_TITLES[s]} : niveau {state.number}"
+                            for s, state in states.items())
+        return resume_link("path", "Mon parcours", action.title if action else "Terminé", detail,
+                           lambda: app().open_journey(subject))
 
     @staticmethod
     def _landmarks():
@@ -251,7 +255,7 @@ class HomeScreen(Screen):
         card.add_widget(label("Des repères pour retrouver toutes les autres.", size="14sp",
                               color=theme.MUTED))
         card.add_widget(note_staff(self._landmarks(), dp(104), 12))
-        card.add_widget(primary("Commencer", lambda: app().open_path(READ), height=dp(48)))
+        card.add_widget(primary("Commencer", lambda: app().open_journey(SOLFEGE), height=dp(48)))
         return card
 
     # -------------------------------------------------------------- suggestions
@@ -298,16 +302,12 @@ class HomeScreen(Screen):
         a = app()
         minutes = a.solfege_minutes()
         # Au premier lancement, « Commencer » est la seule action mise en avant.
-        b = self.daily_button
-        b.bg, b.fg, b.border_color = ((theme.CARD, theme.INK, theme.BORDER) if beginner else
-                                      (theme.ACCENT, theme.WHITE, (0, 0, 0, 0)))
-        session = current_session()
-        if session is None:
-            self.daily_button.text = f"Séance du jour · {a.settings_get('daily_minutes', 15)} min"
-        else:
-            left = sum(1 for s in session["steps"] if not s["done"])
-            self.daily_button.text = (f"Continuer la séance · {left} étape{'s' if left > 1 else ''}"
-                                      if left else "Séance du jour terminée")
+        session = todays_session(self.path)
+        for part, b in self.daily_buttons.items():
+            b.text = part_label(session, part)
+            quiet = beginner or daily.next_step(session, part) is None
+            b.bg, b.fg, b.border_color = ((theme.CARD, theme.INK, theme.BORDER) if quiet else
+                                          (theme.ACCENT, theme.WHITE, (0, 0, 0, 0)))
         today = date.today()
         plan = a.plan
         done = minutes.get(today.isoformat(), 0.0)

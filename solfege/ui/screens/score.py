@@ -134,7 +134,8 @@ class ScoreScreen(Screen):
         self.topbar.add_widget(self.pencil)
         self.topbar.add_widget(_icon_button("A\u2212", "15sp", lambda: self._zoom(-1)))
         self.topbar.add_widget(_icon_button("A+", "17sp", lambda: self._zoom(1)))
-        self.topbar.add_widget(_icon_button("\u2022\u2022\u2022", "13sp", self._menu))
+        self.menu_button = _icon_button("\u2022\u2022\u2022", "13sp", self._menu)
+        self.topbar.add_widget(self.menu_button)
         root.add_widget(self.topbar)
         self._topbar_height = self.topbar.height
         # Léger délai : changer de version audio coupe la lecture un instant.
@@ -196,6 +197,12 @@ class ScoreScreen(Screen):
         root.add_widget(self.bar)
         self._layout_bar()
         self.add_widget(root)
+
+    def tour_targets(self):
+        if self.score is None:  # partition illisible
+            return {}
+        return {"page": self.scroll, "player": self.bar if self._bar_mode == "controls" else None,
+                "edit": self.pencil, "menu": self.menu_button}
 
     # ----------------------------------------------------------- correction
     def _build_edit_bar(self):

@@ -54,7 +54,7 @@ class ScalesScreen(ScrollScreen):
         card.add_widget(primary("Travailler", lambda: a.open_scale(item.key), height=dp(50)))
         c.add_widget(card)
 
-        c.add_widget(section("Niveau"))
+        c.add_widget(section("Difficulté"))
         seg = Segmented(options=[(i, str(i + 1)) for i in range(LEVEL_COUNT)], value=self.level)
         seg.bind(value=self._set_level)
         c.add_widget(seg)

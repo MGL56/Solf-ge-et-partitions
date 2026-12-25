@@ -61,7 +61,7 @@ FAQ = (
         "Dans Réglages, « Données », enregistrez une sauvegarde, puis restaurez ce fichier sur "
         "le nouveau téléphone. Vos statistiques, réglages et partitions y sont."),
     Faq("Comment changer les rappels ?",
-        "Dans Planning, sur l'accueil : choisissez vos jours, l'heure et la durée visée."),
+        "Dans Planning, sur l'accueil : choisissez vos jours, l'heure et la durée visée, puis Enregistrer."),
 )
 
 

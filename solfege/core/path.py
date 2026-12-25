@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from typing import Mapping, Optional
 
 from .exercise import EAR, READ
-from .mastery import NoteMastery
+from .mastery import NoteMastery, note_mastery
 from .notes import BASS, TOP_LINE, TREBLE, Note, note_key, position_range, staff_position
 
 GRAND = "grand"
@@ -216,6 +216,14 @@ def answers_task(config: Mapping) -> str:
     """
     return EAR if config.get("content") == EAR else config.get("task", READ)
 
+
+
+def progress_key(task: str, octaves: int = DEFAULT_OCTAVES) -> str:
+    """Réglage où est gardée la progression d'un parcours."""
+    # Sans suffixe pour l'étendue par défaut : progression d'avant le choix de l'étendue.
+    return f"path_{task}" if octaves == DEFAULT_OCTAVES else f"path_{task}_{octaves}"
+
+
 # Maîtrise exigée pour débloquer le niveau suivant.
 MIN_WEIGHT = 5.0  # réponses (pondérées par l'ancienneté) sur chaque note
 MAX_ERROR_RATE = 0.2  # voir NoteMastery.error_rate (inclut la lenteur)
@@ -314,6 +322,32 @@ def carry_over(saved: Mapping[int, Mapping[str, int]], octaves: int) -> dict[str
         if index:
             out[track.key] = index
     return out
+
+
+def saved_levels(storage, task: str, octaves: int = DEFAULT_OCTAVES) -> dict[str, int]:
+    """``{piste: étapes débloquées}`` pour une étendue, avec ce qui est acquis dans les autres."""
+    if task == EAR:
+        return dict(storage.get(progress_key(task), {}))
+    return carry_over({o: storage.get(progress_key(task, o), {}) for o in TRACKS_BY_OCTAVES},
+                      octaves)
+
+
+def update_levels(storage, task: str, octaves: int = DEFAULT_OCTAVES) -> list[tuple[str, int]]:
+    """Débloque les étapes maîtrisées. Renvoie les étapes débloquées : ``[(piste, index)]``."""
+    unlocked = saved_levels(storage, task, octaves)
+    mastery = note_mastery(storage.answer_rows(task=task))
+    gained = []
+    for state in track_states(unlocked, task, octaves):
+        if not state.available:
+            continue
+        key = state.track.key
+        new = advance(state.track, state.unlocked, mastery)
+        if new > state.unlocked:
+            unlocked[key] = new
+            gained.extend((key, i) for i in range(state.unlocked + 1, new + 1))
+    if gained:
+        storage.set(progress_key(task, octaves), unlocked)
+    return gained
 
 
 def track_states(unlocked: Mapping[str, int], task: str = READ,
