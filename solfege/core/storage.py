@@ -379,6 +379,13 @@ class Storage:
             out.append(d)
         return out
 
+    def sessions_of(self, *modes: str) -> list[dict]:
+        """Résultats des séances de ces modes, dans l'ordre."""
+        marks = ",".join("?" * len(modes))
+        return [{**dict(r), "config": json.loads(r["config"])} for r in self.db.execute(
+            "SELECT mode, config, duration_s, answered, correct, score FROM sessions "
+            f"WHERE mode IN ({marks}) ORDER BY id", modes)]
+
     def best_score(self, mode: str, **config_filters) -> Optional[int]:
         best = None
         for r in self.db.execute("SELECT score, config FROM sessions WHERE mode = ?", (mode,)):

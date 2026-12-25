@@ -6,7 +6,7 @@ from kivy.uix.boxlayout import BoxLayout
 
 from ...core import daily
 from ...core.exercise import NOTES, READ, TIMED, ExerciseConfig
-from ...core.levels import LESSON, PASSAGE, PIANO, SOLFEGE, SUBJECT_TITLES
+from ...core.levels import LESSON, PASSAGE, PIANO, SOLFEGE, SPEED, SUBJECT_TITLES
 from ...core.levels import NOTES as NOTES_GOAL
 from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
@@ -14,12 +14,14 @@ from ...core.pieces import BOTH
 from .. import theme
 from ..widgets import Card, ModeIcon, Segmented, app, primary, secondary
 from .base import ScrollScreen, label
-from .journey import ICONS, describe, launch, open_journey, readable
+from .journey import describe, icon, launch, open_journey, readable
 from .pieces import open_book
 
 KEY = "daily_session"
-STEP_ICONS = {daily.LESSON: "book", daily.NOTES: "count", daily.PASSAGE: "piano"}
-STEP_KINDS = {LESSON: daily.LESSON, NOTES_GOAL: daily.NOTES, PASSAGE: daily.PASSAGE}
+STEP_ICONS = {daily.LESSON: "book", daily.NOTES: "count", daily.SPEED: "timed",
+              daily.PASSAGE: "piano"}
+STEP_KINDS = {LESSON: daily.LESSON, NOTES_GOAL: daily.NOTES, SPEED: daily.SPEED,
+              PASSAGE: daily.PASSAGE}
 
 
 def _notes_config():
@@ -33,13 +35,13 @@ def _notes_config():
 
 def _step(action):
     """Étape de la séance pour une étape du parcours."""
-    title = ({"title": action.title} if action.kind == NOTES_GOAL else {})
+    title = ({"title": action.title} if action.kind in (NOTES_GOAL, SPEED) else {})
     detail = describe(action)
     if action.kind == PASSAGE:
         detail = f"{action.title} · {detail}"
     elif action.kind == LESSON:
         detail = action.title
-    return STEP_KINDS[action.kind], {**title, "detail": detail, "icon": ICONS[action.kind],
+    return STEP_KINDS[action.kind], {**title, "detail": detail, "icon": icon(action),
                                      "params": {"journey": action.kind, "goal": action.goal,
                                                 **action.params}}
 

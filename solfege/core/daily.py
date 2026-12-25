@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
-LESSON, NOTES, PASSAGE = "lesson", "notes", "passage"
+LESSON, NOTES, SPEED, PASSAGE = "lesson", "notes", "speed", "passage"
 SOLFEGE, PIANO = "solfege", "piano"
-PARTS = {SOLFEGE: (LESSON, NOTES), PIANO: (PASSAGE,)}
+PARTS = {SOLFEGE: (LESSON, NOTES, SPEED), PIANO: (PASSAGE,)}
 # Durée totale → nombre d'étapes de solfège, puis de piano.
-STEP_COUNTS = {10: (2, 1), 15: (2, 1), 20: (2, 2), 30: (3, 3)}
-STEP_TITLES = {LESSON: "Leçon", NOTES: "Notes à renforcer", PASSAGE: "Passage à travailler"}
-SHARES = {LESSON: 4, NOTES: 4, PASSAGE: 5}
+STEP_COUNTS = {10: (2, 1), 15: (3, 1), 20: (3, 2), 30: (4, 3)}
+STEP_TITLES = {LESSON: "Leçon", NOTES: "Notes à renforcer", SPEED: "Rapidité",
+               PASSAGE: "Passage à travailler"}
+SHARES = {LESSON: 4, NOTES: 4, SPEED: 2, PASSAGE: 5}
 DURATIONS = (10, 15, 20, 30)
 
 

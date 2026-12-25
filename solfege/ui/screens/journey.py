@@ -4,9 +4,9 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
 from ...core import levels
-from ...core.exercise import COUNT, TIMED, ExerciseConfig
+from ...core.exercise import COUNT, READ, TEMPO, TIMED, ExerciseConfig
 from ...core.journey import CHOOSE, Journey
-from ...core.levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE
+from ...core.levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE, SPEED
 from ...core.pieces import HAND_TITLES
 from .. import theme
 from ..widgets import Card, LevelBar, ModeIcon, Segmented, app, confirm, primary, secondary
@@ -45,6 +45,10 @@ def readable(action):
     return p is not None and app().load_score(p["score_id"]) is not None
 
 
+def icon(action):
+    return action.params["mode"] if action.kind == SPEED else ICONS[action.kind]
+
+
 def launch(kind, params, goal="", minutes=0):
     """Ouvre l'exercice d'une étape. ``minutes`` : durée prévue par la séance du jour. Renvoie
     faux si le passage n'existe plus."""
@@ -63,6 +67,17 @@ def launch(kind, params, goal="", minutes=0):
         config.goal, config.mode, config.note_count = goal, COUNT, params["count"]
         if minutes:
             config.mode, config.duration_s = TIMED, minutes * 60
+        a.start_exercise(config)
+    elif kind == SPEED:
+        clefs, octaves = tuple(params["clefs"]), params["octaves"]
+        config = (path_config(clefs[0], 0, READ, octaves) if params["landmarks"]
+                  else ExerciseConfig(clefs=clefs, octaves=octaves, page_size=5))
+        config.goal, config.mode = goal, params["mode"]
+        if config.mode == TEMPO:
+            config.accelerate = True
+        else:
+            config.duration_s = max(params["seconds"], minutes * 60)
+        config.scroll_npm = params.get("npm", config.scroll_npm)
         a.start_exercise(config)
     elif kind == PASSAGE:
         return a.open_passage(params["passage"], params["hand"], minutes, params.get("bpm"))
@@ -149,6 +164,7 @@ class JourneyScreen(ScrollScreen):
         c.add_widget(section("Étapes du niveau"))
         for i, goal in enumerate(state.goals, 1):
             c.add_widget(self._goal_row(i, goal, action))
+        self._level_buttons(c, state)
         for index in range(state.index + 1, len(state.levels)):
             c.add_widget(section(f"Niveau {index + 1} · {levels.TITLES[index]}"))
             card = Card(spacing=dp(6))
@@ -156,6 +172,22 @@ class JourneyScreen(ScrollScreen):
                 card.add_widget(label(goal.goal.title, size="14sp",
                                       color=theme.GOOD if goal.done else theme.MUTED))
             c.add_widget(card)
+
+    def _level_buttons(self, c, state):
+        """Passer un niveau trop simple, ou revenir à un niveau passé trop vite."""
+        if state.number < len(state.levels):
+            c.add_widget(secondary(f"Trop simple ? Passer au niveau {state.number + 1}",
+                                   lambda: self._change(levels.skip_level, state), height=dp(48)))
+        if state.last_skipped is not None:
+            c.add_widget(secondary(f"Trop difficile ? Revenir au niveau {state.last_skipped + 1}",
+                                   lambda: self._change(levels.go_back, state), height=dp(48)))
+
+    def _change(self, change, state):
+        storage = app().storage
+        change(storage, state)
+        levels.take_news(storage, open_journey().states)  # voulu : rien à annoncer
+        self.refresh()
+        self.scroll.scroll_y = 1
 
     def _level_card(self, state):
         card = Card(spacing=dp(8))
@@ -184,7 +216,7 @@ class JourneyScreen(ScrollScreen):
         card.add_widget(label("Prochaine étape", size="13sp", bold=True, color=theme.ACCENT))
         row = BoxLayout(size_hint_y=None, spacing=dp(12))
         row.bind(minimum_height=row.setter("height"))
-        row.add_widget(ModeIcon(kind=ICONS[action.kind], pos_hint={"center_y": 0.5}))
+        row.add_widget(ModeIcon(kind=icon(action), pos_hint={"center_y": 0.5}))
         row.add_widget(text_column(label(action.title, size="17sp", bold=True),
                                    label(describe(action), size="13sp", color=theme.MUTED)))
         card.add_widget(row)

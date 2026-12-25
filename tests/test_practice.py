@@ -276,7 +276,7 @@ def test_daily_session():
         minutes = daily.split_minutes(total, kinds)
         assert sum(minutes) == total and min(minutes) >= 3
     s = daily.compose("2026-12-22", 15, [(k, {"detail": "", "params": {}}) for k in daily.SHARES])
-    assert [x["minutes"] for x in s["steps"]] == [5, 4, 6]
+    assert [x["minutes"] for x in s["steps"]] == [4, 4, 2, 5]
     assert not daily.started(s) and daily.next_step(s, daily.SOLFEGE) == 0
     s["steps"][0]["done"] = True
     assert daily.started(s) and daily.next_step(s, daily.SOLFEGE) == 1
