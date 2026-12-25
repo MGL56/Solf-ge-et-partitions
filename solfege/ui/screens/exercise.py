@@ -330,12 +330,18 @@ class ExerciseScreen(Screen):
         self.lives.dots = []
         self.bar.color = theme.ACCENT
         self._update_header()
-        # Répondre sur un vrai instrument (lecture au clavier seulement ; pas de micro pour
-        # l'oreille, il entendrait la note jouée par l'appli).
+        # Répondre sur un vrai instrument (en lecture ; pas de micro pour l'oreille, il
+        # entendrait la note jouée par l'appli).
         source = a.settings_get("input", SCREEN)
-        if self.writing or config.content == INTERVALS or (source == MIC and config.content == EAR):
+        if self.writing:
             source = SCREEN
-        a.note_input.start(source, on_status=lambda msg: self._say(msg))
+        elif source == MIC and config.content == EAR:
+            source = SCREEN
+            self._say("Pas de micro à l'oreille : répondez à l'écran.")
+        self._wanted = None  # accord ou intervalle guetté au micro
+        Window.allow_screensaver = source == SCREEN  # mains sur le piano, pas sur l'écran
+        a.note_input.start(source, on_status=self._input_status)
+        self._listen_for_chord()
         self._countdown(3)
 
     def _countdown(self, n):
@@ -352,7 +358,24 @@ class ExerciseScreen(Screen):
         self.overlay.text = str(n)
         Clock.schedule_once(lambda *_: self._countdown(n - 1), 0.7)
 
+    def _input_status(self, message):
+        if app().note_input.source == MIC and self.config.content in (INTERVALS, CHORDS):
+            message = "Micro : jouez les notes ensemble ou une par une."
+        self._say(message)
+
+    def _listen_for_chord(self):
+        """Micro : plusieurs notes ensemble ne se reconnaissent que si on sait lesquelles
+        guetter ; on lui donne celles de la question."""
+        inp, ex = app().note_input, self.exercise
+        if inp.source != MIC or ex is None or self.config.content not in (INTERVALS, CHORDS):
+            return
+        wanted = [n.midi for n in ex.current.notes] if ex.current else []
+        if wanted != self._wanted:
+            self._wanted = wanted
+            inp.listen_for(wanted)
+
     def on_leave(self, *_):
+        Window.allow_screensaver = True
         self._stop_clock()
         app().note_input.stop()
 
@@ -379,24 +402,31 @@ class ExerciseScreen(Screen):
         a = app()
         naming = a.naming
         target = ev.question.note
+        interval = ev.question.interval
         if ev.kind == "repeat":
             return
+        key = (step, alter)
+        if external and not self.keyboard.multi_octave:  # clavier d'une octave à l'écran
+            key = (self.keyboard.first_step + step % 7, alter)
         if ev.kind == "partial":  # accord : une note de plus, il en reste à trouver
-            self.keyboard.flash((step, alter), theme.GOOD)
+            self.keyboard.flash(key, theme.GOOD)
             self._sound(external, Note(step, alter).midi)
             self.feedback.text = ""
             self.render(force=True)
             return
         if ev.kind == "correct":
-            self.keyboard.flash((step, alter), theme.GOOD)
+            self.keyboard.flash(key, theme.GOOD)
             if ev.question.others:
                 for n in ev.question.notes:
                     self._sound(external, n.midi)
             else:
                 self._sound(external, target.midi)
             self.feedback.text = ""
+            if interval:  # joué au piano : on dit lequel c'était
+                self._say(f"{INTERVAL_NAMES[interval].capitalize()} : "
+                          + "-".join(n.name(naming) for n in ev.question.notes), theme.GOOD)
         else:
-            self.keyboard.flash((step, alter), theme.BAD)
+            self.keyboard.flash(key, theme.BAD)
             # Comme sur un vrai piano : on entend la touche appuyée ; l'erreur se voit en rouge.
             pressed = spell(Note(step, alter), target)
             if not exact:
@@ -410,7 +440,8 @@ class ExerciseScreen(Screen):
                           else " (attention à l'altération)")
             if ev.question.others:  # accord
                 expected = "-".join(n.name(naming) for n in ev.question.notes)
-                self._say(f"{given} n'est pas dans l'accord" + (
+                what = "l'intervalle" if interval else "l'accord"
+                self._say(f"{given} n'est pas dans {what}" + (
                     f" ({expected})" if self.config.mode == TEMPO else ""), theme.BAD)
             elif self.config.mode == TEMPO:
                 self._say(f"C'était un {expected}, pas un {given}{detail}", theme.BAD)
@@ -421,7 +452,8 @@ class ExerciseScreen(Screen):
         self._check_end()
 
     def _sound(self, external, midi):
-        if not external:
+        # Au micro, l'appli se tait toujours : il prendrait sa note pour une réponse.
+        if not external and app().note_input.source != MIC:
             app().play_note(midi)
 
     def on_interval(self, size):
@@ -435,7 +467,7 @@ class ExerciseScreen(Screen):
         q = ev.question
         if ev.kind == "correct":
             for n in q.notes:
-                a.play_note(n.midi)
+                self._sound(False, n.midi)
             self.feedback.text = ""
         else:
             a.play_error()
@@ -646,6 +678,7 @@ class ExerciseScreen(Screen):
         played = app().note_input.poll()  # clavier MIDI ou micro ; ignoré pendant une pause
         if ex is None or ex.paused:
             return
+        self._listen_for_chord()
         for midi in played:
             if self.exercise is not None and not self.exercise.finished:
                 self.on_answer(*midi_to_key(midi), external=True)
@@ -678,7 +711,8 @@ class ExerciseScreen(Screen):
         key = (round(ex.slot_start, 4), j)
         if key != self._last_beat and j < self.config.beats_per_note:
             self._last_beat = key
-            app().play_click(accent=(j == 0))
+            if app().note_input.source != MIC:  # le micro l'entendrait
+                app().play_click(accent=(j == 0))
 
     def _check_end(self):
         ex = self.exercise

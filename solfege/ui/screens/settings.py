@@ -8,21 +8,13 @@ from kivy.clock import Clock
 from ...core import backup, dev_code
 from ...core.notes import NAMINGS
 from ...platform import files
-from ...platform.note_input import MIC, MIDI, SCREEN, SOURCES
 from .. import theme
+from ..answer_input import InputChoice
 from ..dev_card import DevCard
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
 from .catalogue import LinkCard
 from .exercise import MANUAL, write_delay_setting
-
-INPUT_HELP = {
-    SCREEN: "On répond sur le clavier de l'écran.",
-    MIDI: "Branchez un clavier MIDI (câble USB-OTG) : les notes jouées répondent, y compris "
-          "en lecture rythmique. Le son de l'appli est coupé, votre clavier sonne déjà.",
-    MIC: "Jouez sur votre piano près du téléphone : la note est reconnue au son. Dans un "
-         "endroit calme ; pas pour l'oreille ni le rythme.",
-}
 
 
 class SettingsScreen(ScrollScreen):
@@ -56,18 +48,7 @@ class SettingsScreen(ScrollScreen):
 
         card = Card()
         card.add_widget(section("Répondre avec"))
-        source = Segmented(options=list(SOURCES.items()), value=a.settings_get("input", SCREEN))
-        card.add_widget(source)
-        info = label(INPUT_HELP[source.value], size="13sp", color=theme.MUTED)
-        card.add_widget(info)
-
-        def choose(_w, value):
-            a.settings_set("input", value)
-            info.text = INPUT_HELP[value]
-            if value == MIC:  # demande la permission tout de suite, pas en plein exercice
-                a.note_input.request_mic_permission(lambda msg: setattr(info, "text", msg))
-
-        source.bind(value=choose)
+        card.add_widget(InputChoice())
         card.add_widget(secondary("Tester le micro ou le clavier MIDI", lambda: a.go("input_test")))
         c.add_widget(card)
 

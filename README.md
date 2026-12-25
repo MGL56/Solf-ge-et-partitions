@@ -68,11 +68,13 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   pointées et silences) à frapper sur la pulsation du métronome, après un compte à
   rebours ; chaque note passe en vert ou en rouge, écart moyen et précision en fin de
   séance.
-- **Clavier MIDI ou micro** (Réglages, « Répondre avec ») : jouer la réponse sur un clavier
-  MIDI branché en USB (aussi en lecture rythmique) ou sur un vrai piano, reconnu au micro
-  (une note à la fois, détection de hauteur YIN en Java ; pas pour
-  l'oreille ni le rythme). Le son de l'appli est alors coupé.
-  « Tester le micro ou le clavier MIDI » affiche les notes entendues.
+- **Répondre sur son piano** (« Répondre avec », avant de commencer un exercice de lecture,
+  sur la liste des exercices ou dans Réglages) : au micro, sur un vrai piano, ou sur un clavier
+  MIDI branché en USB (aussi en lecture rythmique). Au micro, les notes se jouent une à la fois
+  (détection de hauteur YIN en Java) ; les intervalles et les accords aussi d'un coup, à la
+  hauteur écrite et sans signaler les fausses notes. Pas de micro pour l'oreille ni le rythme.
+  Le son de l'appli est alors coupé. « Tester le micro ou le clavier MIDI » affiche les notes
+  entendues.
 - **Séance du jour** : 10, 15, 20 ou 30 minutes réparties entre une gamme, les notes à
   renforcer, du rythme et un passage d'une partition à apprendre, choisis d'après le suivi. Les étapes
   s'enchaînent, et une séance interrompue se reprend dans la journée. Avec « Je débute » (par

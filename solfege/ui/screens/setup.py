@@ -10,6 +10,7 @@ from ...core.score_drill import ORDER_TITLES, available_orders, extract
 from ...core.notes import BASS, TREBLE, note_range, position_range, staff_position
 from ..staff import StaffItem, StaffView
 from .. import theme
+from ..answer_input import InputChoice
 from ..widgets import Card, RotateButton, Segmented, Stepper, SwitchRow, app, primary, secondary
 from .base import ScrollScreen, label, section
 
@@ -25,7 +26,8 @@ CONTENT_OPTIONS = [(NOTES, "Notes"), (INTERVALS, "Interv."), (CHORDS, "Accords")
                    (EAR, "Oreille")]
 CONTENT_HELP = {
     NOTES: "Une note à la fois, à jouer au clavier.",
-    INTERVALS: "Deux notes superposées : nommez l'intervalle (de la seconde à l'octave).",
+    INTERVALS: "Deux notes superposées : nommez l'intervalle (de la seconde à l'octave), ou "
+               "jouez-le sur votre piano.",
     CHORDS: "Trois notes superposées (tierces) : jouez-les toutes, dans n'importe quel ordre.",
     EAR: "La note est jouée sans être montrée : retrouvez-la au clavier. Elle s'affiche "
          "sur la portée une fois trouvée.",
@@ -102,6 +104,11 @@ class SetupScreen(ScrollScreen):
         cfg = self.config
 
         if self.task == READ:
+            card = Card()
+            card.add_widget(section("Répondre avec"))
+            card.add_widget(InputChoice(NOTES if self.source == "score" else cfg.content))
+            c.add_widget(card)
+
             card = Card()
             card.add_widget(section("Notes"))
             card.add_widget(self._segmented(SOURCE_OPTIONS, self.source, self._set_source))
