@@ -5,7 +5,7 @@ from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.graphics import Color, Ellipse, Rectangle, RoundedRectangle
 from kivy.lang import Builder
-from kivy.metrics import dp
+from kivy.metrics import dp, sp
 from kivy.properties import (
     BooleanProperty, ColorProperty, ListProperty, NumericProperty, ObjectProperty,
     StringProperty,
@@ -144,6 +144,8 @@ class AppButton(ButtonBehavior, Label):
 
 def primary(text, on_release=None, **kw):
     b = AppButton(text=text, **kw)
+    if "height" not in kw:  # texte sur plusieurs lignes : le bouton grandit
+        b.bind(texture_size=lambda w, s: setattr(w, "height", max(dp(48), s[1] + dp(16))))
     if on_release:
         b.bind(on_release=lambda *_: on_release())
     return b
@@ -360,8 +362,31 @@ class Segmented(BoxLayout):
         kw.setdefault("size_hint_y", None)
         kw.setdefault("height", dp(42))
         super().__init__(**kw)
+        self._trigger_fit = Clock.create_trigger(self._fit_text, -1)
         self.bind(options=self._build, value=self._refresh, values=self._refresh)
         self._build()
+
+    def _fit_text(self, *_):
+        """Réduit le texte, le même pour tous, si un mot ou une ligne dépasse d'un bouton."""
+        from kivy.core.text import Label as CoreLabel
+
+        def fits(b, size):
+            width = b.width - dp(12)
+            kw = dict(font_size=size, bold=b.bold, font_name=b.font_name)
+            words = CoreLabel(**kw)
+            if any(words.get_extents(w)[0] > width - b.padding[0] - b.padding[2]
+                   for w in b.text.split()):
+                return False
+            lines = CoreLabel(text=b.text, text_size=(width, None), padding=b.padding, **kw)
+            lines.refresh()
+            return lines.texture.height <= b.height - dp(2)
+
+        texts = [b for b in self._buttons if b.text]
+        size, smallest = sp(14), dp(10)
+        while size > smallest and not all(fits(b, size) for b in texts):
+            size = max(smallest, size - dp(1))
+        for b in texts:
+            b.font_size = size
 
     def _build(self, *_):
         self.clear_widgets()
@@ -376,6 +401,7 @@ class Segmented(BoxLayout):
                 b = AppButton(**kw)
             b.bind(on_release=lambda _b, v=val: self._select(v))
             b.value = val
+            b.bind(size=self._trigger_fit)
             self._buttons.append(b)
             self.add_widget(b)
         self._refresh()
@@ -470,22 +496,38 @@ class SwitchRow(BoxLayout):
 
     def __init__(self, title, subtitle="", active=False, **kw):
         kw.setdefault("size_hint_y", None)
-        kw.setdefault("height", dp(56) if subtitle else dp(44))
+        kw.setdefault("spacing", dp(12))
         super().__init__(**kw)
-        texts = BoxLayout(orientation="vertical")
-        t = Label(text=title, color=theme.INK, font_size="15sp", halign="left", valign="middle")
-        t.bind(size=lambda w, s: setattr(w, "text_size", s))
-        texts.add_widget(t)
+        texts = BoxLayout(orientation="vertical", size_hint_y=None, pos_hint={"center_y": 0.5})
+        texts.bind(minimum_height=texts.setter("height"))
+        lines = [(title, theme.INK, "15sp", "middle", dp(28) if subtitle else dp(44))]
         if subtitle:
-            st = Label(text=subtitle, color=theme.MUTED, font_size="12sp", halign="left", valign="top")
-            st.bind(size=lambda w, s: setattr(w, "text_size", s))
-            texts.add_widget(st)
+            lines.append((subtitle, theme.MUTED, "12sp", "top", dp(28)))
+        for text, color, size, valign, least in lines:
+            texts.add_widget(self._line(text, color, size, valign, least))
+        texts.bind(height=lambda _w, h: setattr(self, "height", h))
+        self.height = texts.minimum_height
         self.add_widget(texts)
         self.switch = PillSwitch(active=active, pos_hint={"center_y": 0.5})
         self.switch.bind(active=lambda _w, v: setattr(self, "active", v))
         self.active = active
         self.bind(active=lambda _w, v: setattr(self.switch, "active", v))
         self.add_widget(self.switch)
+
+    @staticmethod
+    def _line(text, color, size, valign, least):
+        """Texte sur autant de lignes qu'il faut, d'une hauteur d'au moins ``least``."""
+        lbl = Label(text=text, color=color, font_size=size, halign="left", valign=valign,
+                    size_hint_y=None, height=least)
+
+        def fit(*_):
+            lbl.text_size = (lbl.width, None)
+            lbl.texture_update()
+            lbl.height = max(least, lbl.texture_size[1])
+            lbl.text_size = lbl.size
+
+        lbl.bind(width=fit)
+        return lbl
 
 
 class LevelBar(Widget):
@@ -639,10 +681,12 @@ def confirm(title, message, actions):
     card = Card()
     card.add_widget(Label(text=title, color=theme.INK, bold=True, font_size="18sp",
                           size_hint_y=None, height=dp(30)))
-    msg = Label(text=message, color=theme.MUTED, font_size="14sp", size_hint_y=None, halign="center")
-    msg.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
-             texture_size=lambda w, s: setattr(w, "height", s[1]))
-    card.add_widget(msg)
+    if message:
+        msg = Label(text=message, color=theme.MUTED, font_size="14sp", size_hint_y=None,
+                    halign="center")
+        msg.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                 texture_size=lambda w, s: setattr(w, "height", s[1]))
+        card.add_widget(msg)
     for label, cb, main in actions:
         maker = primary if main else secondary
 
