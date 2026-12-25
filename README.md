@@ -129,6 +129,8 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
     par jour, passages à retravailler, avancement de chaque morceau.
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
+  Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
+  rappel, et le programme des trois prochaines séances (quels passages, quelle main).
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
   recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, convertis par votre serveur
   ([Audiveris](https://github.com/Audiveris/audiveris) puis MuseScore) en partition

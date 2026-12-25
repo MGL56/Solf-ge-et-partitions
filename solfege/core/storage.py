@@ -272,10 +272,11 @@ class Storage:
             return f" AND mode NOT IN ({','.join('?' * len(PRACTICE_MODES))})", PRACTICE_MODES
         return " AND mode = ?", (kind,)
 
-    def minutes_by_day(self) -> dict[str, float]:
+    def minutes_by_day(self, kind: Optional[str] = None) -> dict[str, float]:
+        where, params = self._kind(kind)
         rows = self.db.execute(
-            "SELECT day, SUM(duration_s) / 60.0 AS minutes FROM sessions GROUP BY day"
-        )
+            f"SELECT day, SUM(duration_s) / 60.0 AS minutes FROM sessions WHERE 1{where} "
+            "GROUP BY day", params)
         return {r["day"]: r["minutes"] for r in rows}
 
     def daily_series(self, days: Optional[int] = 30, today: Optional[date] = None,

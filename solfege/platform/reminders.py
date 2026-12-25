@@ -16,6 +16,7 @@ from ..core.planning import PracticePlan
 
 IS_ANDROID = platform == "android"
 RECEIVER = "org.solfege.pianonotes.ReminderReceiver"
+PIECES = 1  # numéro du rappel des morceaux dans ReminderReceiver (0 : solfège)
 
 
 def _context_and_receiver():
@@ -36,23 +37,20 @@ def request_notification_permission():
         Logger.warning(f"Rappels: permission notifications indisponible ({exc})")
 
 
-def apply_plan(plan: PracticePlan) -> bool:
-    """Programme (ou annule) les rappels. Retourne True si c'est effectif."""
+def _apply(plan: PracticePlan, enabled: bool, texts: tuple, *slot) -> bool:
     if not IS_ANDROID:
         return False
     try:
         ctx, receiver = _context_and_receiver()
         receiver.configure(
             ctx,
-            bool(plan.enabled),
+            *slot,
+            bool(enabled),
             int(plan.days_mask),
             int(plan.hour),
             int(plan.minute),
             int(plan.follow_up_delay_min if plan.follow_up else 0),
-            "C'est l'heure de votre séance de solfège",
-            f"Objectif du jour : {plan.goal_minutes} min de lecture de notes.",
-            "Séance pas encore faite",
-            f"Il reste à faire vos {plan.goal_minutes} min aujourd'hui. On s'y met ?",
+            *texts,
         )
         return True
     except Exception as exc:  # pragma: no cover
@@ -60,12 +58,33 @@ def apply_plan(plan: PracticePlan) -> bool:
         return False
 
 
-def mark_goal_reached(day: date):
+def apply_plan(plan: PracticePlan) -> bool:
+    """Programme (ou annule) les rappels de solfège. Retourne True si c'est effectif."""
+    return _apply(plan, plan.enabled, (
+        "C'est l'heure de votre séance de solfège",
+        f"Objectif du jour : {plan.goal_minutes} min de lecture de notes.",
+        "Séance pas encore faite",
+        f"Il reste à faire vos {plan.goal_minutes} min aujourd'hui. On s'y met ?",
+    ))
+
+
+def apply_piece_plan(plan: PracticePlan) -> bool:
+    """Programme (ou annule) les rappels des morceaux. Un APK d'avant ce planning ne connaît
+    qu'un rappel : l'erreur est notée et celui du solfège continue."""
+    return _apply(plan, plan.enabled and bool(plan.since), (
+        "C'est l'heure de travailler votre morceau",
+        f"Objectif du jour : {plan.goal_minutes} min au piano.",
+        "Votre morceau vous attend",
+        f"Il reste à faire vos {plan.goal_minutes} min au piano. On s'y met ?",
+    ), PIECES)
+
+
+def mark_goal_reached(day: date, pieces: bool = False):
     """Indique au receiver que l'objectif du jour est atteint (pas de rappel)."""
     if not IS_ANDROID:
         return
     try:
         ctx, receiver = _context_and_receiver()
-        receiver.markGoalReached(ctx, int(day.strftime("%Y%m%d")))
+        receiver.markGoalReached(ctx, *((PIECES,) if pieces else ()), int(day.strftime("%Y%m%d")))
     except Exception as exc:  # pragma: no cover
         Logger.error(f"Rappels: marquage impossible ({exc})")

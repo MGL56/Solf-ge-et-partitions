@@ -26,7 +26,7 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import backup, crash, dev_code, library, support, theory
+from solfege.core import backup, crash, dev_code, library, planning, support, theory
 from solfege.core.catalogue import Catalogue
 from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
@@ -34,6 +34,7 @@ from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
 from solfege.core.omr_client import OmrClient, OmrError
 from solfege.core.planning import PracticePlan
+from solfege.core.practice import PIECE
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
 from solfege.platform import crash_report, dev_mode, display, reminders, sounds
@@ -102,6 +103,7 @@ class PianoNotesApp(App):
         self._sound_lock = threading.Lock()
         self._sound_pool = sounds.create_player()  # Android : faible latence
         self.plan = PracticePlan.from_dict(self.storage.get("plan"))
+        self.piece_plan = PracticePlan.from_dict(self.storage.get("piece_plan"))
         self.history = []
         self.daily_index = None  # étape de la séance guidée en cours
         self._score_cache = (None, None)
@@ -135,9 +137,10 @@ class PianoNotesApp(App):
         self.root_box.padding = [left, top, right, bottom]
 
     def on_start(self):
-        if self.plan.enabled:
+        if self.plan.enabled or (self.piece_plan.since and self.piece_plan.enabled):
             reminders.request_notification_permission()
         reminders.apply_plan(self.plan)  # resynchronise après installation/mise à jour
+        reminders.apply_piece_plan(self.piece_plan)
         # Conversions interrompues par la fermeture de l'appli : on reprend le suivi.
         for row in self.library.pending():
             self.start_conversion(row["id"])
@@ -249,6 +252,17 @@ class PianoNotesApp(App):
         self.plan = plan
         self.storage.set("plan", plan.to_dict())
         reminders.apply_plan(plan)
+
+    def save_piece_plan(self, plan):
+        self.piece_plan = plan
+        self.storage.set("piece_plan", plan.to_dict())
+        reminders.apply_piece_plan(plan)
+
+    def solfege_minutes(self):
+        """Minutes par jour comptées dans le planning du solfège."""
+        st = self.storage
+        return planning.solfege_minutes(st.minutes_by_day(), st.minutes_by_day(PIECE),
+                                        self.piece_plan.since)
 
     # ---------------------------------------------------------- navigation
     def _keep_rotation(self, _sm, name):
@@ -393,14 +407,21 @@ class PianoNotesApp(App):
     def _save_session(self, summary, started_at) -> bool:
         """Enregistre la séance ; vrai si l'objectif du jour vient d'être atteint."""
         today = date.today().isoformat()
-        before = self.storage.minutes_by_day().get(today, 0.0)
+        # Un morceau compte pour son propre planning, s'il y en a un.
+        pieces = summary.mode == PIECE and bool(self.piece_plan.since)
+
+        def minutes():
+            done = self.storage.minutes_by_day(PIECE) if pieces else self.solfege_minutes()
+            return done.get(today, 0.0)
+
+        before = minutes()
         self.storage.save_session(summary, started_at)
         if self.daily_index is not None and summary.end_reason != "quit":
             mark_done(self.daily_index)
-        after = self.storage.minutes_by_day().get(today, 0.0)
-        goal = self.plan.goal_minutes
+        after = minutes()
+        goal = (self.piece_plan if pieces else self.plan).goal_minutes
         if after >= goal:
-            reminders.mark_goal_reached(date.today())
+            reminders.mark_goal_reached(date.today(), pieces)
         return before < goal <= after
 
     # ---------------------------------------------------------- partitions

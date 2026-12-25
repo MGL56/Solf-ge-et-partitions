@@ -56,6 +56,10 @@ def fill(app):
     today = date.today()
     app.plan = PracticePlan(enabled=True, days=[True] * 6 + [False], goal_minutes=10)
     app.storage.set("plan", app.plan.to_dict())
+    app.piece_plan = PracticePlan(enabled=True, days=[(today.weekday() - i) % 7 in (0, 1, 3, 5) for i in range(7)],
+                                  hour=19, minute=0, goal_minutes=15,
+                                  since=(today - timedelta(days=16)).isoformat())
+    app.storage.set("piece_plan", app.piece_plan.to_dict())
     for back in range(27, 0, -1):
         day = today - timedelta(days=back)
         if day.weekday() == 6 or back in (12, 19):
@@ -65,7 +69,7 @@ def fill(app):
         for clefs, mode in (((TREBLE,), ex.TIMED), ((BASS,), ex.COUNT)):
             config = ex.ExerciseConfig(mode=mode, clefs=clefs, octaves=2, duration_s=900,
                                        note_count=250)
-            app.storage.save_session(_play(config, rng, skill, rng.randint(100, 140)), start)
+            app.storage.save_session(_play(config, rng, skill, rng.randint(150, 180)), start)
             start += timedelta(minutes=5)
         if back % 3 == 0:
             _practise(app, SCALE, "Gamme de Sol majeur", day, rng.randint(3, 5))
@@ -90,7 +94,7 @@ def fill(app):
             (3, 1, LEFT, 0.7, GOOD, 0.80), (2, 2, RIGHT, 0.6, GOOD, 0.79),
             (1, 2, LEFT, 0.6, HARD, 0.58)):
         day = today - timedelta(days=back)
-        minutes = rng.randint(6, 10)
+        minutes = rng.randint(15, 19)
         book.record(passages[i]["id"], hand, round(target * ratio), rating, minutes * 60, day,
                     notes=60, good=round(60 * right))
         _practise(app, PIECE, score.title or "Menuet", day, minutes)
@@ -134,6 +138,12 @@ def show(app, screen, arg):
         tab, _, position = arg.partition(":")
         stats.tab.value = tab or "general"
         return lambda: setattr(stats.scroll, "scroll_y", 1 - float(position or 0))
+    elif screen == "plan":
+        app.go("plan")
+        plan = app.sm.get_screen("plan")
+        tab, _, position = arg.partition(":")
+        plan.tab.value = tab or "solfege"
+        return lambda: setattr(plan.scroll, "scroll_y", 1 - float(position or 0))
     elif screen == "lesson":
         app.open_lesson(arg)
     elif screen == "score":
