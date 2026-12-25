@@ -228,6 +228,10 @@ class PageReader:
             "rapidocr": {"RapidOCR": object}, "rapidocr.utils": {},
             "rapidocr.utils.output": {"RapidOCROutput": object},
             "pypdfium2": {}, "requests": {}, "typing_extensions": {"Self": typing.Self},
+            # Types cités dans les annotations : l'OpenCV de l'APK n'a que le module cv2.
+            "cv2.typing": dict.fromkeys(("MatLike", "Rect", "RotatedRect"), typing.Any),
+            # Cache de homr, jamais activé ici : l'APK est compilé sans lzma.
+            "lzma": {"LZMAError": OSError},
         }.items():
             fakes[name] = types.ModuleType(name)
             fakes[name].__dict__.update(content)
