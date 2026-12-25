@@ -165,6 +165,7 @@ def test_android_backs_up_only_the_automatic_file(tmp_path):
     (main / "AndroidManifest.xml").write_text(
         '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
         '<application android:allowBackup="True" ></application></manifest>')
+    (tmp_path / "build.gradle").write_text("jniLibs {\n}")
     p4a_hook.after_apk_build(SimpleNamespace(_dist=SimpleNamespace(dist_dir=str(tmp_path))))
     ns = "{http://schemas.android.com/apk/res/android}"
     attributes = ET.parse(main / "AndroidManifest.xml").find("application").attrib

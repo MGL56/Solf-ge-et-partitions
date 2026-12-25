@@ -303,6 +303,8 @@ def test_p4a_hook_adds_receiver_once(tmp_path):
     manifest = tmp_path / "src" / "main" / "AndroidManifest.xml"
     manifest.parent.mkdir(parents=True)
     manifest.write_text("<manifest><application></application></manifest>")
+    gradle = tmp_path / "build.gradle"
+    gradle.write_text("packagingOptions {\n jniLibs {\n useLegacyPackaging = true\n }\n}")
 
     class Dist:
         dist_dir = str(tmp_path)
@@ -315,6 +317,8 @@ def test_p4a_hook_adds_receiver_once(tmp_path):
     text = manifest.read_text()
     assert text.count("ReminderReceiver") == 1
     assert text.index("ReminderReceiver") < text.index("</application>")
+    assert gradle.read_text().count("lib/x86_64/") == 1
+    assert (tmp_path / "gradle.properties").read_text().count("jvmargs") == 1
 
 
 # ---------------------------------------------------------------- écriture
