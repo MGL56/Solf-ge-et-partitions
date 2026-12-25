@@ -10,8 +10,9 @@ source.include_patterns = assets/*,assets/fonts/*,assets/sounds/*,assets/example
 source.exclude_dirs = tests,bin,.buildozer,.venv,android_src,recipes,docs,tools,omr_server,__pycache__
 source.exclude_patterns = p4a_hook.py
 
-# certifi : certificats racine pour HTTPS (serveur de conversion des PDF).
-requirements = python3,kivy==2.3.1,pyjnius,android,certifi
+# certifi : certificats racine pour HTTPS (lecteur de notes, serveur de conversion).
+# numpy et opencv : lecture des photos de partitions (recette réduite dans recipes/opencv).
+requirements = python3,kivy==2.3.1,pyjnius,android,certifi,numpy,opencv
 
 icon.filename = %(source.dir)s/assets/icon.png
 # Icône adaptative (Android 8+) : le téléphone découpe la forme. Sources : tools/icon_*.svg
@@ -34,13 +35,14 @@ android.accept_sdk_license = True
 android.allow_backup = True
 
 # Notifications (Android 13+) et reprogrammation des rappels au démarrage.
-# INTERNET : envoi des PDF au serveur de conversion (omr_server/).
+# INTERNET : téléchargement du lecteur de notes, serveur de conversion (omr_server/).
 android.permissions = POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, INTERNET, RECORD_AUDIO
 
 # Code Java du receiver de rappels, et hook qui le déclare dans le manifeste.
 android.add_src = android_src
-# Scanner de documents de Google (photos de partitions : recadrage, perspective)
-android.gradle_dependencies = com.google.android.gms:play-services-mlkit-document-scanner:16.0.0
+# Scanner de documents de Google (photos de partitions : recadrage, perspective), et
+# ONNX Runtime, qui fait tourner les modèles du lecteur de notes (OnnxSession.java)
+android.gradle_dependencies = com.google.android.gms:play-services-mlkit-document-scanner:16.0.0,com.microsoft.onnxruntime:onnxruntime-android:1.32.0
 p4a.hook = p4a_hook.py
 # Recette Kivy sans requests (voir recipes/kivy/__init__.py).
 p4a.local_recipes = recipes

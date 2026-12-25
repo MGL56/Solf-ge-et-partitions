@@ -1,4 +1,4 @@
-"""Fenêtre des réglages du serveur de conversion PDF (ouverte par l'engrenage
+"""Fenêtre des réglages de la lecture des photos et PDF (ouverte par l'engrenage
 de l'écran « Mes partitions »)."""
 import threading
 
@@ -9,8 +9,9 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.textinput import TextInput
 
 from ..core.omr_client import OmrError
+from ..platform import page_reading
 from . import theme
-from .widgets import Card, app, primary, secondary
+from .widgets import Card, Segmented, app, primary, secondary
 
 
 def _field(key, hint, password=False):
@@ -32,14 +33,26 @@ def _text(text, size="13sp", color=theme.MUTED, bold=False):
 
 
 def open_server_settings(on_close=None):
-    """Adresse, jeton et test de connexion du serveur de conversion."""
+    """Choix du lecteur ; adresse, jeton et test de connexion du serveur de conversion."""
     view = ModalView(size_hint=(0.92, None), overlay_color=(0, 0, 0, 0.45),
                      background_color=(0, 0, 0, 0))
     card = Card()
-    card.add_widget(_text("Serveur de conversion", size="18sp", color=theme.INK, bold=True))
-    card.add_widget(_text("Lire une photo ou un PDF demande votre serveur (Audiveris). "
-                          "Sans lui, les fichiers MusicXML et les morceaux fournis "
-                          "marchent, avec le son du téléphone. "
+    on_phone = page_reading.available()
+    if on_phone:
+        card.add_widget(_text("Lire les photos et les PDF", size="18sp", color=theme.INK,
+                              bold=True))
+        choice = Segmented(options=[("phone", "Sur le téléphone"), ("server", "Mon serveur")],
+                           value=app().settings_get("reader", "phone"))
+        choice.bind(value=lambda _w, v: app().settings_set("reader", v))
+        card.add_widget(choice)
+        card.add_widget(_text("Le téléphone suffit : le serveur est facultatif."))
+    card.add_widget(_text("Serveur de conversion", size="15sp" if on_phone else "18sp",
+                          color=theme.INK, bold=True))
+    card.add_widget(_text(("Il lit vos photos à la place du téléphone (Audiveris) et peut "
+                           "fabriquer le son. " if on_phone else
+                           "Lire une photo ou un PDF demande votre serveur (Audiveris). "
+                           "Sans lui, les fichiers MusicXML et les morceaux fournis "
+                           "marchent, avec le son du téléphone. ") +
                           "Voir omr_server/README.md pour l'installer."))
     card.add_widget(_field("omr_url", "https://omr.exemple.fr"))
     card.add_widget(_field("omr_token", "Jeton d'accès", password=True))

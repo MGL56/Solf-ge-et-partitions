@@ -1,5 +1,5 @@
-"""Bibliothèque de partitions : import de photos ou d'un PDF (convertis par le
-serveur) ou d'un MusicXML, suivi des conversions, ouverture d'une partition."""
+"""Bibliothèque de partitions : import de photos ou d'un PDF (convertis sur
+le téléphone ou par un serveur) ou d'un MusicXML, suivi des conversions, ouverture d'une partition."""
 from __future__ import annotations
 
 import os
@@ -13,6 +13,7 @@ from kivy.uix.label import Label
 from ...core import library as lib
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
+from ...core.page_reader import DOWNLOAD_MB
 from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
@@ -118,9 +119,11 @@ class LibraryScreen(ScrollScreen):
             c.add_widget(label(
                 "Aucune partition pour l'instant. Photographiez une partition imprimée "
                 "(pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
-                "que vous pouvez écouter ici. Cette conversion demande un serveur, à régler "
-                "avec l'engrenage, en haut à droite. Un fichier MusicXML s'importe et "
-                "s'écoute sans serveur.", size="14sp", color=theme.MUTED))
+                "que vous pouvez écouter ici. " + (
+                    "Tout se passe sur le téléphone, sans connexion après le premier scan."
+                    if a.reads_on_phone() else
+                    "Cette conversion demande un serveur, à régler avec l'engrenage, en haut à "
+                    "droite. Un fichier MusicXML s'importe et s'écoute sans serveur."), size="14sp", color=theme.MUTED))
         for row in rows:
             c.add_widget(ScoreCard(row, self._open, self._rename))
 
@@ -137,7 +140,9 @@ class LibraryScreen(ScrollScreen):
                 ("Fermer", None, False),
             ])
         else:
-            confirm(row["title"], "La conversion continue même si vous quittez cet écran.", [
+            confirm(row["title"], "La lecture continue si vous quittez cet écran, mais gardez "
+                    "l'appli ouverte." if row.get("job_id") == lib.ON_PHONE else
+                    "La conversion continue même si vous quittez cet écran.", [
                 ("Fermer", None, True),
                 ("Renommer", lambda: self._rename(row), False),
                 ("Supprimer", lambda: self._delete(row), False),
@@ -159,11 +164,30 @@ class LibraryScreen(ScrollScreen):
         return os.path.join(app().data_dir, "import" + ext)
 
     def import_pdf(self):
+        self._when_ready(lambda: files.pick(files.PDF, self._tmp(".pdf"), self._on_pdf))
+
+    def _when_ready(self, start):
+        """Appelle ``start`` si une conversion est possible. Sur le téléphone, la première
+        annonce le téléchargement du lecteur, fait ensuite avec cette conversion."""
         a = app()
-        if not a.omr_configured():
-            open_server_settings()
+        if not a.reads_on_phone():
+            if a.omr_configured():
+                start()
+            else:
+                open_server_settings()
             return
-        files.pick(files.PDF, self._tmp(".pdf"), self._on_pdf)
+        if a.page_reader.models.ready() or a.settings_get("reader_download_ok", False):
+            start()
+            return
+
+        def go():
+            a.settings_set("reader_download_ok", True)
+            start()
+
+        confirm("Premier scan", f"L'appli va télécharger son lecteur de notes ({DOWNLOAD_MB} Mo), "
+                "une seule fois. Préférez le Wi-Fi. Ensuite, vos partitions sont lues sur le "
+                "téléphone, sans connexion.",
+                [("Continuer", go, True), ("Annuler", None, False)])
 
     def _on_pdf(self, path, name):
         if not path:
@@ -188,10 +212,10 @@ class LibraryScreen(ScrollScreen):
 
     def _with_tips(self, start):
         """Lance la prise de vue, précédée la première fois de quelques conseils."""
+        self._when_ready(lambda: self._show_tips(start))
+
+    def _show_tips(self, start):
         a = app()
-        if not a.omr_configured():
-            open_server_settings()
-            return
         if a.settings_get("photo_tips_seen", False):
             start()
             return

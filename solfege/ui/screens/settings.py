@@ -87,8 +87,8 @@ class SettingsScreen(ScrollScreen):
         card = Card()
         card.add_widget(section("Données"))
         card.add_widget(label("Vos statistiques et partitions restent sur ce téléphone, et dans sa sauvegarde "
-                              "Google si elle est activée. Seuls les PDF et photos importés sont envoyés "
-                              "à votre serveur de conversion.", size="13sp", color=theme.MUTED))
+                              "Google si elle est activée. Les PDF et photos importés ne sont envoyés à "
+                              "votre serveur de conversion que si vous l'avez choisi.", size="13sp", color=theme.MUTED))
         self.backup_info = label("Une sauvegarde contient vos statistiques, vos réglages et vos "
                                  "partitions. Elle sert à changer de téléphone.",
                                  size="13sp", color=theme.MUTED)
@@ -109,6 +109,9 @@ class SettingsScreen(ScrollScreen):
         card.add_widget(section("À propos"))
         card.add_widget(label("Gravure musicale : police Bravura (SMuFL) © Steinberg Media Technologies, "
                               "sous licence SIL Open Font License 1.1.", size="12sp", color=theme.MUTED))
+        card.add_widget(label("Lecture des photos : Uses homr (https://github.com/liebharc/homr), "
+                              "licensed under AGPL-3.0. Modèles de homr sous licence CC BY-SA 4.0.",
+                              size="12sp", color=theme.MUTED))
         c.add_widget(card)
 
     # ------------------------------------------------------------ sauvegarde
