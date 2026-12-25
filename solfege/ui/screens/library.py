@@ -16,7 +16,9 @@ from ...core.omr_client import OmrError
 from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
-from ..widgets import Card, GearButton, IconTile, PencilButton, app, ask_text, confirm
+from ..widgets import (
+    BusyBar, Card, GearButton, IconTile, LevelBar, PencilButton, app, ask_text, confirm,
+)
 from .base import ScrollScreen, label
 from .catalogue import LinkCard
 
@@ -65,6 +67,10 @@ class ScoreCard(ButtonBehavior, Card):
                 text += f" ({row['progress']})"
             color = theme.ACCENT
         self.add_widget(label(text, size="13sp", color=color))
+        if status in STATUS_TEXT:
+            part = app().library.fractions.get(row["id"])
+            self.add_widget(BusyBar(height=dp(6)) if part is None
+                            else LevelBar(value=part, height=dp(6)))
 
     def on_press(self):
         self.bg = theme.ACCENT_SOFT

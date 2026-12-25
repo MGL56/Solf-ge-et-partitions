@@ -10,7 +10,7 @@ import json
 import os
 import ssl
 import uuid
-from typing import Optional
+from typing import Callable, Optional
 from urllib import error, parse, request
 
 
@@ -27,11 +27,36 @@ def _ssl_context() -> ssl.SSLContext:
         return ssl.create_default_context()
 
 
+def _unreachable(reason) -> str:
+    return (f"Serveur injoignable : vérifiez qu'il est allumé, son adresse (engrenage) et "
+            f"la connexion du téléphone ({reason})")
+
+
 def normalize_url(url: str) -> str:
     url = (url or "").strip().rstrip("/")
     if url and "://" not in url:
         url = "https://" + url
     return url
+
+
+PING_TIMEOUT = 10.0  # secondes : un serveur éteint doit se voir vite
+SEND_TIMEOUT = 60.0  # secondes sans rien pouvoir envoyer ni recevoir
+
+
+class _Upload:
+    """Corps d'une requête, lu par morceaux pour annoncer l'avancement (0 → 1)."""
+
+    def __init__(self, data: bytes, on_progress: Callable[[float], None]):
+        self._view = memoryview(data)
+        self._sent = 0
+        self._on_progress = on_progress
+
+    def read(self, size: int = -1) -> bytes:
+        end = len(self._view) if size is None or size < 0 else self._sent + size
+        chunk = self._view[self._sent:end].tobytes()
+        self._on_progress(self._sent / max(1, len(self._view)))  # morceaux déjà partis
+        self._sent += len(chunk)
+        return chunk
 
 
 class OmrClient:
@@ -47,13 +72,15 @@ class OmrClient:
         self._ctx = _ssl_context() if scheme == "https" else None
 
     # ---------------------------------------------------------------- HTTP
-    def _open(self, method: str, path: str, body: Optional[bytes] = None,
-              content_type: Optional[str] = None, timeout: Optional[float] = None):
+    def _open(self, method: str, path: str, body=None, content_type: Optional[str] = None,
+              timeout: Optional[float] = None, length: Optional[int] = None):
         req = request.Request(self.base_url + path, data=body, method=method)
         req.add_header("Authorization", f"Bearer {self.token}")
         req.add_header("User-Agent", "lecture-de-notes")
         if content_type:
             req.add_header("Content-Type", content_type)
+        if length is not None:
+            req.add_header("Content-Length", str(length))
         try:
             return request.urlopen(req, timeout=timeout or self.timeout, context=self._ctx)
         except error.HTTPError as exc:
@@ -61,9 +88,9 @@ class OmrClient:
         except ssl.SSLError as exc:
             raise OmrError(f"Connexion sécurisée impossible ({exc.reason})") from exc
         except error.URLError as exc:
-            raise OmrError(f"Serveur injoignable ({exc.reason})") from exc
+            raise OmrError(_unreachable(exc.reason)) from exc
         except (TimeoutError, OSError) as exc:
-            raise OmrError(f"Serveur injoignable ({exc})") from exc
+            raise OmrError(_unreachable(exc)) from exc
 
     @staticmethod
     def _http_message(exc: error.HTTPError) -> str:
@@ -87,18 +114,22 @@ class OmrClient:
                 raise OmrError("Réponse du serveur illisible") from exc
 
     # ----------------------------------------------------------------- API
-    def ping(self) -> dict:
-        return self._json("GET", "/v1/ping")
+    def ping(self, timeout: Optional[float] = None) -> dict:
+        return self._json("GET", "/v1/ping", timeout=timeout)
 
     def submit(self, path: str, filename: Optional[str] = None,
-               content_type: str = "application/pdf", fields: Optional[dict] = None) -> str:
+               content_type: str = "application/pdf", fields: Optional[dict] = None,
+               on_progress: Callable[[float], None] = lambda _f: None) -> str:
         """Envoie un PDF (ou un MusicXML) ; renvoie l'identifiant du travail."""
         return self.submit_files([(path, filename or os.path.basename(path), content_type)],
-                                 fields)
+                                 fields, on_progress)
 
-    def submit_files(self, files: list, fields: Optional[dict] = None) -> str:
+    def submit_files(self, files: list, fields: Optional[dict] = None,
+                     on_progress: Callable[[float], None] = lambda _f: None) -> str:
         """Envoie plusieurs fichiers ``[(chemin, nom, type), …]`` en un seul travail
-        (photos d'une partition, une par page, dans l'ordre)."""
+        (photos d'une partition, une par page, dans l'ordre). ``on_progress`` reçoit la
+        part déjà envoyée."""
+        self.ping(PING_TIMEOUT)
         boundary = uuid.uuid4().hex
         parts = [
             f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
@@ -114,9 +145,9 @@ class OmrClient:
                 f'Content-Disposition: form-data; name="file"; filename="{safe_name}"\r\n'
                 f"Content-Type: {content_type}\r\n\r\n").encode("utf-8") + data + b"\r\n")
         body = b"".join(parts) + f"--{boundary}--\r\n".encode()
-        result = self._json("POST", "/v1/jobs", body=body,
+        result = self._json("POST", "/v1/jobs", body=_Upload(body, on_progress), length=len(body),
                             content_type=f"multipart/form-data; boundary={boundary}",
-                            timeout=max(self.timeout, 300))
+                            timeout=max(self.timeout, SEND_TIMEOUT))
         job_id = result.get("id")
         if not isinstance(job_id, str):
             raise OmrError("Réponse du serveur illisible")

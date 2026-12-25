@@ -57,6 +57,7 @@ class Library:
         self.storage = storage
         self.root = root
         self._local = threading.local()
+        self.fractions: dict[int, float] = {}  # avancement (0 → 1) de l'étape en cours, si connu
         os.makedirs(root, exist_ok=True)
 
     @property
@@ -378,17 +379,30 @@ class Library:
         try:
             job_id = row.get("job_id")
             if not job_id:
-                self.update(score_id, status=UPLOADING, error=None)
+                self.update(score_id, status=UPLOADING, error=None, progress=None)
                 on_change()
+                shown = -1
+
+                def on_progress(part):
+                    nonlocal shown
+                    percent = int(part * 20) * 5  # de 5 en 5 : chaque pas redessine la liste
+                    if percent != shown:
+                        shown = percent
+                        self.fractions[score_id] = part
+                        self.update(score_id, progress=f"{percent} %")
+                        on_change()
+
                 photos = self.photos(score_id)
                 if photos:
                     job_id = client.submit_files([
                         (p, os.path.basename(p), "image/png" if p.endswith(".png") else "image/jpeg")
-                        for p in photos])
+                        for p in photos], on_progress=on_progress)
                 else:
                     pdf = os.path.join(self.folder(score_id), "source.pdf")
-                    job_id = client.submit(pdf, filename=f"{row['title']}.pdf")
-                self.update(score_id, job_id=job_id, status=QUEUED)
+                    job_id = client.submit(pdf, filename=f"{row['title']}.pdf",
+                                           on_progress=on_progress)
+                self.fractions.pop(score_id, None)
+                self.update(score_id, job_id=job_id, status=QUEUED, progress=None)
                 on_change()
             state = {"row": row}
 
@@ -396,6 +410,11 @@ class Library:
                 new = CONVERTING if status.get("status") == "running" else QUEUED
                 progress = (f"{status['position']}e dans la file" if status.get("position")
                             else step_text(status))
+                page, pages = status.get("page"), status.get("pages")
+                if status.get("step") == "recognize" and page and pages and pages > 1:
+                    self.fractions[score_id] = (page - 1) / pages
+                else:
+                    self.fractions.pop(score_id, None)
                 current = state["row"]
                 if new != current["status"] or progress != current.get("progress"):
                     self.update(score_id, status=new, progress=progress)
@@ -416,6 +435,8 @@ class Library:
             self.update(score_id, status=FAILED, error=f"Résultat illisible : {exc}",
                         progress=None)
             on_change()
+        finally:
+            self.fractions.pop(score_id, None)
 
     def _fetch(self, score_id: int, title: str, job_id: str, status: dict, client: OmrClient):
         movements = status.get("movements") or []

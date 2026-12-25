@@ -36,9 +36,10 @@ def open_server_settings(on_close=None):
     view = ModalView(size_hint=(0.92, None), overlay_color=(0, 0, 0, 0.45),
                      background_color=(0, 0, 0, 0))
     card = Card()
-    card.add_widget(_text("Serveur de conversion PDF", size="18sp", color=theme.INK, bold=True))
-    card.add_widget(_text("Les PDF de partitions sont convertis par votre serveur "
-                          "(Audiveris), qui produit aussi le son. "
+    card.add_widget(_text("Serveur de conversion", size="18sp", color=theme.INK, bold=True))
+    card.add_widget(_text("Lire une photo ou un PDF demande votre serveur (Audiveris). "
+                          "Sans lui, les fichiers MusicXML et les morceaux fournis "
+                          "marchent, avec le son du téléphone. "
                           "Voir omr_server/README.md pour l'installer."))
     card.add_widget(_field("omr_url", "https://omr.exemple.fr"))
     card.add_widget(_field("omr_token", "Jeton d'accès", password=True))
