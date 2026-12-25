@@ -15,6 +15,7 @@ from ...core.mastery import note_mastery, weak_group
 from ...core.notes import TREBLE, Note, note_range, staff_position
 from ...core.path import level_notes, track_for
 from ...core.pieces import HAND_TITLES
+from ...core.practice import PIECE
 from .. import theme
 from ..staff import StaffItem, StaffView
 from ..widgets import MODE_ICONS, Card, DotRow, LevelBar, ModeIcon, app, primary
@@ -143,6 +144,13 @@ class HomeScreen(Screen):
         goal_card.add_widget(head)
         self.goal_bar = LevelBar()
         goal_card.add_widget(self.goal_bar)
+        # Présent seulement avec un planning des morceaux.
+        self.piece_goal = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(34),
+                                    spacing=dp(4))
+        self.piece_value = label("", size="15sp", color=theme.MUTED, halign="right", height=dp(22))
+        self.piece_bar = LevelBar()
+        self.piece_goal.add_widget(self.piece_value)
+        self.piece_goal.add_widget(self.piece_bar)
         self.week = DotRow()
         goal_card.add_widget(self.week)
         self.daily_button = primary("", lambda: app().go("daily"), height=dp(48))
@@ -203,7 +211,7 @@ class HomeScreen(Screen):
         for w in (top, self.goal_card, self.suggestions, self.rubrics, self.nav):
             if w is not None:
                 c.add_widget(w)
-        self._refresh_today(minutes, beginner)
+        self._refresh_today(beginner)
         self._fit()
 
     # ---------------------------------------------------------------- reprendre
@@ -286,8 +294,9 @@ class HomeScreen(Screen):
                                action="Lire")
 
     # -------------------------------------------------------------- aujourd'hui
-    def _refresh_today(self, minutes, beginner):
+    def _refresh_today(self, beginner):
         a = app()
+        minutes = a.solfege_minutes()
         # Au premier lancement, « Commencer » est la seule action mise en avant.
         b = self.daily_button
         b.bg, b.fg, b.border_color = ((theme.CARD, theme.INK, theme.BORDER) if beginner else
@@ -308,4 +317,20 @@ class HomeScreen(Screen):
         self.goal_bar.color = theme.GOOD if done >= goal else theme.ACCENT
 
         statuses = planning.week_statuses(plan, minutes, today)
+        pieces = a.piece_plan
+        card = self.goal_card
+        if self.piece_goal.parent:
+            card.remove_widget(self.piece_goal)
+        if pieces.since:
+            worked = a.storage.minutes_by_day(PIECE)
+            spent = worked.get(today.isoformat(), 0.0)
+            self.goal_value.text = f"Solfège : {self.goal_value.text}"
+            if pieces.is_planned(today) or spent:
+                self.piece_value.text = f"Morceaux : {spent:.0f} / {pieces.goal_minutes} min"
+                self.piece_bar.value = spent / pieces.goal_minutes
+                self.piece_bar.color = (theme.GOOD if spent >= pieces.goal_minutes
+                                        else theme.ACCENT)
+                card.add_widget(self.piece_goal, index=card.children.index(self.goal_bar))
+            statuses = [planning.merge_statuses(*pair) for pair in
+                        zip(statuses, planning.week_statuses(pieces, worked, today))]
         self.week.dots = week_dots(statuses)

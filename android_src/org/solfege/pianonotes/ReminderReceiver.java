@@ -21,18 +21,34 @@ import java.util.Calendar;
  * affiche la notification à l'heure dite (sauf si l'objectif du jour est
  * déjà atteint), puis se reprogramme. Il est aussi réveillé au démarrage
  * du téléphone et après une mise à jour de l'application.
+ *
+ * Deux rappels indépendants, désignés par un numéro (slot) : 0 pour le solfège, 1 pour les
+ * morceaux. Sans numéro, les méthodes concernent le solfège.
  */
 public class ReminderReceiver extends BroadcastReceiver {
     private static final String PREFS = "piano_reminders";
     private static final String CHANNEL = "practice_reminders";
     private static final String ACTION_FIRE = "org.solfege.pianonotes.REMINDER";
     private static final String EXTRA_FOLLOW_UP = "follow_up";
+    private static final String EXTRA_SLOT = "slot";
+    private static final int SLOTS = 2;
     private static final int FLAG_IMMUTABLE = 67108864; // PendingIntent.FLAG_IMMUTABLE (API 23)
+
+    private static SharedPreferences prefs(Context ctx, int slot) {
+        return ctx.getSharedPreferences(slot == 0 ? PREFS : PREFS + "_" + slot, Context.MODE_PRIVATE);
+    }
 
     public static void configure(Context ctx, boolean enabled, int daysMask, int hour, int minute,
                                  int followUpMinutes, String title, String text,
                                  String followTitle, String followText) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        configure(ctx, 0, enabled, daysMask, hour, minute, followUpMinutes, title, text,
+                followTitle, followText);
+    }
+
+    public static void configure(Context ctx, int slot, boolean enabled, int daysMask, int hour,
+                                 int minute, int followUpMinutes, String title, String text,
+                                 String followTitle, String followText) {
+        prefs(ctx, slot).edit()
                 .putBoolean("enabled", enabled)
                 .putInt("days", daysMask)
                 .putInt("hour", hour)
@@ -43,27 +59,31 @@ public class ReminderReceiver extends BroadcastReceiver {
                 .putString("follow_title", followTitle)
                 .putString("follow_text", followText)
                 .apply();
-        scheduleNext(ctx);
+        scheduleNext(ctx, slot);
     }
 
     public static void markGoalReached(Context ctx, int yyyymmdd) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putInt("goal_day", yyyymmdd).apply();
+        markGoalReached(ctx, 0, yyyymmdd);
+    }
+
+    public static void markGoalReached(Context ctx, int slot, int yyyymmdd) {
+        prefs(ctx, slot).edit().putInt("goal_day", yyyymmdd).apply();
     }
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String action = intent.getAction();
         if (ACTION_FIRE.equals(action)) {
-            SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            int slot = intent.getIntExtra(EXTRA_SLOT, 0);
+            SharedPreferences p = prefs(ctx, slot);
             if (p.getBoolean("enabled", false) && p.getInt("goal_day", 0) != today()) {
                 boolean followUp = intent.getBooleanExtra(EXTRA_FOLLOW_UP, false);
-                notify(ctx,
+                notify(ctx, slot,
                         p.getString(followUp ? "follow_title" : "title", "Solfège"),
                         p.getString(followUp ? "follow_text" : "text", ""));
             }
         }
-        scheduleNext(ctx);
+        for (int slot = 0; slot < SLOTS; slot++) scheduleNext(ctx, slot);
     }
 
     private static int today() {
@@ -73,15 +93,15 @@ public class ReminderReceiver extends BroadcastReceiver {
     }
 
     /** Programme la prochaine alarme (rappel ou relance) d'après le planning. */
-    public static void scheduleNext(Context ctx) {
-        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    private static void scheduleNext(Context ctx, int slot) {
+        SharedPreferences p = prefs(ctx, slot);
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         Intent base = new Intent(ctx, ReminderReceiver.class).setAction(ACTION_FIRE);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE;
 
         int days = p.getInt("days", 0);
         if (!p.getBoolean("enabled", false) || days == 0) {
-            am.cancel(PendingIntent.getBroadcast(ctx, 0, base, flags));
+            am.cancel(PendingIntent.getBroadcast(ctx, slot, base, flags));
             return;
         }
         int hour = p.getInt("hour", 18);
@@ -110,8 +130,9 @@ public class ReminderReceiver extends BroadcastReceiver {
         }
         if (best == Long.MAX_VALUE) return;
 
-        Intent intent = new Intent(base).putExtra(EXTRA_FOLLOW_UP, bestIsFollowUp);
-        PendingIntent pi = PendingIntent.getBroadcast(ctx, 0, intent, flags);
+        Intent intent = new Intent(base).putExtra(EXTRA_FOLLOW_UP, bestIsFollowUp)
+                .putExtra(EXTRA_SLOT, slot);
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, slot, intent, flags);
         // Alarme non exacte (pas de permission SCHEDULE_EXACT_ALARM nécessaire),
         // mais délivrée même en mode Doze.
         if (Build.VERSION.SDK_INT >= 23) {
@@ -121,7 +142,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         }
     }
 
-    private static void notify(Context ctx, String title, String text) {
+    private static void notify(Context ctx, int slot, String title, String text) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -140,6 +161,6 @@ public class ReminderReceiver extends BroadcastReceiver {
                 .setContentText(text)
                 .setContentIntent(content)
                 .setAutoCancel(true);
-        nm.notify(1001, b.build());
+        nm.notify(1001 + slot, b.build());
     }
 }

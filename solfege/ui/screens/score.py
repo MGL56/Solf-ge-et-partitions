@@ -874,7 +874,11 @@ class ScoreScreen(Screen):
             app().library.delete(row["id"])
             app().go_back()
 
-        confirm("Supprimer la partition ?", f"« {row['title']} » sera retirée de ce téléphone.",
+        text = f"« {row['title']} » sera retirée de ce téléphone."
+        if (row["origin"] or "").startswith(lib.PIECE):
+            text = ("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
+                    "« Morceaux à apprendre ».")
+        confirm("Supprimer la partition ?", text,
                 [("Supprimer", do, True), ("Annuler", None, False)])
 
 

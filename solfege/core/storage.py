@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS scores (
     audio_status TEXT,
     audio_job TEXT,
     audio_error TEXT,
-    audio_tempo INTEGER
+    audio_tempo INTEGER,
+    origin TEXT
 );
 CREATE TABLE IF NOT EXISTS scale_log (
     id INTEGER PRIMARY KEY,
@@ -148,8 +149,8 @@ class Storage:
         columns = {r["name"] for r in self.db.execute("PRAGMA table_info(scores)")}
         for name, decl in (("has_audio", "INTEGER NOT NULL DEFAULT 0"), ("audio_status", "TEXT"),
                            ("audio_job", "TEXT"), ("audio_error", "TEXT"),
-                           ("audio_tempo", "INTEGER")):
-            if name not in columns:  # bases créées avant l'audio MuseScore
+                           ("audio_tempo", "INTEGER"), ("origin", "TEXT")):
+            if name not in columns:  # bases créées avant l'audio MuseScore, puis avant ``origin``
                 with self.db:
                     self.db.execute(f"ALTER TABLE scores ADD COLUMN {name} {decl}")
         self._migrate_passages()
@@ -272,10 +273,11 @@ class Storage:
             return f" AND mode NOT IN ({','.join('?' * len(PRACTICE_MODES))})", PRACTICE_MODES
         return " AND mode = ?", (kind,)
 
-    def minutes_by_day(self) -> dict[str, float]:
+    def minutes_by_day(self, kind: Optional[str] = None) -> dict[str, float]:
+        where, params = self._kind(kind)
         rows = self.db.execute(
-            "SELECT day, SUM(duration_s) / 60.0 AS minutes FROM sessions GROUP BY day"
-        )
+            f"SELECT day, SUM(duration_s) / 60.0 AS minutes FROM sessions WHERE 1{where} "
+            "GROUP BY day", params)
         return {r["day"]: r["minutes"] for r in rows}
 
     def daily_series(self, days: Optional[int] = 30, today: Optional[date] = None,

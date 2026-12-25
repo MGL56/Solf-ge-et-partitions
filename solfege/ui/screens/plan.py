@@ -4,30 +4,73 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
 from ...core import planning
+from ...core.pieces import passages_per_session, programme
 from ...core.planning import DAY_NAMES, PracticePlan
+from ...core.practice import PIECE
+from ...core.storage import SOLFEGE
 from ...platform import reminders
 from .. import theme
-from ..widgets import Card, DotRow, Segmented, Stepper, SwitchRow, app
+from ..widgets import (
+    Card, DotRow, HandsIcon, Segmented, Stepper, SwitchRow, app, confirm, primary, secondary,
+)
 from .base import ScrollScreen, label, section
 from .home import week_dots
+from .pieces import TapCard, chevron, open_book, passage_title, text_column
 
 FOLLOW_UPS = [(60, "1 h après"), (120, "2 h après"), (180, "3 h après")]
 
 
+TABS = [(SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
+SESSIONS = 3  # séances détaillées dans le programme
+
+
+def day_title(day, today):
+    days = (day - today).days
+    if days < 2:
+        return ("Aujourd'hui", "Demain")[days]
+    return DAY_NAMES[day.weekday()] + (f" {day.day}" if days >= 7 else "")
+
+
 class PlanScreen(ScrollScreen):
+    """Deux plannings indépendants : le solfège, et les morceaux si on en crée un."""
+
     title = "Planning"
 
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.tab = Segmented(options=TABS, value=SOLFEGE)
+        self.tab.bind(value=self._tab_changed)
+
+    @property
+    def pieces(self):
+        return self.tab.value == PIECE
+
     def on_pre_enter(self, *_):
-        self.plan = PracticePlan.from_dict(app().plan.to_dict())
         self.build()
 
+    def _tab_changed(self, *_):
+        self.build()
+        self.scroll.scroll_y = 1
+
     def build(self):
-        p = self.plan
+        stored = app().piece_plan if self.pieces else app().plan
+        p = self.plan = PracticePlan.from_dict(stored.to_dict())
         c = self.content
         c.clear_widgets()
+        c.add_widget(self.tab)
+        if self.pieces and not p.since:
+            self._build_intro()
+            return
+        self.program = None
+        if self.pieces:
+            self.program = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
+            self.program.bind(minimum_height=self.program.setter("height"))
+            c.add_widget(self.program)
 
         card = Card()
-        card.add_widget(label("Fixez vos jours de séance et un objectif : l'appli vous le rappelle "
+        card.add_widget(label("Vos jours au piano et un objectif : le temps passé sur vos morceaux "
+                              "compte ici, à part du solfège." if self.pieces else
+                              "Fixez vos jours de séance et un objectif : l'appli vous le rappelle "
                               "et suit si vous le respectez.", size="13sp", color=theme.MUTED))
         enabled = SwitchRow("Rappels activés", "Notification à l'heure choisie, les jours prévus",
                             active=p.enabled)
@@ -78,20 +121,96 @@ class PlanScreen(ScrollScreen):
                               "séance trop courte · rouge : séance manquée · bleu : à faire",
                               size="12sp", color=theme.MUTED))
         c.add_widget(card)
+        if self.pieces:
+            c.add_widget(secondary("Supprimer ce planning", self._remove, height=dp(46), fg=theme.BAD))
         self._refresh_status()
 
+    # ------------------------------------------------------------ morceaux
+    def _build_intro(self):
+        card = Card()
+        card.add_widget(label("Un planning pour vos morceaux", size="17sp", bold=True))
+        card.add_widget(label("Choisissez vos jours au piano. L'appli prépare le programme de chaque "
+                              "séance (quel passage, quelle main) et vous le rappelle à l'heure "
+                              "choisie. Le planning du solfège ne change pas.",
+                              size="14sp", color=theme.MUTED))
+        card.add_widget(primary("Créer mon planning", self._create, height=dp(52)))
+        self.content.add_widget(card)
+
+    def _create(self):
+        a = app()
+        plan = PracticePlan.for_pieces(date.today())
+        if a.storage.get("piece_plan"):  # planning supprimé puis recréé : mêmes réglages
+            plan = PracticePlan.from_dict({**a.piece_plan.to_dict(), "since": plan.since})
+        if plan.enabled:
+            reminders.request_notification_permission()
+        a.save_piece_plan(plan)
+        self._tab_changed()
+
+    def _remove(self):
+        def do():
+            self.plan.since = ""
+            app().save_piece_plan(self.plan)
+            self._tab_changed()
+        confirm("Supprimer ce planning ?", "Vos morceaux et leur avancement restent. Le temps passé "
+                "au piano comptera de nouveau avec le solfège.",
+                [("Supprimer", do, True), ("Annuler", None, False)])
+
+    def _fill_program(self, minutes, today):
+        """Passages prévus aux prochaines séances, si chacun est réussi."""
+        a = app()
+        box = self.program
+        box.clear_widgets()
+        book = open_book()
+        titles = {p["score_id"]: p["title"] for p in book.pieces()}
+        if not titles:
+            card = Card()
+            card.add_widget(label("Choisissez un morceau à apprendre : le programme de vos séances "
+                                  "s'affichera ici.", size="14sp", color=theme.MUTED))
+            card.add_widget(primary("Choisir un morceau", lambda: a.go("pieces"), height=dp(48)))
+            box.add_widget(card)
+            return
+        days = planning.next_days(self.plan, minutes, today, SESSIONS)
+        rows = programme(book.tracks(), days, passages_per_session(self.plan.goal_minutes))
+        for day, tracks in rows:
+            if not tracks:
+                continue
+            box.add_widget(section(day_title(day, today)))
+            for t in tracks:
+                box.add_widget(self._program_row(t, titles[t["score_id"]]))
+        if box.children:
+            box.add_widget(label("Le programme s'adapte à vos réussites et à vos difficultés.",
+                                 size="12sp", color=theme.MUTED))
+
+    @staticmethod
+    def _program_row(t, title):
+        card = TapCard(lambda: app().open_passage(t["id"], t["hand"]), orientation="horizontal",
+                       padding=(dp(14), dp(10)), spacing=dp(12))
+        card.add_widget(HandsIcon(28, hand=t["hand"], pos_hint={"center_y": 0.5}))
+        card.add_widget(text_column(
+            label(passage_title(t, app().load_score(t["score_id"])), size="15sp", bold=True),
+            label(title, size="13sp", color=theme.MUTED)))
+        card.add_widget(chevron())
+        return card
+
+    # ------------------------------------------------------------- réglages
     def _set(self, **changes):
         for k, v in changes.items():
             setattr(self.plan, k, v)
         if changes.get("enabled"):
             reminders.request_notification_permission()
-        app().save_plan(self.plan)
+        if self.pieces:
+            app().save_piece_plan(self.plan)
+        else:
+            app().save_plan(self.plan)
         self._refresh_status()
 
     def _refresh_status(self):
         p = self.plan
         today = date.today()
-        minutes = app().storage.minutes_by_day()
+        minutes = (app().storage.minutes_by_day(PIECE) if self.pieces else
+                   app().solfege_minutes())
+        if self.pieces:
+            self._fill_program(minutes, today)
         self.week.dots = week_dots(planning.week_statuses(p, minutes, today))
         streak = planning.streak(p, minutes, today)
         comp = planning.compliance(p, minutes, today)

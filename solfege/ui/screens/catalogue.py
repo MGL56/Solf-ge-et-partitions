@@ -7,6 +7,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 
 from ...core.catalogue import LEVELS
+from ...core.library import EXAMPLE
 from ...core.musicxml import ScoreError
 from .. import theme
 from ..widgets import Card, app, confirm, secondary
@@ -58,8 +59,14 @@ class CatalogueScreen(ScrollScreen):
             for piece in pieces:
                 detail = f"{piece['composer']} · {piece['measures']} mesures"
                 if piece["id"] in opened:
-                    detail += "\nDans mes partitions"
+                    detail += "\nDéjà ouvert"
                 c.add_widget(LinkCard(piece["title"], detail, lambda p=piece: self._open(p)))
+        examples = [r for r in a.library.split_scores()[1] if r["origin"].startswith(EXAMPLE)]
+        if examples:
+            c.add_widget(section("Exemple"))
+        for row in examples:
+            c.add_widget(LinkCard(row["title"], f"{row['measures']} mesures",
+                                  lambda s=row["id"]: a.open_score(s)))
 
     def _open(self, piece):
         a = app()

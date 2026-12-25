@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ly2xml  # noqa: E402
 
 CATALOGUE = Catalogue(os.path.join(ROOT, "assets", "catalogue"))
+EXAMPLES = os.path.join(ROOT, "assets", "examples")
 
 
 def test_catalogue_is_complete():
@@ -58,6 +59,55 @@ def test_open_adds_to_library_once(tmp_path):
     lib.delete(score_id)
     assert CATALOGUE.in_library(lib) == {}
     assert lib.get(CATALOGUE.open(lib, piece))
+
+
+def _titles(library):
+    return tuple(sorted(r["title"] for r in rows) for rows in library.split_scores())
+
+
+def test_provided_scores_stay_apart(tmp_path):
+    lib = Library(Storage(), str(tmp_path / "scores"))
+    example, = lib.install_examples(EXAMPLES)
+    piece = CATALOGUE.pieces[0]
+    opened = CATALOGUE.open(lib, piece)
+    lib.import_musicxml(CATALOGUE.path(CATALOGUE.pieces[1]), "Importée")
+    lib.duplicate(opened)
+    provided = sorted([lib.get(example)["title"], piece["title"]])
+    assert _titles(lib) == ([piece["title"] + " (copie)", "Importée"], provided)
+
+
+def test_import_does_not_replace_deleted_piece(tmp_path):
+    lib = Library(Storage(), str(tmp_path / "scores"))
+    piece = CATALOGUE.pieces[0]
+    lib.delete(CATALOGUE.open(lib, piece))
+    lib.import_musicxml(CATALOGUE.path(CATALOGUE.pieces[1]), "Importée")  # reprend le numéro
+    assert CATALOGUE.in_library(lib) == {}
+
+
+def test_scores_opened_before_origin_are_sorted_once(tmp_path):
+    path = str(tmp_path / "solfege.db")
+    storage = Storage(path)
+    lib = Library(storage, str(tmp_path / "scores"))
+    example, = lib.install_examples(EXAMPLES)
+    first, second, third = CATALOGUE.pieces[:3]
+    kept, edited = CATALOGUE.open(lib, first), CATALOGUE.open(lib, second)
+    with open(CATALOGUE.path(third), "rb") as f:
+        lib.save_edit(edited, f.read())
+    lib.rename(kept, "Mon titre")
+    lib.duplicate(example)
+    mine = lib.import_musicxml(CATALOGUE.path(first), "Importée")
+    storage.set("catalogue_scores", {first["id"]: kept, second["id"]: edited, third["id"]: mine})
+    with storage.db:  # base d'avant la colonne
+        storage.db.execute("ALTER TABLE scores DROP COLUMN origin")
+    storage.close()
+
+    lib = Library(Storage(path), str(tmp_path / "scores"))
+    CATALOGUE.sort_existing(lib, EXAMPLES)
+    assert CATALOGUE.in_library(lib) == {first["id"]: kept, second["id"]: edited}
+    assert {r["id"] for r in lib.split_scores()[1]} == {example, kept, edited}
+    copy = lib.duplicate(example)
+    CATALOGUE.sort_existing(lib, EXAMPLES)  # au démarrage suivant, une copie reste à l'utilisateur
+    assert copy in {r["id"] for r in lib.split_scores()[0]}
 
 
 # --------------------------------------------------------------- conversion

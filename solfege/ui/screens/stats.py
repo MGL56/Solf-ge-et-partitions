@@ -209,10 +209,14 @@ class StatsScreen(ScrollScreen):
         tot = st.totals(self.days)
         self.t_time.set(minutes_text(tot["minutes"]))
         self.t_sessions.set(str(tot["sessions"]))
-        minutes = st.minutes_by_day()
-        self.t_streak.set(count_text(planning.streak(a.plan, minutes, today), "séance"))
-        self.t_compliance.set(percent(planning.compliance(a.plan, minutes, today)))
-        self.minutes_chart.goal = a.plan.goal_minutes
+        minutes = a.solfege_minutes()
+        where = " solfège" if a.piece_plan.since else ""
+        self.t_streak.set(count_text(planning.streak(a.plan, minutes, today), "séance"),
+                          "série en cours" + where)
+        self.t_compliance.set(percent(planning.compliance(a.plan, minutes, today)),
+                              f"planning{where or ' respecté'} (4 sem.)")
+        # Avec deux plannings, l'objectif du solfège ne vaut pas pour le temps total.
+        self.minutes_chart.goal = None if where else a.plan.goal_minutes
         self.minutes_chart.data = self._chart_data(
             {d["day"]: d["minutes"] for d in st.daily_series(self.days)}, lambda v: f"{v:.0f} min", 0)
 
@@ -291,7 +295,9 @@ class StatsScreen(ScrollScreen):
                 (minutes_text(tot["minutes"]), str(tot["sessions"]), f"{ready} sur {len(played)}",
                  percent(book.stats(since=since)["accuracy"]))):
             tile.set(value)
-        chart = BarChart(fmt=lambda v: f"{v:.0f}")
+        plan = a.piece_plan
+        chart = BarChart(fmt=lambda v: f"{v:.0f}", goal_label="obj.",
+                         goal=plan.goal_minutes if plan.since else None)
         chart.data = self._chart_data(
             {d["day"]: d["minutes"] for d in a.storage.daily_series(self.days, kind=PIECE)},
             lambda v: f"{v:.0f} min", 0)

@@ -1,5 +1,6 @@
-"""Bibliothèque de partitions : import de photos ou d'un PDF (convertis sur
-le téléphone ou par un serveur) ou d'un MusicXML, suivi des conversions, ouverture d'une partition."""
+"""Partitions de l'utilisateur (celles fournies avec l'appli sont dans catalogue.py) :
+import de photos ou d'un PDF (convertis sur le téléphone ou par un serveur) ou d'un
+MusicXML, suivi des conversions, ouverture d'une partition."""
 from __future__ import annotations
 
 import os
@@ -102,8 +103,8 @@ class LibraryScreen(ScrollScreen):
         self.set_footer(row)
         link = BoxLayout(size_hint_y=None, padding=(dp(16), dp(4), dp(16), dp(12)))
         link.bind(minimum_height=link.setter("height"))
-        link.add_widget(LinkCard("Morceaux à apprendre", "29 morceaux libres, du plus simple "
-                                 "au plus difficile", lambda: app().go("catalogue")))
+        link.add_widget(LinkCard("Morceaux à apprendre", "29 morceaux fournis avec l'appli, "
+                                 "classés par niveau", lambda: app().go("catalogue")))
         column = self.topbar.parent
         column.add_widget(link, index=column.children.index(self.topbar))
 
@@ -114,16 +115,17 @@ class LibraryScreen(ScrollScreen):
         a = app()
         c = self.content
         c.clear_widgets()
-        rows = a.library.scores()
+        rows, _provided = a.library.split_scores()
         if not rows:
             c.add_widget(label(
-                "Aucune partition pour l'instant. Photographiez une partition imprimée "
+                "Aucune partition importée pour l'instant. Photographiez une partition imprimée "
                 "(pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
                 "que vous pouvez écouter ici. " + (
                     "Tout se passe sur le téléphone, sans connexion après le premier scan."
                     if a.reads_on_phone() else
                     "Cette conversion demande un serveur, à régler avec l'engrenage, en haut à "
-                    "droite. Un fichier MusicXML s'importe et s'écoute sans serveur."), size="14sp", color=theme.MUTED))
+                    "droite. Un fichier MusicXML s'importe et s'écoute sans serveur."),
+                size="14sp", color=theme.MUTED))
         for row in rows:
             c.add_widget(ScoreCard(row, self._open, self._rename))
 
