@@ -301,6 +301,8 @@ mais pas forcément fusionnée.
 - **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
 - **Nouvel APK installé** : il remplace le code téléchargé.
+- **Version en cours** : la carte Mode test affiche la date, la branche et le commit de l'APK
+  installé, et le code utilisé.
 - **Il faut un nouvel APK** quand `android_src/`, `recipes/`, `p4a_hook.py` ou `buildozer.spec`
   changent (hors version, icônes et listes de fichiers `source.*`). L'appli le signale et ouvre la page de compilation.
 
