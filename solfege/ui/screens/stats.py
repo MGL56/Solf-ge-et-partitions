@@ -435,7 +435,7 @@ class StatsScreen(ScrollScreen):
             elif s["config"].get("melodic"):
                 title = f"Groupes · {title}"
             if s["config"].get("path"):
-                title = f"Parcours · niveau {s['config'].get('level', 0) + 1}"
+                title = f"Parcours · étape {s['config'].get('level', 0) + 1}"
             if s["config"].get("task") == WRITE:
                 title = f"Écriture · {title}"
             left.add_widget(label(title, size="14sp", bold=True, height=dp(20)))

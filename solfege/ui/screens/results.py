@@ -7,13 +7,19 @@ from kivy.uix.gridlayout import GridLayout
 from ...core.exercise import (
     CHORDS, CONTENT_TITLES, EAR, INTERVAL_SHORT, INTERVALS, MODE_TITLES, NOTES, TASK_TITLES, TEMPO,
 )
+from ...core import levels
+from ...core.journey import FAST, SHAKY, STEADY
 from ...core.mastery import diagnose, note_mastery
 from ...core.path import answers_task, level_notes, level_progress, track_for
 from ...core.notes import position_range, staff_position
 from .. import theme
 from ..staff import StaffItem, StaffView
-from ..widgets import Card, StatTile, app, primary, secondary
+from ..widgets import Card, LevelBar, StatTile, app, primary, secondary
 from .base import ScrollScreen, fmt_duration, label, section
+from .journey import open_journey, start_next
+
+VERDICTS = {FAST: ("Vite et juste", theme.GOOD), STEADY: ("C'est juste", theme.ACCENT),
+            SHAKY: ("À consolider", theme.WARN)}
 
 END_REASONS = {
     "time": "Temps écoulé",
@@ -28,6 +34,7 @@ class ResultsScreen(ScrollScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
+        self.outcome = None
         self._footer(False)
 
     def _footer(self, in_path):
@@ -36,6 +43,13 @@ class ResultsScreen(ScrollScreen):
             buttons.add_widget(secondary("Recommencer", self.retry, height=dp(52)))
             buttons.add_widget(primary("Suite de la séance", lambda: app().back_to_daily(),
                                        height=dp(52)))
+            self.set_footer(buttons)
+            return
+        if self.outcome:
+            subject = levels.SUBJECT_OF[self.outcome.goal]
+            buttons.add_widget(secondary("Mon parcours", lambda: app().back_to_journey(),
+                                         height=dp(52)))
+            buttons.add_widget(primary("Étape suivante", lambda: start_next(subject), height=dp(52)))
             self.set_footer(buttons)
             return
         if in_path:  # retour au parcours pour voir la progression ou passer au niveau suivant
@@ -47,8 +61,8 @@ class ResultsScreen(ScrollScreen):
         buttons.add_widget(primary("Recommencer", self.retry, height=dp(52)))
         self.set_footer(buttons)
 
-    def open(self, summary, best_before=None, goal_reached_now=False, unlocked=()):
-        self.summary = summary
+    def open(self, summary, best_before=None, goal_reached_now=False, unlocked=(), outcome=None):
+        self.summary, self.outcome = summary, outcome
         c = self.content
         c.clear_widgets()
         naming = app().naming
@@ -66,7 +80,7 @@ class ResultsScreen(ScrollScreen):
         if path_key:
             level = summary.config.get("level", 0)
             track = track_for(path_key, summary.config["octaves"])
-            kind = f"Parcours {track.title.lower()} · niveau {level + 1}"
+            kind = f"Parcours {track.title.lower()} · étape {level + 1}"
         head.add_widget(label(f"{task} · {kind} · {END_REASONS[summary.end_reason]}",
                               size="13sp", color=theme.MUTED, halign="center"))
         if summary.mode == TEMPO:
@@ -81,14 +95,14 @@ class ResultsScreen(ScrollScreen):
         if summary.mode == TEMPO and best_before is not None and summary.score > best_before:
             head.add_widget(label(f"Nouveau record ! (précédent : {best_before})", size="15sp",
                                   color=theme.GOOD, bold=True, halign="center"))
-        for key, index in unlocked:
+        for key, index in () if outcome else unlocked:  # le parcours le dit mieux, plus bas
             track = track_for(key, summary.config["octaves"])
             if index >= len(track.levels):
                 text = f"Parcours {track.title.lower()} terminé !"
             else:
-                text = f"Niveau débloqué : {track.title} · {track.levels[index].title}"
+                text = f"Étape débloquée : {track.title} · {track.levels[index].title}"
             head.add_widget(label(text, size="15sp", color=theme.GOOD, bold=True, halign="center"))
-        if path_key and not unlocked:
+        if path_key and not unlocked and not outcome:
             track = track_for(path_key, summary.config["octaves"])
             level = summary.config.get("level", 0)
             mastery = note_mastery(app().storage.answer_rows(task=answers_task(summary.config)))
@@ -101,6 +115,8 @@ class ResultsScreen(ScrollScreen):
             head.add_widget(label("Objectif du jour atteint", size="15sp", color=theme.GOOD,
                                   bold=True, halign="center"))
         c.add_widget(head)
+        if outcome:
+            c.add_widget(self._outcome_card(outcome))
 
         grid = GridLayout(cols=2, spacing=dp(10), size_hint_y=None)
         grid.bind(minimum_height=grid.setter("height"))
@@ -171,6 +187,20 @@ class ResultsScreen(ScrollScreen):
                 card.add_widget(label(tip.message, size="13sp", color=theme.WARN))
             c.add_widget(card)
         self.scroll.scroll_y = 1
+
+    @staticmethod
+    def _outcome_card(outcome):
+        """Ce que l'exercice change dans « Mon parcours »."""
+        title, color = VERDICTS[outcome.verdict]
+        card = Card(spacing=dp(6))
+        card.add_widget(label(title, size="19sp", bold=True, color=color))
+        card.add_widget(label(outcome.text, size="14sp"))
+        subject = levels.SUBJECT_OF[outcome.goal]
+        state = open_journey().states[subject]
+        card.add_widget(LevelBar(value=state.share, color=theme.GOOD))
+        card.add_widget(label(f"Niveau {state.number} · {state.title} : {int(state.share * 100)} %",
+                              size="13sp", color=theme.MUTED))
+        return card
 
     def back_to_path(self):
         a = app()

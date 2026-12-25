@@ -102,6 +102,7 @@ class ExerciseConfig:
     score_order: int = 0  # partition : 0 au hasard, 1 main droite / 2 main gauche dans l'ordre
     path: str = ""  # parcours : piste (voir path.TRACKS), vide hors parcours
     level: int = 0  # parcours : niveau travaillé
+    goal: str = ""  # « Mon parcours » : objectif travaillé (voir levels.GOALS)
     focus: tuple = ()  # notes à renforcer (clé, degré) : elles et leurs voisines seulement
 
     def to_dict(self) -> dict:

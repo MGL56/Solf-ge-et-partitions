@@ -1,48 +1,25 @@
 """Séance guidée du jour : le temps disponible réparti entre quelques étapes.
 
-Un débutant commence par une leçon de théorie et le parcours par notes repères ; le rythme et
-les gammes s'ajoutent quand les leçons correspondantes sont acquises (``beginner_steps``).
+Elle a deux parties, solfège et piano, qui se lancent l'une sans l'autre. Leurs étapes sont les
+prochaines du parcours (voir ``journey.py``), et des révisions quand il est terminé.
 
 La séance est recomposée tant qu'elle n'est pas commencée, puis figée jusqu'au lendemain
 (``session`` est un dictionnaire enregistré tel quel dans les réglages).
 """
 from __future__ import annotations
 
-from typing import Collection, Iterable, Optional
+from typing import Iterable, Optional
 
 LESSON, WARMUP, NOTES, RHYTHM, PASSAGE = "lesson", "warmup", "notes", "rhythm", "passage"
-BEGINNER, READER = "beginner", "reader"  # la personne débute, ou lit déjà les notes
+SOLFEGE, PIANO = "solfege", "piano"
+PARTS = {SOLFEGE: (LESSON, NOTES, RHYTHM), PIANO: (WARMUP, PASSAGE)}
+# Durée totale → nombre d'étapes de solfège, puis de piano.
+STEP_COUNTS = {10: (2, 1), 15: (2, 2), 20: (3, 2), 30: (4, 2)}
 STEP_TITLES = {LESSON: "Leçon", WARMUP: "Échauffement", NOTES: "Notes à renforcer", RHYTHM: "Rythme",
                PASSAGE: "Passage à travailler"}
 SHARES = {LESSON: 4, WARMUP: 3, NOTES: 4, RHYTHM: 3, PASSAGE: 5}
 DURATIONS = (10, 15, 20, 30)
 RHYTHM_PROMOTION = 0.9  # précision à tenir sur deux séances pour monter de niveau
-
-
-RHYTHM_LESSON, SCALE_LESSON = "values", "major"  # leçons à acquérir avant l'étape
-SHORT, LONG = 10, 20  # minutes : trop peu pour cinq étapes ; assez pour deux leçons et deux exercices
-
-
-def beginner_steps(total: int, lessons: int, acquired: Collection[str], rhythm: bool = False,
-                   scales: bool = False) -> list[str]:
-    """Étapes d'un débutant, dans l'ordre, sans le passage. ``lessons`` : leçons qu'il reste à
-    apprendre ; ``rhythm`` et ``scales`` : déjà pratiqués, donc gardés sans attendre la leçon."""
-    rhythm = rhythm or RHYTHM_LESSON in acquired
-    scales = scales or SCALE_LESSON in acquired
-    if not rhythm and not scales and lessons >= 2:
-        # Tout début : peu d'exercices possibles, donc deux leçons plutôt que de longues
-        # minutes sur les trois mêmes notes.
-        if total >= LONG:
-            return [LESSON, NOTES, LESSON, NOTES]
-        if total > SHORT:
-            return [LESSON, LESSON, NOTES]
-    steps = [LESSON] if lessons else []
-    if scales and not (lessons and total <= SHORT):
-        steps.append(WARMUP)
-    steps.append(NOTES)
-    if rhythm:
-        steps.append(RHYTHM)
-    return steps
 
 
 def split_minutes(total: int, kinds: Iterable[str]) -> list[int]:
@@ -69,8 +46,17 @@ def started(session: Optional[dict]) -> bool:
     return bool(session) and any(s["done"] for s in session["steps"])
 
 
-def next_step(session: dict) -> Optional[int]:
-    return next((i for i, s in enumerate(session["steps"]) if not s["done"]), None)
+def part_steps(session: dict, part: str) -> list[tuple[int, dict]]:
+    """``(index, étape)`` d'une partie de la séance."""
+    return [(i, s) for i, s in enumerate(session["steps"]) if s["kind"] in PARTS[part]]
+
+
+def part_minutes(session: dict, part: str) -> int:
+    return sum(s["minutes"] for _, s in part_steps(session, part))
+
+
+def next_step(session: dict, part: str) -> Optional[int]:
+    return next((i for i, s in part_steps(session, part) if not s["done"]), None)
 
 
 def rhythm_measures(minutes: int, bpm: int) -> int:

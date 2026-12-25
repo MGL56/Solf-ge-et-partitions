@@ -54,7 +54,7 @@ class ScalesScreen(ScrollScreen):
         card.add_widget(primary("Travailler", lambda: a.open_scale(item.key), height=dp(50)))
         c.add_widget(card)
 
-        c.add_widget(section("Niveau"))
+        c.add_widget(section("Difficulté"))
         seg = Segmented(options=[(i, str(i + 1)) for i in range(LEVEL_COUNT)], value=self.level)
         seg.bind(value=self._set_level)
         c.add_widget(seg)
@@ -118,13 +118,15 @@ class ScalePlayScreen(PracticeScreen):
         for w in (self.info, self.music, options):
             self.content.add_widget(w)
 
-    def open(self, key, minutes=0):
+    def open(self, key, minutes=0, hands=None, octaves=None, bpm=None):
+        """``hands``, ``octaves`` et ``bpm`` : conseillés par le parcours, sinon comme la dernière
+        fois."""
         self.item = BY_KEY[key]
         self.begin(self.item.title(app().naming), minutes)
         state = ScaleLog(app().storage).state(key)
-        self.tempo.value = state["bpm"] if state else 60
-        self.hand_choice.value = state["hands"] if state else RIGHT
-        self.octave_choice.value = state["octaves"] if state else 1
+        self.tempo.value = bpm or (state["bpm"] if state else 60)
+        self.hand_choice.value = hands or (state["hands"] if state else RIGHT)
+        self.octave_choice.value = octaves or (state["octaves"] if state else 1)
         self.build()
 
     def _changed(self, *_):

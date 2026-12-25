@@ -120,7 +120,7 @@ class ExercisesScreen(ScrollScreen):
         c.add_widget(self.task_choice)
         c.add_widget(link_card(
             "path", "Apprendre les notes",
-            "Niveau par niveau, à partir de notes repères.",
+            "Étape par étape, à partir de notes repères.",
             lambda: app().open_path(self.task_choice.value)))
         # Les cartes sont créées une fois pour toutes : passer de Lecture à Écriture ne fait
         # que changer leurs textes (le défilement est grisé en écriture).
