@@ -938,6 +938,8 @@ MODE_ICONS = {
     "help": ("\ue63a", "\ue63b", theme.ACCENT, theme.ACCENT_SOFT),  # bouée
     "idea": ("\ue2dc", "\ue2dd", theme.OCHRE, theme.OCHRE_SOFT),  # ampoule
     "problem": ("\ue4e2", "\ue4e3", theme.PLUM, theme.PLUM_SOFT),  # point d'exclamation
+    "photo": ("\ue10e", "\ue10f", theme.ACCENT, theme.ACCENT_SOFT),  # appareil photo
+    "file": ("\ue61e", "\ue61f", theme.TEAL, theme.TEAL_SOFT),  # fichier à importer
     "question": ("\ue3e8", "\ue3eb", theme.TEAL, theme.TEAL_SOFT),  # point d'interrogation
 }
 

@@ -36,6 +36,7 @@ RENDERS = ("score.mscz", "score.ogg", "score.mpos", "audio")  # tirés de la par
 EXAMPLE, PIECE = "example:", "catalogue:"
 UNKNOWN_TEMPO = 0  # audio d'un ancien serveur, tempo non communiqué
 MAX_PHOTOS = 20  # comme le serveur
+PDF, PHOTOS, SCORE = "pdf", "photos", "score"  # fichiers à importer (``import_kind``)
 PHOTO_TYPES = ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
 POLL_SECONDS = 1.0
 ON_PHONE = "telephone"  # à la place du numéro de travail : lecture sur l'appareil
@@ -309,13 +310,15 @@ class Library:
         except (OSError, TypeError):
             return None
 
-    def import_musicxml(self, path: str, title: Optional[str] = None) -> int:
-        """Importe un .mxl/.musicxml ; lève ``ScoreError`` s'il est illisible."""
+    def import_musicxml(self, path: str, title: Optional[str] = None,
+                        filename: Optional[str] = None) -> int:
+        """Importe un .mxl/.musicxml ; lève ``ScoreError`` s'il est illisible.
+        ``filename`` donne le titre si la partition n'en contient pas."""
         with open(path, "rb") as f:
             data = f.read()
         score = musicxml.parse(data)  # valide avant d'enregistrer
         ext = ".mxl" if data[:2] == b"PK" else ".musicxml"
-        name = title or score.title or _stem(path)
+        name = title or score.title or _stem(filename or path)
         score_id = self._insert(name, READY)
         dest = os.path.join(self.folder(score_id), "score" + ext)
         with open(dest, "wb") as f:
@@ -641,6 +644,27 @@ class Library:
                 self.update(score_id, audio_status=FAILED, audio_error=str(exc), audio_job=None,
                             audio_tempo=None)
         on_change()
+
+
+def import_kind(paths: list[str]) -> str:
+    """Nature des fichiers choisis, d'après leur contenu : ``PDF``, ``PHOTOS`` ou ``SCORE``
+    (MusicXML, vérifié à l'import). Lève ``OmrError`` s'ils ne vont pas ensemble."""
+    kinds = set()
+    for path in paths:
+        with open(path, "rb") as f:
+            head = f.read(12)
+        if head.startswith(b"%PDF-"):
+            kinds.add(PDF)
+        elif any(head.startswith(magic) for magic, _ext in PHOTO_TYPES):
+            kinds.add(PHOTOS)
+        elif head[4:8] == b"ftyp" or head[8:12] == b"WEBP" or head.startswith((b"GIF8", b"BM")):
+            raise OmrError("Format de photo non pris en charge (JPEG ou PNG seulement)")
+        else:
+            kinds.add(SCORE)
+    if len(paths) > 1 and kinds != {PHOTOS}:
+        raise OmrError("Choisissez un seul PDF ou MusicXML à la fois. "
+                       "Seules les photos s'importent à plusieurs, une par page.")
+    return kinds.pop()
 
 
 def _stem(path: str) -> str:

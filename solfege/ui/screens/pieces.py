@@ -233,7 +233,7 @@ class PiecesScreen(ScrollScreen):
         mine, provided = ([r for r in rows if r["id"] not in known and r["status"] == READY]
                           for rows in a.library.split_scores())
         self._choices("Commencer une de mes partitions", mine)
-        c.add_widget(secondary("Importer une partition", lambda: a.go("library"), height=dp(46)))
+        c.add_widget(secondary("Ajouter une partition", lambda: a.go("library"), height=dp(46)))
         self._choices("Commencer un morceau fourni", provided)
 
     def tour_targets(self):
