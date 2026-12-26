@@ -11,7 +11,7 @@ import random
 from datetime import date, datetime, time, timedelta
 
 from solfege.core import exercise as ex
-from solfege.core import theory
+from solfege.core import levels, theory, tour
 from solfege.core.listening import PlayJudge
 from solfege.core.notes import BASS, TREBLE, NoteGenerator
 from solfege.core.pieces import BOTH, LEFT, RIGHT, Notebook, hand_measures, written_tempo
@@ -69,7 +69,7 @@ def fill(app):
         for clefs, mode in (((TREBLE,), ex.TIMED), ((BASS,), ex.COUNT)):
             config = ex.ExerciseConfig(mode=mode, clefs=clefs, octaves=2, duration_s=900,
                                        note_count=250)
-            app.storage.save_session(_play(config, rng, skill, rng.randint(150, 180)), start)
+            app.storage.save_session(_play(config, rng, skill, rng.randint(210, 240)), start)
             start += timedelta(minutes=5)
         if back % 3 == 0:
             _practise(app, SCALE, "Gamme de Sol majeur", day, rng.randint(3, 5))
@@ -104,6 +104,11 @@ def fill(app):
     progress = theory.Progress(app.storage)
     for lesson in list(theory.BY_ID.values())[:4]:
         progress.record(lesson.id, 5)
+    # Ni visite guidée ni annonce de niveau par-dessus les captures.
+    app.settings_set(tour.SETTING, list(tour.TOURS))
+    if app.tours.overlay:
+        app.tours.overlay.close()
+    levels.take_news(app.storage, levels.evaluate(app.storage, app.catalogue.pieces))
 
 
 # --------------------------------------------------------------------- écrans préparés
@@ -129,6 +134,10 @@ def show(app, screen, arg):
     elif screen == "home":
         app.go("home")
         app.sm.get_screen("home").refresh()  # déjà affiché avant le suivi d'exemple
+    elif screen == "tour":  # visite guidée de l'accueil, à l'étape N
+        show(app, "home", "")
+        app.tours.start("home")
+        app.tours.overlay._change(int(arg or 0))
     elif screen == "results":
         config = ex.ExerciseConfig(page_size=8, duration_s=120)
         summary = _play(config, random.Random(4), 0.85, 45)
