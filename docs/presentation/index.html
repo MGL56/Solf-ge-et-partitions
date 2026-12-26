@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clair de Note</title>
-<meta name="claude:search" content="Présentation d'une application Android d'apprentissage de la lecture de notes au piano, en clé de sol et en clé de fa. La page décrit les exercices de lecture, d'écriture, de rythme et d'oreille, le cours de théorie, l'apprentissage d'un morceau, les partitions, les statistiques et le planning, avec des captures d'écran du téléphone. Sorte de fiche produit ou de vitrine d'application de solfège.">
+<meta name="claude:search" content="Présentation d'une application Android d'apprentissage de la lecture de notes au piano, en clé de sol et en clé de fa. La page décrit le parcours par niveaux, les exercices de lecture, d'écriture, de rythme et d'oreille, le cours de théorie, l'apprentissage d'un morceau, les partitions, les statistiques et le planning, avec des captures d'écran du téléphone. Sorte de fiche produit ou de vitrine d'application de solfège.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -105,7 +105,7 @@ footer p{margin:0}
       </ul>
     </div>
     <div class="phones" aria-label="Trois écrans de l'application">
-      <div class="phone"><img src="ecran1.png" alt="Écran d'accueil : morceau à reprendre, objectif du jour, notes à renforcer et rubriques"></div>
+      <div class="phone"><img src="ecran1.png" alt="Écran d'accueil : Mon parcours, objectifs et séance du jour, notes à renforcer et rubriques"></div>
       <div class="phone"><img src="ecran3.png" alt="Exercice en cours : notes sur la portée en clé de sol et clavier de réponse"></div>
       <div class="phone"><img src="ecran14.png" alt="Passage d'un morceau joué au piano : notes justes en vert, une erreur en rouge"></div>
     </div>
@@ -118,7 +118,23 @@ footer p{margin:0}
   </g>
 </svg>
 
-<section class="band" id="lire">
+<section class="band" id="parcours">
+  <div class="wrap two">
+    <div>
+      <h2>Savoir quoi faire ensuite</h2>
+      <p>« Mon parcours » donne un niveau en solfège et un niveau au piano, de 1 à 5. Ils montent sur de vraies réussites : leçons acquises, notes lues sans hésiter, exercices de rapidité, passages et morceaux joués au tempo. La prochaine étape est toujours en haut de l'accueil.</p>
+      <p>L'allure s'adapte. Répondre vite et juste fait avancer plus vite, hésiter fait refaire l'étape, et une erreur ajoute un exercice court sur les notes ratées. Un test permet de passer ce que l'on sait déjà ; un niveau trop simple se saute, et on peut y revenir.</p>
+      <p>Au premier lancement, une visite guidée éclaire et explique chaque partie de l'écran. Elle se passe d'un geste et se revoit depuis l'aide.</p>
+    </div>
+    <div class="shots" tabindex="0" aria-label="Captures du parcours, de l'accueil et de la visite guidée">
+      <figure><div class="phone"><img src="ecran19.png" alt=""></div><figcaption><b>Mon parcours</b>Le niveau en cours, la prochaine étape et celles qui restent.</figcaption></figure>
+      <figure><div class="phone"><img src="ecran1.png" alt=""></div><figcaption><b>Accueil</b>La prochaine étape, la séance du jour et les notes à renforcer.</figcaption></figure>
+      <figure><div class="phone"><img src="ecran20.png" alt=""></div><figcaption><b>Visite guidée</b>Une partie de l'écran éclairée, avec son explication.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="lire">
   <div class="wrap two">
     <div>
       <h2>Lire : voir la note, la jouer</h2>
@@ -130,6 +146,7 @@ footer p{margin:0}
         <li><h3>Survie</h3><p>Sur une pulsation de métronome : un tempo, 1, 2 ou 4 temps par note, un nombre de vies, une accélération en option et un record à battre.</p></li>
       </ul>
       <p style="margin-top:18px">Pour débuter, « Apprendre les notes » part de quelques notes repères et ajoute leurs voisines, niveau par niveau.</p>
+      <p>On peut aussi répondre sur son propre piano : l'appli l'écoute au micro, ou par un câble USB s'il est numérique.</p>
       <ul class="chips">
         <li><b>Intervalles</b> de la seconde à l'octave</li>
         <li><b>Accords</b> de trois notes</li>
@@ -148,7 +165,7 @@ footer p{margin:0}
   </div>
 </section>
 
-<section class="band alt" id="ecrire">
+<section class="band" id="ecrire">
   <div class="wrap write">
     <div>
       <h2>Écrire : lire le nom, poser la note</h2>
@@ -173,11 +190,10 @@ footer p{margin:0}
   </div>
 </section>
 
-<section class="band" id="reglages">
+<section class="band alt" id="reglages">
   <div class="wrap two">
     <div class="shots" tabindex="0" aria-label="Capture de l'écran de réglage">
-      <figure><div class="phone"><img src="ecran2.png" alt=""></div><figcaption><b>Préparer un exercice</b>La portée montre l'étendue choisie : ici Mi4 à Fa5, 9 notes.</figcaption></figure>
-      <figure><div class="phone"><img src="ecran1.png" alt=""></div><figcaption><b>Accueil</b>De quoi reprendre en un geste, les notes à renforcer et la notion du jour.</figcaption></figure>
+      <figure><div class="phone"><img src="ecran2.png" alt=""></div><figcaption><b>Préparer un exercice</b>Répondre à l'écran, au micro ou par câble. La portée montre l'étendue choisie : ici Mi4 à Fa5, 9 notes.</figcaption></figure>
     </div>
     <div>
       <h2>Doser la difficulté</h2>
@@ -198,7 +214,7 @@ footer p{margin:0}
   </div>
 </section>
 
-<section class="band alt" id="theorie">
+<section class="band" id="theorie">
   <div class="wrap two">
     <div>
       <h2>Comprendre : un cours pas à pas</h2>
@@ -218,7 +234,7 @@ footer p{margin:0}
   </div>
 </section>
 
-<section class="band" id="morceau">
+<section class="band alt" id="morceau">
   <div class="wrap two">
     <div class="shots" tabindex="0" aria-label="Captures de l'apprentissage d'un morceau">
       <figure><div class="phone"><img src="ecran15.png" alt=""></div><figcaption><b>Les passages</b>L'avancement de chaque main et la prochaine révision.</figcaption></figure>
@@ -234,7 +250,7 @@ footer p{margin:0}
   </div>
 </section>
 
-<section class="band alt" id="suivi">
+<section class="band" id="suivi">
   <div class="wrap">
     <h2>Suivre les progrès, note par note</h2>
     <p>Après chaque exercice, un bilan donne la précision du premier coup, les notes par minute, le temps de réponse moyen et les notes à revoir, dessinées sur la portée. L'écran Progrès cumule tout cela sur 7, 30 ou 90 jours, en trois onglets : la pratique en général, le solfège, et les morceaux avec leur avancement et les passages à retravailler. La maîtrise de chaque note est affichée à sa place sur la portée, avec un code couleur :</p>
@@ -249,34 +265,37 @@ footer p{margin:0}
       <figure><div class="phone"><img src="ecran7.png" alt=""></div><figcaption><b>Progrès</b>Minutes par jour et répartition du temps.</figcaption></figure>
       <figure><div class="phone"><img src="ecran8.png" alt=""></div><figcaption><b>Maîtrise par note</b>Le pourcentage de réussite sous chaque note.</figcaption></figure>
       <figure><div class="phone"><img src="ecran18.png" alt=""></div><figcaption><b>Morceaux</b>Passages au tempo, notes justes, ce qu'il faut retravailler.</figcaption></figure>
-      <figure><div class="phone"><img src="ecran9.png" alt=""></div><figcaption><b>Planning</b>Jours de séance, heure, objectif, relance si la séance est oubliée.</figcaption></figure>
+      <figure><div class="phone"><img src="ecran9.png" alt=""></div><figcaption><b>Planning</b>Jours de séance, heure, objectif et relance, pour le solfège et pour les morceaux.</figcaption></figure>
     </div>
   </div>
 </section>
 
-<section class="band" id="planning">
+<section class="band alt" id="planning">
   <div class="wrap two">
     <div>
       <h2>Travailler un peu, mais régulièrement</h2>
       <p>On choisit ses jours de séance, une heure et un objectif en minutes. Le téléphone envoie un rappel, puis une relance 1, 2 ou 3 heures plus tard si la séance n'est pas faite.</p>
-      <p>La séance du jour se compose toute seule : 10 à 30 minutes entre une gamme, les notes à renforcer, du rythme et un passage du morceau en cours. Pour un débutant, elle part de zéro, avec des leçons et les premières notes. Interrompue, elle se reprend dans la journée.</p>
+      <p>La séance du jour se compose toute seule, en deux parties qui se lancent l'une sans l'autre : le solfège, avec les prochaines étapes du parcours, et le piano, avec un passage du morceau en cours. Chacune dure le temps de son objectif. Interrompue, elle se reprend dans la journée.</p>
+      <p>Les morceaux peuvent avoir leur propre planning, avec leurs jours, leur heure, leur objectif et leur rappel.</p>
       <p>L'accueil montre la semaine d'un coup d'œil. L'assiduité compte la série en cours et le taux de respect du planning sur 4 semaines.</p>
     </div>
     <ul class="modes" style="margin:0">
       <li><h3>Hors ligne</h3><p>Séances, statistiques, planning et partitions restent sur le téléphone. Les photos et les PDF sont lus sur le téléphone, après un téléchargement au premier scan.</p></li>
+      <li><h3>Rien ne se perd</h3><p>Statistiques, réglages et partitions s'enregistrent dans un fichier, à restaurer sur un autre téléphone.</p></li>
       <li><h3>Une vraie gravure musicale</h3><p>Police Bravura (Steinberg), dessinée pour la notation musicale, avec les cotes officielles pour l'épaisseur des lignes, les hampes et les lignes supplémentaires.</p></li>
       <li><h3>Sons de piano</h3><p>Les exercices et les partitions sont joués avec des notes de piano rendues par MuseScore et livrées avec l'appli.</p></li>
     </ul>
   </div>
 </section>
 
-<section class="band alt" id="partitions">
+<section class="band" id="partitions">
   <div class="wrap two">
     <div>
       <h2>Partitions : photographier, regraver, écouter</h2>
-      <p>On photographie une partition imprimée (scanner de documents de Google : recadrage, perspective, jusqu'à 20 pages), on choisit un PDF ou on importe directement un fichier MusicXML. L'appli lit les notes sur le téléphone, avec homr. Un serveur (Audiveris puis MuseScore) reste possible en option.</p>
+      <p>On photographie une partition imprimée (scanner de documents de Google : recadrage, perspective, jusqu'à 20 pages), on choisit un PDF ou on importe directement un fichier MusicXML. L'appli lit les notes sur le téléphone, avec le logiciel libre homr : rien n'est envoyé. Un serveur (Audiveris puis MuseScore) reste possible en option.</p>
       <p>La partition est regravée pour l'écran du téléphone : accords, plusieurs voix, deux portées, ligatures, liaisons, triolets, armures et changements de clé. Pendant l'écoute, un curseur suit la musique ; toucher une note y place la lecture, reprises et cases de 1re/2e fois comprises. Une erreur de reconnaissance se corrige du doigt, sans perdre la version d'origine.</p>
       <ul class="chips">
+        <li><b>Niveau</b> estimé d'après les notes, de « Premiers pas » à « Avancé »</li>
         <li><b>Son</b> fabriqué sur le téléphone, sans connexion</li>
         <li><b>Tempo</b> modifiable pendant la lecture</li>
         <li><b>Export</b> .mscz, MusicXML ou audio .ogg</li>
@@ -284,7 +303,7 @@ footer p{margin:0}
       </ul>
     </div>
     <div class="shots" tabindex="0" aria-label="Captures des partitions">
-      <figure><div class="phone"><img src="ecran10.png" alt=""></div><figcaption><b>Mes partitions</b>Importer des photos, un PDF ou un MusicXML, ou choisir un morceau livré.</figcaption></figure>
+      <figure><div class="phone"><img src="ecran10.png" alt=""></div><figcaption><b>Mes partitions</b>Celles que l'on importe, avec leur niveau. Les morceaux livrés ont leur propre liste.</figcaption></figure>
       <figure><div class="phone"><img src="ecran11.png" alt=""></div><figcaption><b>Lecture</b>Un menuet livré avec l'appli, regravé sur deux portées, avec le lecteur.</figcaption></figure>
     </div>
   </div>

@@ -2,15 +2,14 @@
 
 Application Android écrite en Python avec [Kivy](https://kivy.org). Elle fonctionne
 hors ligne : toutes les données (séances, statistiques, planning, partitions) sont stockées
-sur le téléphone. Les photos et les PDF de partitions y sont
-lus aussi, une fois le lecteur de notes téléchargé au premier scan. Un serveur de conversion
-reste possible, en option (voir [omr_server/README.md](omr_server/README.md)).
+sur le téléphone. Les photos et les PDF de partitions y sont lus aussi, une fois le lecteur de
+notes téléchargé au premier scan (156 Mo). Un serveur de conversion reste possible, en option (voir [omr_server/README.md](omr_server/README.md)).
 
 **👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
 
 <p align="center">
-  <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : morceau à reprendre, objectif du jour, notes à renforcer et rubriques">
-  <img src="docs/presentation/ecran13.png" width="30%" alt="Exercices de solfège : lecture ou écriture, niveaux, modes et rythme">
+  <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : Mon parcours, objectifs et séance du jour, notes à renforcer et rubriques">
+  <img src="docs/presentation/ecran19.png" width="30%" alt="Mon parcours : niveau en cours, prochaine étape et étapes du niveau">
   <img src="docs/presentation/ecran3.png" width="30%" alt="Exercice de lecture en clé de sol avec le clavier de réponse">
 </p>
 <p align="center">
@@ -26,11 +25,11 @@ reste possible, en option (voir [omr_server/README.md](omr_server/README.md)).
 
 ## Fonctionnalités
 
-L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un
-morceau**, **Exercices de solfège** et **Théorie** (un cours pas à pas, depuis zéro).
+L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un morceau**, **Exercices de
+solfège** et **Théorie** (un cours pas à pas, depuis zéro).
 Au-dessus : **Mon parcours** (la prochaine étape en solfège et au piano), l'objectif et la séance
-du jour, les notes à renforcer (exercice
-ciblé de 2 minutes) et la notion du jour (prochaine leçon de théorie). En bas : les progrès,
+du jour, les notes à renforcer (exercice ciblé de 2 minutes) et la notion du jour (prochaine leçon
+de théorie). En bas : les progrès,
 le planning, les réglages et l'aide. Au premier lancement, l'accueil propose les premières notes.
 
 - **Clés** : sol, fa, ou les deux (système de piano avec accolade).
@@ -141,7 +140,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel, et le programme des trois prochaines séances (quels passages, quelle main).
 - **Niveau** : chaque partition importée reçoit un niveau, de « Premiers pas » à « Avancé », avec une
-  pastille de couleur. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
+  pastille de couleur, la même que pour les morceaux livrés. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
   altérations, les accords larges et l'armure.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
   recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, lus sur le téléphone
@@ -235,6 +234,7 @@ solfege/core/                 logique sans interface, testée
   library.py                  bibliothèque de partitions et suivi des conversions
   catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
   difficulty.py               niveau d'une partition, estimé d'après ses notes (critères et poids)
+  rotation.py                 retour à la rotation automatique après un appui sur « tourner l'écran »
   page_reader.py              lecture d'une photo de partition sur l'appareil, avec homr
   omr_client.py               client HTTP du serveur de conversion
   backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
@@ -250,6 +250,8 @@ solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
 solfege/platform/crash_report.py  rapport d'erreur : version, téléphone, partage
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
 solfege/platform/phone_render.py fabrication du son d'une partition en tâche de fond
+solfege/platform/page_reading.py lecture des photos sur Android : pages d'un PDF, écran allumé
+solfege/platform/onnx_android.py calculs de homr sur Android (ONNX Runtime en Java)
 solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)
 assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
 assets/catalogue/             morceaux libres livrés avec l'appli (MusicXML) et leur description
@@ -261,6 +263,7 @@ tools/build_catalogue.py      construit assets/catalogue depuis Mutopia et tools
 tools/ly2xml.py               convertit une partition de piano LilyPond en MusicXML
 tools/screenshots.py          captures d'écran de l'appli (README et présentation)
 tools/demo_data.py            suivi d'exemple pour ces captures (option --demo)
+tools/native_id.py            note dans l'APK ce qui demande une nouvelle compilation, et sa version
 tools/ticket.py, tickets/     suivi du développement : tickets et idées
 tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
@@ -268,11 +271,12 @@ solfege/ui/                   thème, portée, clavier, graphiques, écrans
 android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
                               ScanHelper.java (scanner de documents ML Kit), MidiInput.java et
                               MicInput.java (entrées), PitchDetector.java, ChordDetector.java et
-                              NoteTracker.java (reconnaissance des notes au micro)
+                              NoteTracker.java (reconnaissance des notes au micro),
+                              OnnxSession.java et PdfPages.java (lecture des photos et des PDF)
 solfege/vendor/homr/          homr 1.0.0, copié sans changement (AGPL-3.0 et permission pour les applis)
 omr_server/                   serveur de conversion PDF → partition (Docker, à déployer sur un VPS)
 p4a_hook.py                   receiver des rappels et règles de sauvegarde dans l'AndroidManifest
-recipes/kivy/                 recette Kivy allégée pour python-for-android
+recipes/                      recettes Kivy et OpenCV allégées pour python-for-android
 build_apk.sh                  compilation de l'APK
 .github/                      compilation de l'APK par GitHub (bouton, image)
 buildozer.spec                configuration de compilation Android
@@ -399,3 +403,7 @@ Morceaux à apprendre (`assets/catalogue/`) : 24 pièces du projet
 converties en MusicXML par `tools/ly2xml.py` ; `catalogue.json` donne pour chacune la page
 d'origine, l'édition et la personne qui l'a recopiée. Les 5 airs du niveau 1 sont arrangés pour
 l'appli.
+
+Lecture des photos : [homr](https://github.com/liebharc/homr), licence AGPL-3.0 avec une permission
+pour les applis (`solfege/vendor/homr/LICENSE.txt` et `LICENSE_EXCEPTION.txt`). Ses modèles,
+téléchargés au premier scan, sont sous licence CC BY-SA 4.0.
