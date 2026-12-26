@@ -128,7 +128,7 @@ class LibraryScreen(ScrollScreen):
         gear = GearButton()
         gear.bind(on_release=lambda *_: open_server_settings(self.refresh))
         self.topbar.add_widget(gear)
-        self.import_tile = IconTile(IMPORT_ICON, "Importer une partition", self.import_score,
+        self.import_tile = IconTile(IMPORT_ICON, "Ajouter une partition", self.import_score,
                                     main=True)
         self.set_footer(self.import_tile)
         link = self.provided_link = BoxLayout(size_hint_y=None, padding=(dp(16), dp(4), dp(16), dp(12)))
@@ -209,7 +209,7 @@ class LibraryScreen(ScrollScreen):
                          background_color=(0, 0, 0, 0))
         card = Card()
         card.bind(height=lambda _w, h: setattr(view, "height", h))
-        card.add_widget(label("Importer une partition", size="18sp", bold=True))
+        card.add_widget(label("Ajouter une partition", size="18sp", bold=True))
 
         def choose(start):
             view.dismiss()

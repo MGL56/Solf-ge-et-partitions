@@ -3,13 +3,13 @@ titre: Une seule icône pour importer une partition
 type: evolution
 statut: fait
 session: unifier-import
-fichiers: solfege/ui/screens/library.py solfege/ui/widgets.py solfege/platform/files.py solfege/core/library.py solfege/core/tour.py assets/fonts/Icons.otf tests/test_scores.py
-maj: 2026-12-26 10:26
+fichiers: solfege/ui/screens/library.py solfege/ui/widgets.py solfege/platform/files.py solfege/core/library.py solfege/core/tour.py assets/fonts/Icons.otf tests/test_scores.py solfege/ui/screens/pieces.py
+maj: 2026-12-26 11:16
 ---
 
 # 072 · Une seule icône pour importer une partition
 
-**Fait** · évolution · mis à jour le 2026-12-26 10:26
+**Fait** · évolution · mis à jour le 2026-12-26 11:16
 
 ## Description
 
@@ -19,6 +19,10 @@ Remplacer les quatre boutons d'import de « Mes partitions » par une seule icô
 - **Choisir un fichier** : PDF, photo ou MusicXML, l'appli reconnaît le type toute seule
 
 ## Journal
+
+### 2026-12-26 11:16 · Note
+
+Le bouton s'appelle « Ajouter une partition » : « Importer » allait mal avec une photo.
 
 ### 2026-12-26 10:26 · Fait
 
