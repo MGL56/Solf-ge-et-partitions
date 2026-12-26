@@ -3,8 +3,8 @@
 Android : sélecteur de documents du système (Storage Access Framework),
 aucune permission de stockage n'est nécessaire. Les copies sont faites par
 ``FileHelper`` (Java, voir ``android_src/``). Les photos de partitions
-viennent du scanner de documents de Google (``ScanHelper``, ML Kit) ou de la
-galerie (plusieurs à la fois).
+viennent du scanner de documents de Google (``ScanHelper``, ML Kit) ou du sélecteur
+(plusieurs à la fois).
 Ordinateur : sélecteur Kivy pour importer, dossier Téléchargements pour exporter.
 
 Les rappels sont toujours exécutés dans le fil principal de Kivy.
@@ -24,18 +24,16 @@ HELPER = "org.solfege.pianonotes.FileHelper"
 SCANNER = "org.solfege.pianonotes.ScanHelper"
 REQUEST_OPEN = 0x5301
 REQUEST_SAVE = 0x5302
-REQUEST_PHOTOS = 0x5303
+REQUEST_IMPORT = 0x5303
 REQUEST_SCAN = 0x5304
 RESULT_OK = -1
 SCAN_PAGE_LIMIT = 20
 
-PDF = "pdf"
-MUSICXML = "musicxml"
-PHOTOS = "photos"
+IMPORT = "import"
 BACKUP = "backup"
-PATTERNS = {PDF: ["*.pdf", "*.PDF"], MUSICXML: ["*.mxl", "*.musicxml", "*.xml", "*.MXL"],
-            BACKUP: ["*.zip", "*.ZIP"],
-            PHOTOS: ["*.jpg", "*.jpeg", "*.png", "*.JPG", "*.JPEG", "*.PNG"]}
+PATTERNS = {BACKUP: ["*.zip", "*.ZIP"],
+            IMPORT: [pattern for ext in ("pdf", "jpg", "jpeg", "png", "mxl", "musicxml", "xml")
+                     for pattern in (f"*.{ext}", f"*.{ext.upper()}")]}
 
 _pending: dict = {}
 _bound = False
@@ -68,8 +66,8 @@ def _on_activity_result(request_code, result_code, intent):
     if entry is None:
         return
     kind, args, callback = entry
-    if kind in ("photos", "scan"):
-        _photos_result(kind, result_code, intent, args, callback)
+    if kind in ("import", "scan"):
+        _pages_result(kind, result_code, intent, args, callback)
         return
     if result_code != RESULT_OK or intent is None or intent.getData() is None:
         if kind == "open":
@@ -96,14 +94,12 @@ def _on_activity_result(request_code, result_code, intent):
             _later(callback, False, f"Enregistrement impossible ({exc})")
 
 
-def _android_open(kind: str, dest: str, callback):
+def _android_open(dest: str, callback):
     _bind()
     activity, Intent, _helper = _android()
     intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
     intent.addCategory(Intent.CATEGORY_OPENABLE)
-    # Les .mxl n'ont pas de type MIME reconnu par Android : on accepte tout
-    # et on vérifie le contenu à l'import.
-    intent.setType("application/pdf" if kind == PDF else "*/*")
+    intent.setType("*/*")  # le contenu est vérifié à l'import
     _pending[REQUEST_OPEN] = ("open", dest, callback)
     activity.startActivityForResult(intent, REQUEST_OPEN)
 
@@ -120,12 +116,16 @@ def _copy_uris(uris, dest_dir: str) -> list[str]:
     return paths
 
 
-def _photos_result(kind, result_code, intent, dest_dir, callback):
+def _pages_result(kind, result_code, intent, dest_dir, callback):
+    def done(paths, name, message):
+        _later(callback, *((paths, message) if kind == "scan" else (paths, name, message)))
+
     if result_code != RESULT_OK or intent is None:
-        _later(callback, None, None)
+        done(None, None, None)
         return
     try:
         from jnius import autoclass  # type: ignore
+        name = None
         if kind == "scan":
             uri_class = autoclass("android.net.Uri")
             uris = [uri_class.parse(u) for u in autoclass(SCANNER).pageUris(intent)]
@@ -135,22 +135,27 @@ def _photos_result(kind, result_code, intent, dest_dir, callback):
                 uris = [clip.getItemAt(i).getUri() for i in range(clip.getItemCount())]
             else:
                 uris = [intent.getData()] if intent.getData() is not None else []
+            if uris:
+                activity, _Intent, helper = _android()
+                name = helper.displayName(activity, uris[0])
         paths = _copy_uris(uris, dest_dir)
-        _later(callback, paths or None, None if paths else "Aucune page")
+        done(paths or None, name, None if paths else "Aucune page")
     except Exception as exc:
-        Logger.warning(f"Fichiers: photos illisibles ({exc})")
-        _later(callback, None, f"Photos illisibles ({exc})")
+        Logger.warning(f"Fichiers: import illisible ({exc})")
+        done(None, None, f"{'Photos' if kind == 'scan' else 'Fichiers'} illisibles ({exc})")
 
 
-def _android_photos(dest_dir: str, callback):
+def _android_import(dest_dir: str, callback):
     _bind()
     activity, Intent, _helper = _android()
     intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
     intent.addCategory(Intent.CATEGORY_OPENABLE)
-    intent.setType("image/*")
+    # Les .mxl n'ont pas de type MIME reconnu par Android : on accepte tout
+    # et on vérifie le contenu à l'import.
+    intent.setType("*/*")
     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, True)
-    _pending[REQUEST_PHOTOS] = ("photos", dest_dir, callback)
-    activity.startActivityForResult(intent, REQUEST_PHOTOS)
+    _pending[REQUEST_IMPORT] = ("import", dest_dir, callback)
+    activity.startActivityForResult(intent, REQUEST_IMPORT)
 
 
 def _android_scan(dest_dir: str, callback):
@@ -189,7 +194,8 @@ def _android_save(src: str, name: str, mime: str, callback):
 
 
 # ---------------------------------------------------------------- bureau
-def _desktop_open(kind: str, dest: str, callback, multiple: bool = False):
+def _desktop_open(kind: str, dest: str, callback):
+    """Sélecteur Kivy. ``IMPORT`` : plusieurs fichiers, ``dest`` est un dossier."""
     from kivy.metrics import dp
     from kivy.uix.boxlayout import BoxLayout
     from kivy.uix.filechooser import FileChooserListView
@@ -198,6 +204,7 @@ def _desktop_open(kind: str, dest: str, callback, multiple: bool = False):
     from ..ui import theme
     from ..ui.widgets import primary, secondary
 
+    multiple = kind == IMPORT
     view = ModalView(size_hint=(0.95, 0.9), auto_dismiss=False)
     box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(8))
     chooser = FileChooserListView(path=os.path.expanduser("~"), filters=PATTERNS[kind],
@@ -205,26 +212,29 @@ def _desktop_open(kind: str, dest: str, callback, multiple: bool = False):
     box.add_widget(chooser)
     row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
 
+    cancelled = (None, None, None) if multiple else (None, None)
+
     def done(selection):
         view.dismiss()
         if not selection:
-            callback(None, None)
+            callback(*cancelled)
             return
         try:
-            if multiple:  # dest : dossier ; pages dans l'ordre alphabétique des fichiers
+            if multiple:  # pages dans l'ordre alphabétique des fichiers
                 shutil.rmtree(dest, ignore_errors=True)
                 os.makedirs(dest)
                 paths = []
-                for number, path in enumerate(sorted(selection), start=1):
+                selection = sorted(selection)
+                for number, path in enumerate(selection, start=1):
                     paths.append(os.path.join(dest, f"page{number:02d}"))
                     shutil.copyfile(path, paths[-1])
-                callback(paths, None)
+                callback(paths, os.path.basename(selection[0]), None)
             else:
                 shutil.copyfile(selection[0], dest)
                 callback(dest, os.path.basename(selection[0]))
         except OSError as exc:
             Logger.warning(f"Fichiers: copie impossible ({exc})")
-            callback(None, None)
+            callback(*cancelled)
 
     row.add_widget(secondary("Annuler", lambda: done(None)))
     row.add_widget(primary("Ouvrir", lambda: done(list(chooser.selection))))
@@ -254,7 +264,7 @@ def pick(kind: str, dest: str, callback: Callable[[Optional[str], Optional[str]]
     """
     try:
         if IS_ANDROID:
-            _android_open(kind, dest, callback)
+            _android_open(dest, callback)
         else:
             _desktop_open(kind, dest, callback)
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
@@ -280,16 +290,21 @@ def scan(dest_dir: str, callback: Callable[[Optional[list], Optional[str]], None
         _later(callback, None, f"Scanner indisponible sur ce téléphone ({exc})")
 
 
-def pick_photos(dest_dir: str, callback: Callable[[Optional[list], Optional[str]], None]):
-    """Choisit une ou plusieurs photos (une par page), copiées dans ``dest_dir``."""
+def pick_import(dest_dir: str, callback: Callable[
+        [Optional[list], Optional[str], Optional[str]], None]):
+    """Choisit une partition à importer (PDF, MusicXML, ou photos : une par page), copiée
+    dans ``dest_dir``. Le type des fichiers est à vérifier (``core.library.import_kind``).
+
+    ``callback(chemins, nom_affiché_du_premier, message)`` ; ``(None, None, None)`` si annulé.
+    """
     try:
         if IS_ANDROID:
-            _android_photos(dest_dir, callback)
+            _android_import(dest_dir, callback)
         else:
-            _desktop_open(PHOTOS, dest_dir, callback, multiple=True)
+            _desktop_open(IMPORT, dest_dir, callback)
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Fichiers: sélecteur indisponible ({exc})")
-        _later(callback, None, None)
+        _later(callback, None, None, None)
 
 
 def save(src: str, name: str, mime: str, callback: Callable[[bool, Optional[str]], None]):
