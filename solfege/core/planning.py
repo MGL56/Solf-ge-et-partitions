@@ -114,14 +114,6 @@ def solfege_minutes(minutes: Mapping[str, float], pieces: Mapping[str, float],
     return {day: m for day, m in out.items() if m > 1e-6}
 
 
-def next_days(plan: PracticePlan, minutes: Mapping[str, float], today: date,
-              count: int) -> list[date]:
-    """Prochains jours de séance, aujourd'hui compris tant que l'objectif n'est pas atteint."""
-    days = [today + timedelta(days=i) for i in range(7 * count + 1)] if any(plan.days) else []
-    return [d for d in days if plan.is_planned(d)
-            and day_status(plan, minutes, d, today) != DONE][:count]
-
-
 def streak(plan: PracticePlan, minutes: Mapping[str, float], today: date) -> int:
     """Nombre de jours prévus consécutifs où l'objectif a été atteint.
 
