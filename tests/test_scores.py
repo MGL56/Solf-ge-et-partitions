@@ -12,7 +12,7 @@ import pytest
 
 from solfege.core import engrave, musicxml, playback
 from solfege.core import library as lib
-from solfege.core.library import FAILED, QUEUED, READY, UPLOADING, Library, added_on
+from solfege.core.library import FAILED, QUEUED, READY, UPLOADING, Library, added_on, import_kind
 from solfege.core.omr_client import OmrClient, OmrError, normalize_url
 from solfege.core.storage import Storage
 
@@ -345,6 +345,30 @@ def test_library_import_musicxml(library, tmp_path):
     with pytest.raises(musicxml.ScoreError):
         library.import_musicxml(str(bad))
     assert len(library.scores()) == 1
+
+
+def test_import_musicxml_without_title(library, tmp_path):
+    copy = tmp_path / "page01"
+    copy.write_text("""<score-partwise><part-list/><part id="P1"><measure number="1"/></part>
+                       </score-partwise>""")
+    row = library.get(library.import_musicxml(str(copy), filename="Ma valse.musicxml"))
+    assert row["title"] == "Ma valse"
+
+
+def test_import_kind(tmp_path):
+    def make(name, data):
+        (tmp_path / name).write_bytes(data)
+        return str(tmp_path / name)
+
+    pdf, jpg = make("a", b"%PDF-1.7 ..."), make("b", b"\xff\xd8\xff\xe0....")
+    png, xml = make("c", b"\x89PNG\r\n\x1a\n...."), make("d", b"<?xml version='1.0'?>")
+    heic = make("e", b"\0\0\0\x18ftypheic")
+    assert import_kind([pdf]) == "pdf"
+    assert import_kind([jpg]) == import_kind([jpg, png]) == "photos"
+    assert import_kind([xml]) == import_kind([FIXTURE]) == "score"
+    for paths in ([heic], [pdf, jpg], [pdf, pdf], [xml, xml]):
+        with pytest.raises(OmrError):
+            import_kind(paths)
 
 
 def test_library_pdf_conversion(library, tmp_path):

@@ -79,8 +79,8 @@ TOURS = {
         Step("provided", "Des morceaux prêts à jouer",
              "Ils sont fournis avec l'appli et classés du plus facile au plus difficile."),
         Step("import", "Ajouter vos partitions",
-             "En photo, en PDF ou en fichier MusicXML. Pour une photo, prenez une partition "
-             "imprimée, bien à plat et bien éclairée."),
+             "Prenez une photo, ou choisissez un fichier : PDF, photo ou MusicXML. Pour une "
+             "photo, prenez une partition imprimée, bien à plat et bien éclairée."),
         Step("first", "Ouvrir ou renommer",
              "Touchez une partition pour la voir et l'écouter. Le crayon change son nom. Son "
              "niveau est estimé d'après ses notes."),
