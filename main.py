@@ -360,11 +360,14 @@ class PianoNotesApp(App):
         return lesson and {"id": lesson.id, "title": lesson.title, "summary": lesson.summary}
 
     def open_lesson(self, lesson_id):
-        """Leçon de théorie. D'une leçon à la suivante, le retour ramène à la liste, ou à la
-        séance du jour si la leçon en est une étape."""
+        """Leçon de théorie. D'une leçon à la suivante, le retour ramène là d'où l'on vient :
+        séance du jour, parcours, liste des leçons, sinon l'accueil (notion du jour)."""
         self.sm.get_screen("lesson").open(theory.BY_ID[lesson_id])
-        hub = "journey" if "journey" in (*self.history, self.sm.current) else "theory"
-        self.history = ["home", hub if self.daily_index is None else "daily"]
+        visited = (*self.history, self.sm.current)
+        hub = next((s for s in ("journey", "theory") if s in visited), None)
+        if self.daily_index is not None:
+            hub = "daily"
+        self.history = ["home", hub] if hub else ["home"]
         self.sm.current = "lesson"
 
     def open_quiz_of(self, lesson_id):
