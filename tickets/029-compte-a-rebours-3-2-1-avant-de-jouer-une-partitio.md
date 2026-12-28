@@ -3,13 +3,13 @@ titre: Compte à rebours 3-2-1 avant de jouer une partition
 type: evolution
 statut: a-faire
 session:
-fichiers: solfege/ui/countdown.py solfege/ui/screens/pieces.py solfege/ui/screens/scales.py solfege/ui/screens/rhythm.py README.md
-maj: 2026-12-22 17:29
+fichiers: solfege/core/synth.py assets/sounds/countdown.wav tests/test_core.py
+maj: 2026-12-28 22:40
 ---
 
 # 029 · Compte à rebours 3-2-1 avant de jouer une partition
 
-**À faire** · évolution · mis à jour le 2026-12-22 17:29
+**À faire** · évolution · mis à jour le 2026-12-28 22:40
 
 ## Description
 
@@ -21,6 +21,25 @@ Remplacer « Décompte : 1…4 » par un vrai compte à rebours avant que la bar
 - **Écrans** : passage d'un morceau (pieces.py) ; même décompte 1 à 4 dans les gammes (scales.py) et la lecture rythmique (rhythm.py)
 
 ## Journal
+
+### 2026-12-28 22:40 · Note
+
+Son plus doux validé par l'utilisateur, committé.
+
+- **Reste** : l'écouter sur téléphone, et revoir à l'écran le « Go ! » des gammes et du rythme.
+
+### 2026-12-28 15:13 · Rendu, à continuer
+
+Son du compte à rebours remplacé par une petite lame de bois, bien plus douce ; à valider à l'écoute.
+
+- **Fait** : son de marimba (attaque arrondie, plus grave) à la place du bip, environ 10 dB de moins à l'oreille.
+- **Fait** : le micro, quand il attend une note, ne le confond pas avec elle (essai avec le détecteur de l'appli).
+- **Tests** : 375 OK, dont un nouveau sur la douceur du son ; 6 ignorés.
+- **Reste** : avis de l'utilisateur sur l'extrait, puis sur téléphone.
+- **Reste** : revoir à l'écran le « Go ! » des gammes et du rythme.
+- **Reste** : committer (accord demandé).
+
+### 2026-12-28 15:11 · Pris (session 067ce024)
 
 ### 2026-12-22 17:29 · Rendu, à continuer
 
