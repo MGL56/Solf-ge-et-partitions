@@ -19,7 +19,7 @@ from typing import Iterable, Optional
 
 from . import levels, theory
 from .exercise import READ, SCROLL, TIMED
-from .levels import LESSON, NOTES, PASSAGE, PIANO, SPEED, GoalState
+from .levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE, SPEED, GoalState
 from .mastery import SPEED_TARGETS
 from .notes import BASS, TREBLE
 from .path import level_notes, new_notes, progress_key, saved_levels, track_for
@@ -336,23 +336,34 @@ class Journey:
 
     # ------------------------------------------------------- séance du jour
     def session(self, subject: str, count: int) -> list[Action]:
-        """Jusqu'à ``count`` étapes différentes à enchaîner aujourd'hui (sans choix de morceau)."""
+        """Jusqu'à ``count`` exercices différents à enchaîner aujourd'hui (sans choix de morceau).
+        Les leçons n'en font pas partie : voir ``lessons_beside``."""
         if subject == PIANO:
             return self._passages(count)
         goals = self.open_goals(subject)
-        lessons = [a for g in goals if g.goal.kind == LESSON
-                   for a in (self.lesson(g, n) for n in range(g.goal.total)) if a]
-        drills = {kind: [self.action(g) for g in goals if g.goal.kind == kind]
+        queues = {kind: [self.action(g) for g in goals if g.goal.kind == kind]
                   for kind in (NOTES, SPEED)}
         # Le plus utile d'abord entre les notes et la rapidité, puis chacun son tour.
-        turns = [LESSON, *dict.fromkeys(g.goal.kind for g in goals if g.goal.kind in drills)]
-        queues = {LESSON: lessons, **drills}
+        turns = list(dict.fromkeys(g.goal.kind for g in goals if g.goal.kind in queues))
         out: list[Action] = []
         while len(out) < count and any(queues.values()):
             for kind in turns:
                 if queues[kind] and len(out) < count:
                     out.append(queues[kind].pop(0))
         return out
+
+    def lessons_beside(self, count: int) -> list[Action]:
+        """Prochaines leçons, proposées à côté de la séance du jour sans en faire partie."""
+        lessons = (self.lesson(g, n) for g in self.open_goals(SOLFEGE) if g.goal.kind == LESSON
+                   for n in range(g.goal.total))
+        return [a for a in lessons if a][:count]
+
+    def waits_for_lesson(self) -> bool:
+        """Vrai tant qu'aucun exercice de solfège n'est ouvert : il faut d'abord une leçon."""
+        state = self.states[SOLFEGE]
+        drills = [g for goals in state.levels[state.index:] for g in goals
+                  if g.goal.kind != LESSON and not g.done]
+        return bool(drills) and not any(self._ready(g) for g in drills)
 
     def _passages(self, count: int) -> list[Action]:
         """Passages choisis par le carnet, tous morceaux confondus : les révisions échues

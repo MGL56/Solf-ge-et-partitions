@@ -112,7 +112,7 @@ class PianoNotesApp(App):
         self.plan = PracticePlan.from_dict(self.storage.get("plan"))
         self.piece_plan = PracticePlan.from_dict(self.storage.get("piece_plan"))
         self.history = []
-        self.daily_index = None  # étape de la séance guidée en cours
+        self.daily_index = None  # étape de la séance guidée en cours, ou daily.BESIDE
         self._score_cache = (None, None)
 
         # Sans clearcolor, le fond est noir pendant le changement d'écran, visible si l'écran
@@ -377,7 +377,7 @@ class PianoNotesApp(App):
         self.open_quiz(lesson)
 
     def open_quiz(self, lesson):
-        self.sm.get_screen("quiz").open(lesson, self.sm.get_screen("lesson").started_at)
+        self.sm.get_screen("quiz").open(lesson)
         self.go("quiz")
 
     def open_scale(self, key, minutes=0):
@@ -417,19 +417,11 @@ class PianoNotesApp(App):
 
     def finish_practice(self, mode, title, duration_s, started_at):
         """Gamme ou passage travaillé au piano : compte dans le temps de pratique."""
-        self._save_practice(mode, title, duration_s, started_at)
-        self.leave_practice()
-
-    def finish_lesson(self, lesson, duration_s, started_at):
-        """Leçon, questions comprises : compte dans le temps de pratique. Dans la séance du jour,
-        l'étape est faite même si la leçon n'est pas encore acquise (elle reviendra)."""
-        self._save_practice(theory.THEORY, lesson.title, duration_s, started_at)
-
-    def _save_practice(self, mode, title, duration_s, started_at):
         self._save_session(SessionSummary(
             mode=mode, config={"task": mode, "mode": mode, "title": title}, duration_s=duration_s,
             answered=0, correct=0, errors=0, end_reason="count", score=0,
             avg_response_ms=None), started_at)
+        self.leave_practice()
 
     def open_setup(self, mode, task="read"):
         self.sm.get_screen("setup").open(mode, task)

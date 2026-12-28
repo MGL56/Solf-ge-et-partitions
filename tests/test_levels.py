@@ -323,13 +323,24 @@ def test_passage_follows_the_answers(storage):
 
 
 # -------------------------------------------------------------- séance du jour
-def test_session_alternates_lessons_and_exercises(storage):
+def test_lessons_stay_beside_the_session(storage):
+    def beside(path):
+        return [a.params["lesson"] for a in path.lessons_beside(2)]
+
     path = Journey(storage, today=TODAY)
-    # Tout début : la clé de sol n'est pas encore expliquée, donc que des leçons.
-    assert {a.kind for a in path.session(SOLFEGE, 3)} == {levels.LESSON}
+    # Tout début : la clé de sol n'est pas encore expliquée, donc aucun exercice.
+    assert path.session(SOLFEGE, 3) == [] and path.waits_for_lesson()
+    assert beside(path) == ["keyboard", "treble"]
     learn(storage, "keyboard", "treble")
-    kinds = [a.kind for a in Journey(storage, today=TODAY).session(SOLFEGE, 3)]
-    assert kinds == [levels.LESSON, levels.NOTES, levels.LESSON]
+    path = Journey(storage, today=TODAY)
+    assert {a.kind for a in path.session(SOLFEGE, 3)} == {levels.NOTES}
+    assert beside(path)[0] == "bass" and not path.waits_for_lesson()
+
+
+def test_finished_course_no_longer_waits_for_a_lesson(storage):
+    learn(storage, *theory.BY_ID)
+    path = Journey(storage, today=TODAY)
+    assert path.lessons_beside(2) == [] and not path.waits_for_lesson()
 
 
 def test_piano_session_takes_passages_from_the_notebook(storage):
@@ -351,7 +362,7 @@ def test_session_parts():
         return [(k, {"detail": "", "params": {}}) for k in kinds]
 
     session = {"day": "2026-12-25",
-               "steps": daily.compose(10, steps(daily.LESSON, daily.NOTES, daily.SPEED))
+               "steps": daily.compose(10, steps(daily.NOTES, daily.NOTES, daily.SPEED))
                + daily.compose(15, steps(daily.PASSAGE, daily.PASSAGE))}
     assert daily.part_minutes(session, daily.SOLFEGE) == 10
     assert daily.part_minutes(session, daily.PIANO) == 15

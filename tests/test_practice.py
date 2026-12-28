@@ -273,7 +273,7 @@ def test_old_passages_are_migrated(tmp_path):
 
 def test_daily_session():
     for total in range(5, 95, 5):  # objectifs possibles du planning
-        for part, kind in ((daily.SOLFEGE, daily.LESSON), (daily.PIANO, daily.PASSAGE)):
+        for part, kind in ((daily.SOLFEGE, daily.NOTES), (daily.PIANO, daily.PASSAGE)):
             minutes = daily.split_minutes(total, [kind] * daily.step_count(part, total))
             assert sum(minutes) == total and min(minutes) >= 3
 
