@@ -1,6 +1,5 @@
 """Théorie : liste des leçons, lecture d'une leçon et questions de fin de leçon."""
 import threading
-from datetime import datetime
 
 from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, Line, Rectangle
@@ -21,7 +20,6 @@ from ..widgets import Card, LevelBar, app, primary, secondary
 from .base import ScrollScreen, label, section
 from .exercises import link_card
 
-LESSON_MAX_S = 15 * 60  # temps compté au plus pour une leçon (téléphone posé, pause)
 LISTEN_DELAY = 0.4  # s avant de jouer une question à écouter
 
 
@@ -52,10 +50,10 @@ class LessonBadge(Widget):
 
 
 class LessonRow(ButtonBehavior, Card):
-    def __init__(self, number, lesson, best, **kw):
+    def __init__(self, number, lesson, best, on_open=None, **kw):
         super().__init__(padding=(dp(14), dp(12)), spacing=dp(12), **kw)
         self.orientation = "horizontal"
-        self.lesson = lesson
+        self.on_open = on_open or (lambda: app().open_lesson(lesson.id))
         done = best is not None and best >= theory.PASS_MARK
         self.add_widget(LessonBadge(number, done))
         texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2),
@@ -71,7 +69,7 @@ class LessonRow(ButtonBehavior, Card):
             self, "bg", theme.ACCENT_SOFT if s == "down" else theme.CARD))
 
     def on_release(self):
-        app().open_lesson(self.lesson.id)
+        self.on_open()
 
 
 class TheoryScreen(ScrollScreen):
@@ -160,7 +158,6 @@ class LessonScreen(SoundScreen):
             c.add_widget(card)
         if lesson.practice and a.daily_index is None:  # la séance du jour a ses propres exercices
             c.add_widget(secondary(lesson.practice.title, lambda: start_practice(lesson.practice)))
-        self.started_at = datetime.now()
         self.set_footer(primary(f"Répondre à {theory.QUESTIONS} questions",
                                 lambda: a.open_quiz(lesson), height=dp(52)))
         self.scroll.scroll_y = 1
@@ -170,10 +167,8 @@ class LessonScreen(SoundScreen):
 class QuizScreen(SoundScreen):
     title = "Questions"
 
-    def open(self, lesson, started_at):
-        """``started_at`` : début de la lecture, qui compte dans le temps de pratique."""
+    def open(self, lesson):
         self.lesson = lesson
-        self.started_at = started_at
         self.topbar.title = lesson.title
         self.sound = app().settings_get("sound", True)
         self.questions = lesson.questions(sound=self.sound)
@@ -294,8 +289,6 @@ class QuizScreen(SoundScreen):
                                   size="14sp", color=theme.MUTED, halign="center"))
         c.add_widget(card)
         in_daily = a.daily_index is not None
-        spent = (datetime.now() - self.started_at).total_seconds()
-        a.finish_lesson(lesson, min(LESSON_MAX_S, spent), self.started_at)
         if lesson.practice and not in_daily:
             card = Card(spacing=dp(12))
             card.add_widget(label("Pour vous entraîner", size="14sp", color=theme.MUTED))
@@ -308,7 +301,7 @@ class QuizScreen(SoundScreen):
         if in_daily:
             if not passed:
                 c.add_widget(secondary("Relire la leçon", lambda: a.open_lesson(lesson.id)))
-            footer = primary("Suite de la séance", a.back_to_daily, height=dp(52))
+            footer = primary("Retour à la séance", a.back_to_daily, height=dp(52))
         elif not passed:
             c.add_widget(secondary(back, self._to_list))
             footer = primary("Relire la leçon", lambda: a.open_lesson(lesson.id), height=dp(52))
@@ -322,7 +315,7 @@ class QuizScreen(SoundScreen):
         self.scroll.scroll_y = 1
 
     def _restart(self):
-        self.open(self.lesson, datetime.now())
+        self.open(self.lesson)
 
     def _to_list(self):
         if app().exercise_hub() == "journey":

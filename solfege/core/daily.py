@@ -1,7 +1,8 @@
 """Séance guidée du jour : le temps prévu par le planning, réparti entre quelques étapes.
 
 Elle a deux parties, solfège et piano, qui se lancent l'une sans l'autre. Leurs étapes sont les
-prochaines du parcours (voir ``journey.py``), et des révisions quand il est terminé.
+prochains exercices du parcours (voir ``journey.py``), et des révisions quand il est terminé. Les
+leçons de théorie sont proposées à côté : elles n'ont pas de durée et ne valident aucune étape.
 
 Une partie est recomposée tant qu'elle n'est pas commencée, puis figée jusqu'au lendemain
 (``session`` est un dictionnaire enregistré tel quel dans les réglages).
@@ -10,15 +11,16 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
-LESSON, NOTES, SPEED, PASSAGE = "lesson", "notes", "speed", "passage"
+NOTES, SPEED, PASSAGE = "notes", "speed", "passage"
 SOLFEGE, PIANO = "solfege", "piano"
-PARTS = {SOLFEGE: (LESSON, NOTES, SPEED), PIANO: (PASSAGE,)}
+PARTS = {SOLFEGE: (NOTES, SPEED), PIANO: (PASSAGE,)}
 STEP_MINUTES = {SOLFEGE: 3.5, PIANO: 5}  # durée visée d'une étape
 MAX_STEPS = {SOLFEGE: 6, PIANO: 4}
 PIANO_SHARE = 0.4  # part du piano quand un seul objectif couvre les deux
-STEP_TITLES = {LESSON: "Leçon", NOTES: "Notes à renforcer", SPEED: "Rapidité",
-               PASSAGE: "Passage à travailler"}
-SHARES = {LESSON: 4, NOTES: 4, SPEED: 2, PASSAGE: 5}
+STEP_TITLES = {NOTES: "Notes à renforcer", SPEED: "Rapidité", PASSAGE: "Passage à travailler"}
+SHARES = {NOTES: 4, SPEED: 2, PASSAGE: 5}
+BESIDE = -1  # à la place de l'indice d'une étape : leçon ouverte depuis la séance
+LESSONS_BESIDE = 2  # leçons proposées sous les exercices
 
 
 def targets(plan, piece_plan, has_pieces: bool) -> dict[str, int]:

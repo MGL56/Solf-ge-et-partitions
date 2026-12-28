@@ -1,12 +1,14 @@
 """Séance du jour : les prochaines étapes du parcours, en deux parties (solfège et piano)."""
 from datetime import date
 
+from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.widget import Widget
 
-from ...core import daily
+from ...core import daily, theory
 from ...core.exercise import NOTES, READ, TIMED, ExerciseConfig
-from ...core.levels import LESSON, PASSAGE, PIANO, SOLFEGE, SPEED, SUBJECT_TITLES
+from ...core.levels import PASSAGE, PIANO, SOLFEGE, SPEED, SUBJECT_TITLES
 from ...core.levels import NOTES as NOTES_GOAL
 from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
@@ -15,15 +17,14 @@ from ...core.practice import PIECE
 from ...core.storage import SOLFEGE as SOLFEGE_PLAN
 from .. import theme
 from ..widgets import Card, ModeIcon, Segmented, app, primary, secondary
-from .base import ScrollScreen, label
+from .base import ScrollScreen, label, section
 from .journey import describe, icon, launch, open_journey, readable
 from .pieces import open_book
+from .theory import LessonRow
 
 KEY = "daily_session"
-STEP_ICONS = {daily.LESSON: "book", daily.NOTES: "count", daily.SPEED: "timed",
-              daily.PASSAGE: "piano"}
-STEP_KINDS = {LESSON: daily.LESSON, NOTES_GOAL: daily.NOTES, SPEED: daily.SPEED,
-              PASSAGE: daily.PASSAGE}
+STEP_ICONS = {daily.NOTES: "count", daily.SPEED: "timed", daily.PASSAGE: "piano"}
+STEP_KINDS = {NOTES_GOAL: daily.NOTES, SPEED: daily.SPEED, PASSAGE: daily.PASSAGE}
 
 
 def _notes_config():
@@ -41,8 +42,6 @@ def _step(action):
     detail = describe(action)
     if action.kind == PASSAGE:
         detail = f"{action.title} · {detail}"
-    elif action.kind == LESSON:
-        detail = action.title
     return STEP_KINDS[action.kind], {**title, "detail": detail, "icon": icon(action),
                                      "params": {"journey": action.kind, "goal": action.goal,
                                                 **action.params}}
@@ -64,6 +63,8 @@ def _part(part, minutes, path):
     actions = path.session(part, daily.step_count(part, minutes))
     if part == PIANO:
         return daily.compose(minutes, [_step(x) for x in actions if readable(x)])
+    if not actions and path.waits_for_lesson():
+        return []  # rien à lire avant la première leçon, proposée juste en dessous
     return daily.compose(minutes, [_step(x) for x in actions] or [_review()])
 
 
@@ -100,7 +101,7 @@ def start_step(index):
     a = app()
     step = a.storage.get(KEY)["steps"][index]
     params, minutes = step["params"], step["minutes"]
-    a.daily_index = index  # avant l'ouverture : une leçon s'affiche autrement dans la séance
+    a.daily_index = index
     kind = params.get("journey")
     if kind == PASSAGE or step["kind"] == daily.PASSAGE:
         if not a.open_passage(params["passage"], params.get("hand", BOTH), minutes,
@@ -116,14 +117,19 @@ def start_step(index):
         path = open_journey()
         state = next(g for subject in path.states.values() for goals in subject.levels
                      for g in goals if g.goal.id == params["goal"])
-        action = path.action(state) if kind != LESSON and not state.done else None
+        action = path.action(state) if not state.done else None
         launch(kind, action.params if action else params, params["goal"], minutes)
-    elif step["kind"] == daily.LESSON:
-        a.open_lesson(params["lesson"])
     else:
         cfg = _notes_config()
         cfg.duration_s = minutes * 60
         a.start_exercise(cfg)
+
+
+def open_lesson_beside(lesson_id):
+    """Leçon proposée sous les exercices : on revient ensuite à la séance."""
+    a = app()
+    a.daily_index = daily.BESIDE  # avant l'ouverture : la leçon s'affiche autrement
+    a.open_lesson(lesson_id)
 
 
 def part_label(session, part):
@@ -153,7 +159,9 @@ class DailyScreen(ScrollScreen):
 
     def refresh(self):
         a = app()
-        session = todays_session()
+        path = open_journey()
+        session = todays_session(path)
+        lessons = path.lessons_beside(daily.LESSONS_BESIDE) if self.part == SOLFEGE else []
         c = self.content
         c.clear_widgets()
         parts = Segmented(options=[(p, part_label(session, p)) for p in daily.PARTS],
@@ -175,14 +183,25 @@ class DailyScreen(ScrollScreen):
                                   "ses passages.", size="14sp", color=theme.MUTED))
             card.add_widget(secondary("Apprendre un morceau", lambda: a.go("pieces"), height=dp(48)))
             c.add_widget(card)
+        elif not steps:
+            card = Card()
+            card.add_widget(label("Vos premiers exercices s'ouvriront après la leçon sur la "
+                                  "clé de sol ou la clé de fa.", size="14sp", color=theme.MUTED))
+            c.add_widget(card)
         elif not daily.started(session, self.part):
             c.add_widget(secondary("Changer la durée dans le planning", self._open_plan,
                                    height=dp(46), font_size="13sp"))
+        if lessons:
+            self._add_lessons(lessons)
         other = next(p for p in daily.PARTS if p != self.part)
         name = SUBJECT_TITLES[self.part].lower()
         if current is not None:
             verb = "Continuer" if any(s["done"] for _, s in steps) else "Commencer"
             self.set_footer(primary(f"{verb} le {name}", lambda: start_step(current), height=dp(54)))
+        elif not steps and lessons:
+            first = lessons[0].params["lesson"]
+            self.set_footer(primary("Commencer la leçon", lambda: open_lesson_beside(first),
+                                    height=dp(54)))
         elif daily.next_step(session, other) is not None:
             buttons = BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(54))
             buttons.add_widget(secondary("Accueil", lambda: a.go("home", history=False),
@@ -192,6 +211,29 @@ class DailyScreen(ScrollScreen):
             self.set_footer(buttons)
         else:
             self.set_footer(primary("Accueil", lambda: a.go("home", history=False), height=dp(54)))
+
+    def _add_lessons(self, lessons):
+        """Prochaines leçons, sous un trait : elles ne font pas partie de la séance."""
+        c = self.content
+        line = Widget(size_hint_y=None, height=dp(17))
+        with line.canvas:
+            Color(*theme.BORDER)
+            rect = Rectangle()
+        line.bind(pos=lambda w, _: setattr(rect, "pos", (w.x, w.y)),
+                  size=lambda w, _: setattr(rect, "size", (w.width, dp(1))))
+        c.add_widget(line)
+        head = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
+        head.bind(minimum_height=head.setter("height"))
+        head.add_widget(section("Leçons à côté de la séance"))
+        head.add_widget(label("Pour comprendre ce que vous lisez. Leur durée ne compte pas dans "
+                              "votre objectif.", size="13sp", color=theme.MUTED))
+        c.add_widget(head)
+        best = theory.Progress(app().storage).best()
+        numbers = {lesson.id: i for i, lesson in enumerate(theory.LESSONS, 1)}
+        for action in lessons:
+            key = action.params["lesson"]
+            c.add_widget(LessonRow(numbers[key], theory.BY_ID[key], best.get(key),
+                                   on_open=lambda k=key: open_lesson_beside(k)))
 
     def _set_part(self, _w, value):
         self.part = value

@@ -82,8 +82,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   suit la réponse « Facile », « Réussi » ou « Difficile ». Un test permet de passer ce qu'on sait
   déjà ; un niveau trop simple se passe aussi sans rien faire, et on peut y revenir.
 - **Séance du jour** : deux parties, solfège et piano, qui se lancent l'une sans l'autre et durent
-  le temps de leur objectif dans le planning. Elle enchaîne les prochaines étapes du parcours et
-  un passage du morceau à apprendre. Une séance interrompue se reprend dans la journée.
+  le temps de leur objectif dans le planning. Elle enchaîne les prochains exercices du parcours et
+  un passage du morceau à apprendre. Les prochaines leçons de théorie sont proposées à part, sous
+  les exercices de solfège. Une séance interrompue se reprend dans la journée.
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
@@ -136,7 +137,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
     par jour, passages à retravailler, avancement de chaque morceau.
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
-  Tout exercice compte, dans la séance du jour ou en dehors, théorie comprise.
+  Tout exercice compte, dans la séance du jour ou en dehors ; les leçons de théorie ne comptent pas.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel. Les changements s'appliquent avec « Enregistrer ».
 - **Niveau** : chaque partition importée reçoit un niveau, de « Premiers pas » à « Avancé », avec une

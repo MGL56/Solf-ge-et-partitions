@@ -217,6 +217,7 @@ class HomeScreen(Screen):
         beginner = not mastery and not minutes
         beginner = beginner and not open_book().pieces()
         self.path = open_journey()
+        beginner = beginner and not self.path.lessons  # une leçon ne laisse pas de temps
         top = self.start_card = self._first_notes() if beginner else self._journey_card()
         self.suggestions = self._suggestions(mastery, beginner)
         c = self.content
