@@ -332,15 +332,13 @@ def draw_glyph(char, cx, cy, size, color):
 class Segmented(BoxLayout):
     """Sélecteur à choix unique (ou multiple avec ``multi=True``).
 
-    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône, celles de
-    ``checked`` une coche.
+    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône.
     """
 
     options = ListProperty([])  # [(valeur, libellé), …]
     value = ObjectProperty(None)
     values = ListProperty([])  # mode multiple
     multi = BooleanProperty(False)
-    checked = ListProperty([])
 
     def __init__(self, **kw):
         kw.setdefault("spacing", dp(6))
@@ -348,7 +346,7 @@ class Segmented(BoxLayout):
         kw.setdefault("height", dp(42))
         super().__init__(**kw)
         self._trigger_fit = Clock.create_trigger(self._fit_text, -1)
-        self.bind(options=self._build, checked=self._build, value=self._refresh, values=self._refresh)
+        self.bind(options=self._build, value=self._refresh, values=self._refresh)
         self._build()
 
     def _fit_text(self, *_):
@@ -381,7 +379,7 @@ class Segmented(BoxLayout):
             if val in TaskButton.ICONS:
                 b = TaskButton(icon=val, **kw)
             else:
-                b = CheckButton(checked=val in self.checked, **kw)
+                b = AppButton(**kw)
             b.bind(on_release=lambda _b, v=val: self._select(v))
             b.value = val
             b.bind(size=self._trigger_fit)
