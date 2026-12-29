@@ -13,7 +13,7 @@ ECRAN est le nom d'un écran du ScreenManager (home, library, stats, plan, help.
 Avec ``--demo``, la base contient un suivi d'exemple (``tools/demo_data.py``), et des écrans
 en situation sont disponibles : ``exercise:chrono`` (defile, survie, ecriture, accords),
 ``setup:timed``, ``results``, ``stats:solfege:0.5`` (onglet, défilé à moitié), ``plan:piece``,
-``lesson:ID``, ``notebook``, ``choice`` (écouter ou apprendre),
+``lesson:ID``, ``daily:piano`` (séance du jour), ``notebook``, ``choice`` (écouter ou apprendre),
 ``tour:1`` (visite guidée, étape 1), ``passage``, ``score:1`` (morceaux de l'exemple). Pour un autre, ajouter un cas dans ``show``.
 """
 from __future__ import annotations

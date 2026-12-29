@@ -287,6 +287,16 @@ def test_daily_session_lasts_the_planned_time():
     assert daily.targets(plan, PracticePlan(), False) == {daily.SOLFEGE: 10, daily.PIANO: 0}
 
 
+def test_daily_passages_are_grouped_by_piece_and_hand():
+    steps = [(i, {"piece": piece, "hand": hand}) for i, (piece, hand) in enumerate(
+        [("Menuet", "left"), ("Menuet", "left"), ("Menuet", "both"), ("Valse", "both")], 2)]
+    groups = daily.piece_groups(steps)
+    assert [(piece, [(hand, [i for i, _ in rows]) for hand, rows in hands])
+            for piece, hands in groups] == [
+        ("Menuet", [("left", [2, 3]), ("both", [4])]), ("Valse", [("both", [5])])]
+    assert daily.piece_groups([]) == []
+
+
 def test_passage_clock():
     score = load(EXAMPLE)
     clock = pieces.PassageClock(pieces.excerpt(score, 4, 7))
