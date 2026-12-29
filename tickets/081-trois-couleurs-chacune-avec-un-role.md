@@ -18,7 +18,7 @@ L'appli se limite à trois couleurs, en clair comme en sombre ; les neutres, le 
 - **Bleu** : solfège et parcours
 - **Prune** : morceaux et piano
 - **Ocre** (ambre en sombre) : théorie
-- **Gris** : Progrès, Planning, Réglages, Aide
+- **Outils** (Progrès, Planning, Réglages, Aide) : bleu, prune, ocre, bleu
 
 ## Journal
 
@@ -27,7 +27,7 @@ L'appli se limite à trois couleurs, en clair comme en sombre ; les neutres, le 
 Trois couleurs partout, avec un rôle chacune.
 
 - **Fait** : turquoise retiré de theme.py ; icônes, barres des mains, statistiques et niveaux recolorés
-- **À savoir** : pour une nouvelle icône, prendre la couleur de sa rubrique, ou GREY pour un outil
+- **À savoir** : pour une nouvelle icône, prendre la couleur de sa rubrique ; pour un outil, une des trois, différente de ses voisines
 - **Tests** : 380 réussis, écrans relus en clair et en sombre
 
 ### 2026-12-29 12:49 · Pris (session f00356f0)

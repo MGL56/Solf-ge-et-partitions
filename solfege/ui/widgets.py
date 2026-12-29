@@ -1034,16 +1034,16 @@ MODE_ICONS = {
     "scales": ("\ue298", "\ue299", theme.PLUM, theme.PLUM_SOFT),  # main : les doigtés
     "book": ("\ue0e6", "\ue0e7", theme.OCHRE, theme.OCHRE_SOFT),  # livre ouvert
     "score": ("\ue6aa", "\ue6ab", theme.PLUM, theme.PLUM_SOFT),  # partition
-    "stats": ("\ue150", "\ue151", theme.GREY, theme.GREY_SOFT),  # histogramme
-    "plan": ("\ue006", "\ue007", theme.GREY, theme.GREY_SOFT),  # réveil
-    "settings": ("\ue272", "\ue273", theme.GREY, theme.GREY_SOFT),  # engrenage
-    "help": ("\ue63a", "\ue63b", theme.GREY, theme.GREY_SOFT),  # bouée
-    "idea": ("\ue2dc", "\ue2dd", theme.GREY, theme.GREY_SOFT),  # ampoule
-    "problem": ("\ue4e2", "\ue4e3", theme.GREY, theme.GREY_SOFT),  # point d'exclamation
+    "stats": ("\ue150", "\ue151", theme.BLUE, theme.BLUE_SOFT),  # histogramme
+    "plan": ("\ue006", "\ue007", theme.PLUM, theme.PLUM_SOFT),  # réveil
+    "settings": ("\ue272", "\ue273", theme.OCHRE, theme.OCHRE_SOFT),  # engrenage
+    "help": ("\ue63a", "\ue63b", theme.BLUE, theme.BLUE_SOFT),  # bouée
+    "idea": ("\ue2dc", "\ue2dd", theme.OCHRE, theme.OCHRE_SOFT),  # ampoule
+    "problem": ("\ue4e2", "\ue4e3", theme.PLUM, theme.PLUM_SOFT),  # point d'exclamation
     "photo": ("\ue10e", "\ue10f", theme.PLUM, theme.PLUM_SOFT),  # appareil photo
     "import": ("\ueb7c", "\ueb7d", theme.PLUM, theme.PLUM_SOFT),  # note de musique et « + »
     "file": ("\ue61e", "\ue61f", theme.PLUM, theme.PLUM_SOFT),  # fichier à importer
-    "question": ("\ue3e8", "\ue3eb", theme.GREY, theme.GREY_SOFT),  # point d'interrogation
+    "question": ("\ue3e8", "\ue3eb", theme.BLUE, theme.BLUE_SOFT),  # point d'interrogation
 }
 
 
