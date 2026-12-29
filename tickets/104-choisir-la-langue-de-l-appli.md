@@ -7,7 +7,7 @@ fichiers: main.py solfege tests README.md tools/screenshots.py
 maj: 2026-12-29 22:16
 ---
 
-# 102 · Choisir la langue de l'appli (5 langues)
+# 104 · Choisir la langue de l'appli (5 langues)
 
 **Fait** · évolution · mis à jour le 2026-12-29 22:16
 
@@ -27,7 +27,7 @@ On choisit sa langue au premier lancement et dans Réglages, et tous les textes 
 
 - **Fait** : français, anglais, allemand, italien et espagnol ; noms des notes adaptés à la langue (C D … H en allemand), dates et titres du catalogue compris
 - **À savoir** : tout nouveau texte s'écrit tr("...") puis se traduit dans solfege/lang/ ; tools/translations.py liste ce qui manque, tests/test_i18n.py le vérifie
-- **Tests** : 660 passés, tous les écrans ouverts dans les 5 langues sur écran normal et étroit
+- **Tests** : 673 passés, tous les écrans ouverts dans les 5 langues sur écran normal et étroit
 - **Reste** : le nom du canal de notifications Android et les rapports de plantage sont en français ; traductions à faire relire
 
 ### 2026-12-29 21:44 · Pris (session 98d31754)

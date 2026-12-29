@@ -19,10 +19,12 @@ from ...core.i18n import Table, labelled, tr, trn, upper_first
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
 from ...core.page_reader import DOWNLOAD_MB
+from ...core.page_stack import PageStack
 from ...core.pieces import is_due
 from ...core.practice import due_text
 from ...platform import files
 from .. import theme
+from ..pages_dialog import PagesDialog
 from ..server_dialog import open_server_settings
 from ..widgets import (
     NAME_HINT, BusyBar, Card, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
@@ -309,9 +311,11 @@ class LibraryScreen(ScrollScreen):
         choices = [("write", tr("Écrire une partition"), tr("Note par note, avec un clavier de piano"),
                     app().new_composition)]
         if files.can_scan():
-            choices.append(("photo", tr("Prendre une photo"), tr("Une partition imprimée, page par page"),
+            choices.append(("photo", tr("Prendre une photo"),
+                            tr("Une ou plusieurs pages d'une partition imprimée"),
                             self.import_scan))
-        choices.append(("file", tr("Choisir un fichier"), tr("PDF, photo ou MusicXML"), self.import_file))
+        choices.append(("file", tr("Choisir un fichier"),
+                        tr("PDF, MusicXML, une ou plusieurs photos"), self.import_file))
         choose(tr("Ajouter une partition"), choices)
 
     def _when_ready(self, start, cancel=lambda: None):
@@ -415,14 +419,44 @@ class LibraryScreen(ScrollScreen):
             if message:
                 confirm(tr("Import impossible"), message, [("OK", None, True)])
             return
+        stack = PageStack(os.path.join(app().data_dir, "import_pages"))
+        try:
+            extra = stack.add(paths)
+        except (OmrError, OSError) as exc:
+            confirm(tr("Import impossible"), str(exc), [("OK", None, True)])
+            return
+        finally:
+            self._clean()
+
+        def add(paths, message, then):
+            """Suite d'un ajout ; sans photo ni message, il a été annulé."""
+            if paths:
+                then(paths)
+                self._clean()
+            elif message:
+                confirm(tr("Ajout impossible"), message, [("OK", None, True)])
+
+        def pick(then):
+            files.pick_import(self._import_dir(), lambda p, _name, m: add(p, m, then))
+
+        def shoot(then):
+            files.scan(self._import_dir(), lambda p, m: add(p, m, then))
+
+        PagesDialog(stack, pick, shoot if files.can_scan() else None,
+                    lambda pages: self._name_photos(pages, stack.clear), stack.clear).open()
+        if extra:
+            confirm(tr("Trop de pages"), tr("Seules les {n} premières photos sont gardées.",
+                                            n=len(stack.pages)), [("OK", None, True)])
+
+    def _name_photos(self, paths, clean):
         pages = trn("{n} page à convertir.", "{n} pages à convertir.", len(paths))
         ask_text(tr("Nom de la partition"), pages, "",
-                 lambda title: self._import_photos(paths, title), ok_label=tr("Convertir"),
+                 lambda title: self._import_photos(paths, title, clean), ok_label=tr("Convertir"),
                  cancel_label=tr("Annuler l'import"),
-                 on_cancel=self._clean, hint=tr(NAME_HINT),
+                 on_cancel=clean, hint=tr(NAME_HINT),
                  missing=tr("Donnez un nom à la partition."))
 
-    def _import_photos(self, paths, title):
+    def _import_photos(self, paths, title, clean):
         a = app()
         try:
             score_id = a.library.add_photos(paths, title)
@@ -430,7 +464,7 @@ class LibraryScreen(ScrollScreen):
             confirm(tr("Import impossible"), str(exc), [("OK", None, True)])
             return
         finally:
-            self._clean()
+            clean()
         a.start_conversion(score_id)
         self.refresh()
 
@@ -470,7 +504,7 @@ class LibraryScreen(ScrollScreen):
         try:
             score_id = a.library.import_musicxml(path, filename=name)
         except (ScoreError, OSError) as exc:
-            confirm(tr("Import impossible"), f"{name or tr('Ce fichier')} : {exc}", [("OK", None, True)])
+            confirm(tr("Import impossible"), labelled(name or tr('Ce fichier'), str(exc)), [("OK", None, True)])
             return
         finally:
             self._clean()

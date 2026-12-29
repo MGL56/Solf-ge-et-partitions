@@ -15,6 +15,7 @@ import os
 
 from kivy.animation import Animation
 from kivy.clock import Clock
+from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
 from kivy.graphics import Color, Line, Rectangle, Triangle
 from kivy.metrics import dp
@@ -27,7 +28,7 @@ from kivy.uix.scrollview import ScrollView
 from ...core import library as lib
 from ...core.audio_sync import parse_mpos
 from ...core.exercise import COUNT, ExerciseConfig
-from ...core.i18n import tr
+from ...core.i18n import tr, trn
 from ...core.musicxml import ScoreError
 from ...core.notes import note_name
 from ...core.playback import build_timeline
@@ -38,14 +39,15 @@ from .. import theme
 from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..score_view import ScoreView, glyph_texture
 from ..widgets import (
-    AppButton, ChevronButton, FullscreenButton, PencilButton, SeekBar, Stepper, TopBar, app,
-    confirm, primary, secondary,
+    AppButton, ChevronButton, FullscreenButton, PencilButton, SeekBar, Segmented, Stepper, TopBar,
+    app, confirm, primary, secondary,
 )
 from .base import fmt_clock
+from ..practice import modal
 from .pieces import learn, print_score
 
 ALTERS = {-2: "bb", -1: "b", 0: "", 1: "#", 2: "##"}  # la police n'a pas les signes ♯ et ♭
-ZOOMS = (0.75, 0.9, 1.0, 1.2, 1.45, 1.75)
+MAX_PER_LINE = 8
 
 
 def _icon_button(text, size, on_release):
@@ -126,6 +128,36 @@ class IconButton(AppButton):
                  width=dp(1.2), cap="round", joint="round")
 
 
+class PerLineControl(BoxLayout):
+    """« − 3 mesures + » : mesures par ligne. Toucher le nombre ouvre tous les choix."""
+
+    def __init__(self, on_step, on_choose, **kw):
+        super().__init__(size_hint=(None, None), size=(dp(124), dp(40)),
+                         pos_hint={"center_y": 0.5}, **kw)
+        self.label = _icon_button("", dp(13), on_choose)  # dp : ne passe pas à la ligne
+        self.label.width, self.label.padding = dp(56), 0
+        self.label.markup, self.label.halign = True, "center"
+        self.buttons = [_icon_button("\u2212", "20sp", lambda: on_step(-1)),
+                        _icon_button("+", "20sp", lambda: on_step(1))]
+        for b in self.buttons:
+            b.width = dp(34)
+        for w in (self.buttons[0], self.label, self.buttons[1]):
+            self.add_widget(w)
+        self.show(0, 1)
+
+    def show(self, per_line, usual):
+        """Nombre choisi (0 : automatique), et celui qu'on voit le plus souvent."""
+        number = per_line or tr("Auto")
+        unit = trn("mesure", "mesures", per_line or 2)
+        size, room = int(dp(11)), self.label.width - dp(12)
+        while size > dp(8) and CoreLabel(font_size=size).get_extents(unit)[0] > room:
+            size -= 1  # un mot plus long que « mesures » reste sur une ligne
+        self.label.text = f"[b]{number}[/b]\n[size={size}]{unit}[/size]"
+        now = per_line or usual
+        for b, possible in zip(self.buttons, (now > 1, now < MAX_PER_LINE)):
+            b.opacity = 1 if possible else 0.35
+
+
 class ScoreScreen(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -147,8 +179,8 @@ class ScoreScreen(Screen):
         self.pencil = PencilButton()
         self.pencil.bind(on_release=lambda *_: self._toggle_edit())
         self.topbar.add_widget(self.pencil)
-        self.topbar.add_widget(_icon_button("A\u2212", "15sp", lambda: self._zoom(-1)))
-        self.topbar.add_widget(_icon_button("A+", "17sp", lambda: self._zoom(1)))
+        self.per_line = PerLineControl(self._step_per_line, self._choose_per_line)
+        self.topbar.add_widget(self.per_line)
         self.menu_button = _icon_button("\u2022\u2022\u2022", "13sp", self._menu)
         self.topbar.add_widget(self.menu_button)
         root.add_widget(self.topbar)
@@ -158,7 +190,8 @@ class ScoreScreen(Screen):
 
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         self.view = ScoreView()
-        self.view.bind(on_seek=self._on_seek, on_pick=self._on_pick)
+        self.view.bind(on_seek=self._on_seek, on_pick=self._on_pick,
+                       page=lambda *_: self.per_line.show(self.view.per_line, self.view.usual_count))
         self.scroll.add_widget(self.view)
         root.add_widget(self.scroll)
 
@@ -219,7 +252,7 @@ class ScoreScreen(Screen):
         if self.score is None:  # partition illisible
             return {}
         return {"page": self.scroll, "player": self.bar if self._bar_mode == "controls" else None,
-                "edit": self.pencil, "menu": self.menu_button}
+                "per_line": self.per_line, "edit": self.pencil, "menu": self.menu_button}
 
     # ----------------------------------------------------------- correction
     def _build_edit_bar(self):
@@ -456,7 +489,7 @@ class ScoreScreen(Screen):
             self._show_message(tr("Partition illisible : {exc}", exc=exc))
             return
         self.timeline = build_timeline(self.score)
-        self.view.zoom = a.settings_get("score_zoom", 1.0)
+        self.view.per_line = self.row["per_line"] or 0
         self.view.score = self.score
         self.scroll.scroll_y = 1
         self._follow_system = None
@@ -840,13 +873,48 @@ class ScoreScreen(Screen):
         Animation.cancel_all(self.scroll, "scroll_y")
         Animation(scroll_y=max(0.0, min(1.0, target)), d=0.35, t="out_quad").start(self.scroll)
 
-    def _zoom(self, step):
-        current = self.view.zoom
-        index = min(range(len(ZOOMS)), key=lambda i: abs(ZOOMS[i] - current))
-        index = max(0, min(len(ZOOMS) - 1, index + step))
-        self.view.zoom = ZOOMS[index]
+    # ----------------------------------------------------- mesures par ligne
+    def _set_per_line(self, value):
+        if self.score is None or value == self.view.per_line:
+            return
+        self.view.per_line = self.row["per_line"] = value
+        self.per_line.show(value, self.view.usual_count)
         self._follow_system = None
-        app().settings_set("score_zoom", ZOOMS[index])
+        app().library.update(self.row["id"], per_line=value)
+
+    def _step_per_line(self, step):
+        """Une mesure de moins (notes plus grandes) ou de plus ; en automatique, à partir de ce
+        qui est affiché."""
+        if step > 0 and self.view.full:
+            turn = " " + tr("Tournez l'écran pour afficher plus de mesures.")
+            self._show_message(tr("Les notes seraient trop petites.")
+                               + (turn if Window.height > Window.width else ""))
+            self._message_event = Clock.schedule_once(lambda *_: self._show_message(""), 4)
+            return
+        now = int(self.view.per_line) or self.view.usual_count
+        self._set_per_line(max(1, min(MAX_PER_LINE, now + step)))
+
+    def _choose_per_line(self):
+        """Choix appliqué aussitôt : la fenêtre, en bas, laisse voir la partition."""
+        if self.score is None:
+            return
+        view, card = modal(tr("Mesures par ligne"))
+        view.overlay_color = (0, 0, 0, 0.15)
+        view.pos_hint = {"center_x": 0.5, "y": 0.02}
+        rows = [Segmented(options=[(0, tr("Automatique"))]),
+                Segmented(options=[(n, str(n)) for n in range(1, MAX_PER_LINE + 1)])]
+
+        def chosen(_row, value):
+            for row in rows:
+                row.value = value
+            self._set_per_line(value)
+
+        for row in rows:
+            row.value = int(self.view.per_line)
+            row.bind(value=chosen)
+            card.add_widget(row)
+        card.add_widget(primary("OK", view.dismiss))
+        view.open()
 
     # ----------------------------------------------------------------- menu
     def _menu(self):

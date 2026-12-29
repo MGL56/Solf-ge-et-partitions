@@ -39,9 +39,11 @@ def test_every_text_is_translated(lang):
 def test_translations_keep_values_and_plurals(lang):
     for source, text in i18n.load(lang).items():
         assert isinstance(text, list) == bool(WANTED[source]), source
-        for form in text if isinstance(text, list) else [text]:
+        # Au pluriel, chaque forme est comparée à la forme française correspondante.
+        pairs = zip((source, WANTED[source]), text) if WANTED[source] else [(source, text)]
+        for french, form in pairs:
             assert form.strip(), source
-            assert set(BRACES.findall(form)) == set(BRACES.findall(source)), source
+            assert set(BRACES.findall(form)) == set(BRACES.findall(french)), source
 
 
 def frozen_texts(source):

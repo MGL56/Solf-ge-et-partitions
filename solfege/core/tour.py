@@ -17,7 +17,7 @@ HOME = "home"
 # 2 : séances Solfège et Piano, Morceaux, écriture, impression, mode sombre
 # 3 : réglages communs aux exercices
 # 4 : partition en plein écran
-VERSION = 4
+VERSION = 5
 
 
 @translated("title", "text")
@@ -110,6 +110,9 @@ TOURS = {
     "score": (
         Step("page", "La partition",
              "Touchez une note pour placer la lecture à cet endroit. Un curseur suit la musique."),
+        Step("per_line", "Mesures par ligne",
+             "Moins de mesures par ligne : des notes plus grandes. Touchez le nombre pour revenir en "
+             "automatique.", since=5),
         Step("player", "Écouter",
              "Lancez la musique et avancez avec la barre. Ralentir le tempo aide à suivre. Les "
              "quatre coins mettent la partition en plein écran, et les mêmes en font sortir.",

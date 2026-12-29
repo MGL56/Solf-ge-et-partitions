@@ -167,7 +167,8 @@ premières notes.
   pastille de couleur, la même que pour les morceaux livrés. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
   altérations, les accords larges et l'armure.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
-  recadrage et perspective, jusqu'à 20 pages ; ou photos de la galerie) ou PDF, lus sur le téléphone
+  recadrage et perspective ; ou photos de la galerie), réunies en une seule partition de 20 pages au
+  plus, à ranger avant la lecture ; ou PDF, lus sur le téléphone
   par [homr](https://github.com/liebharc/homr), ou en option par votre serveur
   ([Audiveris](https://github.com/Audiveris/audiveris) puis MuseScore) en partition
   MusicXML et en fichier MuseScore `.mscz`. Import direct de fichiers MusicXML
@@ -186,6 +187,9 @@ premières notes.
   Le bandeau du haut s'efface pendant la lecture et revient à la pause. Le bouton plein écran
   (quatre coins, dans la barre de lecture) le masque aussi à l'arrêt, avec les barres d'Android ;
   le même bouton, ou le retour du téléphone, le fait revenir.
+  « − 3 mesures + », en haut, règle le nombre de mesures par ligne, de 1 à 8, pour cette partition ;
+  la taille des notes suit (moins de mesures, notes plus grandes), et une ligne qui resterait
+  illisible est coupée. Toucher le nombre permet de revenir en automatique.
   **Corriger les notes** (crayon en haut de la partition) rattrape les erreurs de reconnaissance :
   toucher une note pour la monter, la descendre, l'altérer ou la supprimer, compléter un
   accord, mettre une note à la place d'un silence. Les corrections s'enregistrent sur la
@@ -270,6 +274,7 @@ solfege/core/                 logique sans interface, testée
   catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
   difficulty.py               niveau d'une partition, estimé d'après ses notes (critères et poids)
   rotation.py                 retour à la rotation automatique après un appui sur « tourner l'écran »
+  page_stack.py               photos réunies en une seule partition, avant la lecture
   page_reader.py              lecture d'une photo de partition sur l'appareil, avec homr
   hairpins.py                 soufflets (crescendo, diminuendo) cherchés sur l'image de la page
   dynamics.py                 volume de chaque note : nuances, soufflets, accents

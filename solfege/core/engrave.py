@@ -264,9 +264,12 @@ class Chord:
 
 # --------------------------------------------------------------- graveur
 class Engraver:
-    def __init__(self, score: Score, width: float, show_title: bool = True):
+    def __init__(self, score: Score, width: float, show_title: bool = True, per_line: int = 0,
+                 max_width: float = math.inf):
         self.score = score
         self.width = max(width, 24.0)
+        self.per_line = per_line  # mesures par ligne (0 : selon la place)
+        self.max_width = max_width  # largeur à ne pas dépasser pour les faire tenir
         self.show_title = show_title
         self.n = score.measure_count
         self.staves = [(pi, st) for pi, part in enumerate(score.parts)
@@ -493,7 +496,40 @@ class Engraver:
             i, k = end, best[i][k][1]
         return lines
 
+    def _has_pickup(self) -> bool:
+        """La partition commence par une levée (mesure incomplète)."""
+        time = self.state[0]["time"] if self.n > 1 else None
+        return bool(time) and self.score.measure_length(0) < Fraction(4 * time[0], time[1])
+
+    def _fixed_lines(self) -> list[tuple]:
+        """Lignes de ``per_line`` mesures, la levée en plus sur la première.
+
+        Élargit la page (donc rétrécit les notes à l'écran) si une ligne ne tient pas ; au-delà
+        de ``max_width``, coupe en deux les lignes encore trop chargées."""
+        def make(start, end):
+            widths = [self.natural[i] + self._measure_extra(i, i == start)
+                      for i in range(start, end)]
+            return start, end, self._prefix_width(start), widths
+
+        def needed(line):
+            return LEFT + line[2] + sum(line[3]) * MIN_STRETCH + RIGHT
+
+        def fit(line):
+            start, end = line[:2]
+            if end - start == 1 or needed(line) <= self.width + 1e-6:
+                return [line]
+            middle = (start + end + 1) // 2
+            return fit(make(start, middle)) + fit(make(middle, end))
+
+        first = self.per_line + (1 if self._has_pickup() else 0)
+        starts = [0, *range(first, self.n, self.per_line)] if self.n else []
+        lines = [make(a, b) for a, b in zip(starts, [*starts[1:], self.n])]
+        widest = max(map(needed, lines), default=0.0)
+        self.width = max(self.width, min(widest, self.max_width))
+        return [part for line in lines for part in fit(line)]
+
     def layout(self) -> Page:
+        lines = self._fixed_lines() if self.per_line else None
         page = Page(width=self.width)
         y = 1.0
         if self.show_title and (self.score.title or self.score.composer):
@@ -506,13 +542,18 @@ class Engraver:
                                         size=1.4, align="right"))
                 y += 1.8
         usable = self.width - LEFT - RIGHT
-        lines = self._break_lines(usable)
+        if lines is None:
+            lines = self._break_lines(usable)
+        previous = math.inf
         for k, (start, end, prefix, widths) in enumerate(lines):
             last = k == len(lines) - 1
             natural = sum(widths)
             stretch = (usable - prefix) / natural if natural else 1.0
             if last and stretch > 1.0 and (prefix + natural) < 0.75 * usable:
                 stretch = 1.0
+            if last and self.per_line and end - start < self.per_line:
+                stretch = min(stretch, previous)  # pas plus étirée que les lignes complètes
+            previous = stretch
             system = self._system(start, end, prefix, widths, stretch, y)
             page.systems.append(system)
             y = system.bottom + 2.0
@@ -1160,5 +1201,7 @@ def _arc(xa: float, ya: float, xb: float, yb: float, sign: int, segments: int = 
     return Strip(pts)
 
 
-def engrave(score: Score, width: float, show_title: bool = True) -> Page:
-    return Engraver(score, width, show_title).layout()
+def engrave(score: Score, width: float, show_title: bool = True, per_line: int = 0,
+            max_width: float = math.inf) -> Page:
+    """Avec ``per_line``, la page peut être plus large que demandé : voir ``_fixed_lines``."""
+    return Engraver(score, width, show_title, per_line, max_width).layout()
