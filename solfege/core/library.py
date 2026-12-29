@@ -197,7 +197,7 @@ class Library:
     def update(self, score_id: int, **fields):
         allowed = {"title", "status", "job_id", "error", "score_file", "has_mscz", "tempo",
                    "measures", "progress", "has_audio", "audio_status", "audio_job",
-                   "audio_error", "audio_tempo", "origin", "level"}
+                   "audio_error", "audio_tempo", "origin", "level", "per_line"}
         keys = [k for k in fields if k in allowed]
         if not keys:
             return
@@ -336,7 +336,7 @@ class Library:
         shutil.copytree(self.folder(score_id), self.folder(copy_id), dirs_exist_ok=True)
         has_audio = bool(self.audio_versions({"id": copy_id}))
         self.update(copy_id, score_file=row["score_file"], measures=row["measures"],
-                    level=row["level"],
+                    level=row["level"], per_line=row["per_line"],
                     tempo=row["tempo"], has_mscz=row["has_mscz"], has_audio=int(has_audio),
                     audio_status=READY if has_audio else None)
         return copy_id

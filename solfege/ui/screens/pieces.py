@@ -580,7 +580,6 @@ class PassageScreen(PracticeScreen):
         piece = book.piece(p["score_id"])
         self.piece_title, self.target = piece["title"], piece["target_bpm"]
         self.begin(passage_title(p, score), minutes)
-        self.view.zoom = a.settings_get("score_zoom", 1.0)
         self.view.score = excerpt(score, p["first"], self.last, hand)
         self.clock = PassageClock(self.view.score)
         self.tempo.value = bpm or p["bpm"] or max(20, round(self.target * START_RATIO))

@@ -298,7 +298,6 @@ class ComposeScreen(Screen):
             return
         self.topbar.title = self.composer.comp.title
         self.keyboard.labels = NAMINGS[app().naming]
-        self.view.zoom = app().settings_get("score_zoom", 1.0)
         self._layout()
         self._refresh()
         self._load_sounds()
