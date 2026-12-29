@@ -1255,6 +1255,42 @@ class FoldRow(ButtonBehavior, BoxLayout):
             (self.texts.add_widget if text else self.texts.remove_widget)(self.summary_label)
 
 
+def _hidden_height(scroll):
+    return max(0, scroll.children[0].height - scroll.height)
+
+
+def _scroll_offset(scroll):
+    """Hauteur de page cachée au-dessus de l'écran."""
+    return (1 - scroll.scroll_y) * _hidden_height(scroll)
+
+
+def _scroll_to(scroll, offset):
+    hidden = _hidden_height(scroll)
+    effect = scroll.effect_y
+    effect.velocity = 0  # sinon la page continue seule sur sa lancée
+    scroll.scroll_y = 1 - min(1, max(0, offset) / hidden) if hidden else 1
+    effect.value = effect.max * scroll.scroll_y
+
+
+def keep_place(scroll, anchor, change, then=None):
+    """Applique ``change`` à la page sans que le haut de ``anchor`` ne bouge à l'écran."""
+    content = scroll.children[0]
+    place = content.top - anchor.top - _scroll_offset(scroll)
+
+    def hold(*_):
+        _scroll_to(scroll, content.top - anchor.top - place)
+
+    def end(*_):
+        content.unbind(height=hold)
+        hold()
+        if then:
+            then()
+    content.bind(height=hold)
+    change()
+    # Les textes donnent leur hauteur avant l'image suivante.
+    Clock.schedule_once(lambda *_: Clock.schedule_once(end, 0), 0)
+
+
 class FoldPanel(Card):
     """Partie repliable d'un écran défilant : une ligne à toucher, puis son contenu.
 
@@ -1332,24 +1368,17 @@ class FoldPanel(Card):
 
     # ----------------------------------------------------------- défilement
     def _hidden(self):
-        return max(0, self.scroll.children[0].height - self.scroll.height)
+        return _hidden_height(self.scroll)
 
     def _above(self):
         return self.scroll.children[0].top - self.top
 
     def _now(self):
-        return (1 - self.scroll.scroll_y) * self._hidden()
-
-    def _go(self, offset):
-        hidden = self._hidden()
-        effect = self.scroll.effect_y
-        effect.velocity = 0  # sinon la page continue seule sur sa lancée
-        self.scroll.scroll_y = 1 - min(1, max(0, offset) / hidden) if hidden else 1
-        effect.value = effect.max * self.scroll.scroll_y
+        return _scroll_offset(self.scroll)
 
     def on__offset(self, _w, offset):
         if self._anim:
-            self._go(offset)
+            _scroll_to(self.scroll, offset)
 
     def _glide(self, offset, then=None):
         def done(*_):
@@ -1366,22 +1395,7 @@ class FoldPanel(Card):
         self._anim.start(self)
 
     def keep_place(self, change, then=None):
-        """Applique ``change`` sans que la ligne du titre ne bouge à l'écran."""
-        place = self._above() - self._now()
-        content = self.scroll.children[0]
-
-        def hold(*_):
-            self._go(self._above() - place)
-
-        def end(*_):
-            content.unbind(height=hold)
-            hold()
-            if then:
-                then()
-        content.bind(height=hold)
-        change()
-        # Les textes donnent leur hauteur avant l'image suivante.
-        Clock.schedule_once(lambda *_: Clock.schedule_once(end, 0), 0)
+        keep_place(self.scroll, self, change, then)
 
 
 # Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur

@@ -12,7 +12,9 @@ from dataclasses import dataclass
 
 SETTING = "tours_seen"
 HOME = "home"
-VERSION = 2  # 2 : séances Solfège et Piano, Morceaux, écriture, impression, mode sombre
+# 2 : séances Solfège et Piano, Morceaux, écriture, impression, mode sombre
+# 3 : réglages communs aux exercices
+VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -76,8 +78,11 @@ TOURS = {
         Step("path", "Pour débuter",
              "Quelques notes repères d'abord, puis les autres s'ajoutent petit à petit."),
         Step("modes", "Quatre façons de s'entraîner",
-             "Les mêmes notes, avec des règles différentes. Vous choisissez ensuite la clé ; le "
-             "reste est dans « Paramètres avancés ».", since=2),
+             "Les mêmes notes, avec des règles différentes. Avant de commencer, vous "
+             "choisissez la clé et l'étendue."),
+        Step("settings", "Un réglage pour tous",
+             "L'engrenage règle ces quatre exercices d'un coup : accords, armure, notes d'une "
+             "partition, notes par page…", since=3),
         Step("input", "Avec votre piano",
              "Au lieu de toucher l'écran, répondez sur votre piano : l'appli l'écoute au micro, "
              "ou par un câble USB s'il est numérique."),

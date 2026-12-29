@@ -23,7 +23,7 @@ import time as _time
 from dataclasses import asdict, dataclass, field
 from typing import Optional
 
-from .keys import alter_note, key_short_name
+from .keys import alter_note
 from .notes import Note, NoteGenerator
 
 TIMED, SCROLL, COUNT, TEMPO = "timed", "scroll", "count", "tempo"
@@ -123,26 +123,10 @@ class ExerciseConfig:
 
 
 def changed_options(cfg: ExerciseConfig) -> list[str]:
-    """Paramètres avancés qui ne sont plus ceux du départ, en quelques mots chacun.
-
-    Affichés quand ces paramètres sont repliés, pour qu'aucun ne reste actif à l'insu de
-    l'utilisateur. Seuls comptent ceux qui agissent sur l'exercice choisi.
-    """
+    """Paramètres avancés de l'exercice qui ne sont plus ceux du départ, affichés quand ils sont
+    repliés (les réglages communs : voir ``common_options``)."""
     base = ExerciseConfig()
     out = []
-    if cfg.task == READ and not cfg.score_id:  # partition : ses notes et son armure à elle
-        if cfg.content != base.content:
-            out.append(CONTENT_TITLES[cfg.content])
-        if cfg.content == EAR and cfg.reference:
-            out.append("Note de référence")
-        if cfg.content == NOTES and cfg.melodic:
-            out.append("Groupes de notes")
-        if cfg.key:
-            out.append(key_short_name(cfg.key).split(" · ")[0])
-        if cfg.content in (NOTES, EAR) and cfg.accidentals:
-            out.append("Altérations")
-    if cfg.mode in (TIMED, COUNT, TEMPO) and cfg.page_size != base.page_size:
-        out.append(f"{cfg.page_size} notes par page")
     if cfg.mode == TEMPO:
         if cfg.beats_per_note != base.beats_per_note:
             out.append(f"{cfg.beats_per_note} temps par note")
@@ -150,8 +134,6 @@ def changed_options(cfg: ExerciseConfig) -> list[str]:
             out.append(f"{cfg.max_errors} vie{'s' if cfg.max_errors > 1 else ''}")
         if cfg.accelerate:
             out.append("Accélération")
-    if cfg.adaptive and not cfg.score_id:
-        out.append("Points faibles")
     return out
 
 

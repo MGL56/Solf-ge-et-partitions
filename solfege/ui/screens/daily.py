@@ -6,7 +6,7 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.widget import Widget
 
-from ...core import daily, theory
+from ...core import common_options, daily, theory
 from ...core.exercise import NOTES, READ, TIMED, ExerciseConfig
 from ...core.levels import PASSAGE, PIANO, SOLFEGE, SPEED, SUBJECT_TITLES
 from ...core.levels import NOTES as NOTES_GOAL
@@ -30,7 +30,9 @@ def _notes_config():
     """Dernière configuration de lecture utilisée (clés, étendue, armure), en adaptatif."""
     stored = app().storage.get(f"config_{TIMED}")
     cfg = ExerciseConfig.from_dict(stored) if stored else ExerciseConfig()
-    cfg.mode, cfg.task, cfg.content = TIMED, READ, NOTES
+    cfg.mode, cfg.task = TIMED, READ
+    common_options.apply(cfg, common_options.load(app().storage))
+    cfg.content = NOTES
     cfg.adaptive, cfg.score_id, cfg.path = True, 0, ""
     return cfg
 

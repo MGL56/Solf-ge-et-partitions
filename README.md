@@ -42,7 +42,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   - *Survie* : tempo (bpm), 1, 2 ou 4 temps par note sur la pulsation (avec clic
     de métronome), nombre de vies, accélération optionnelle, record.
   - Avant de commencer, seuls la clé, l'étendue et le réglage principal (durée, nombre de notes
-    ou tempo) sont affichés. Le reste se déplie dans « Paramètres avancés ».
+    ou tempo) sont affichés, plus les « Paramètres avancés » de Survie (temps par note, vies,
+    accélération). Ce qui vaut pour les quatre exercices se règle une seule fois, avec
+    l'engrenage en haut de la liste : réponse au piano, contenu, armure, notes par page...
 - **Écriture de notes** : les mêmes exercices (chrono, série de notes,
   survie) à l'envers. Le nom de la note est affiché sous la portée et on la place
   en touchant la portée : un aperçu suit le doigt et s'aimante sur la ligne ou l'interligne,
@@ -58,8 +60,8 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   l'exercice (les Do portent leur numéro d'octave, le do central est repéré même sans les
   noms) et il faut la bonne touche : une erreur d'octave est signalée et comptée à part dans
   les confusions.
-- **S'entraîner sur ses partitions** : dans la configuration d'un exercice de lecture,
-  « Paramètres avancés », « Notes : D'une partition » puis le morceau (ou menu ••• d'une partition), lire ses notes au hasard (les plus fréquentes plus souvent, avec l'armure du morceau)
+- **S'entraîner sur ses partitions** : dans les réglages des exercices (l'engrenage),
+  « Notes : D'une partition » puis le morceau (ou menu ••• d'une partition), lire ses notes au hasard (les plus fréquentes plus souvent, avec l'armure du morceau)
   ou dans l'ordre, main droite ou main gauche, page après page comme un déchiffrage.
 - **Oreille** : la note est jouée sans être montrée (précédée du Do4 de référence si
   souhaité), on la retrouve au clavier ; elle s'affiche sur la portée une fois trouvée.

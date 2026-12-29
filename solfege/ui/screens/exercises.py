@@ -10,7 +10,7 @@ from ...core.exercise import (
 from ...platform.note_input import SCREEN
 from .. import theme
 from ..answer_input import SUMMARY, ask_input
-from ..widgets import Card, ModeIcon, Segmented, app
+from ..widgets import Card, GearButton, ModeIcon, Segmented, app
 from .base import ScrollScreen, label, section
 
 UNAVAILABLE_IN_WRITE = "Pas disponible en écriture."
@@ -112,6 +112,9 @@ class ExercisesScreen(ScrollScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
+        self.gear = GearButton()
+        self.gear.bind(on_release=lambda *_: app().go("exercise_options"))
+        self.topbar.add_widget(self.gear)
         c = self.content
         c.add_widget(section("Les notes"))
         self.task_choice = Segmented(options=[(READ, "Lecture"), (WRITE, "Écriture")],
@@ -153,7 +156,7 @@ class ExercisesScreen(ScrollScreen):
 
     def tour_targets(self):
         return {"task": self.task_choice, "path": self.path_card, "modes": self.mode_cards,
-                "input": self.input_card}
+                "settings": self.gear, "input": self.input_card}
 
     def _show_input(self):
         self.input_card.set_texts(
