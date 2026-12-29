@@ -24,7 +24,7 @@ from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
 from ..widgets import (
-    BusyBar, Card, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
+    NAME_HINT, BusyBar, Card, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
     ask_text, confirm, primary,
 )
 from .base import ScrollScreen, label, section
@@ -413,10 +413,11 @@ class LibraryScreen(ScrollScreen):
                 confirm("Import impossible", message, [("OK", None, True)])
             return
         pages = f"{len(paths)} page{'s' if len(paths) > 1 else ''}"
-        ask_text("Nom de la partition", f"{pages} à convertir.", app().library.next_title(),
+        ask_text("Nom de la partition", f"{pages} à convertir.", "",
                  lambda title: self._import_photos(paths, title), ok_label="Convertir",
                  cancel_label="Annuler l'import",
-                 on_cancel=self._clean)
+                 on_cancel=self._clean, hint=NAME_HINT,
+                 missing="Donnez un nom à la partition.")
 
     def _import_photos(self, paths, title):
         a = app()

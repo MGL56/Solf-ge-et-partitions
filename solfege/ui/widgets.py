@@ -938,32 +938,62 @@ def confirm(title, message, actions):
     return view
 
 
+NAME_HINT = "Exemple : Petite valse"  # en filigrane tant que le nom est vide
+# Étoile d'un champ obligatoire, à mettre dans un texte avec ``markup``.
+REQUIRED = f" [color={theme.markup(theme.BAD)}]*[/color]"
+
+
+class RequiredNote(Label):
+    """Rappel sous un champ obligatoire laissé vide ; disparaît dès qu'on y écrit."""
+
+    def __init__(self, field, message, **kw):
+        super().__init__(color=theme.BAD, font_size="13sp", size_hint_y=None, height=0,
+                         halign="left", valign="middle", **kw)
+        self.bind(size=lambda w, s: setattr(w, "text_size", s))
+        self.field, self.message = field, message
+        field.bind(text=lambda *_: self._show(False))
+
+    def _show(self, visible):
+        self.text = self.message if visible else ""
+        self.height = dp(20) if visible else 0
+
+    def check(self) -> str:
+        """Texte du champ ; vide, affiche le rappel et y replace le curseur."""
+        text = self.field.text.strip()
+        self._show(not text)
+        if not text:
+            self.field.focus = True
+        return text
+
+
 def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="Annuler",
-             on_cancel=None):
-    """Fenêtre de saisie d'un texte (nom d'une partition…). ``on_ok(texte)`` reçoit
-    le texte sans espaces superflus ; tant qu'il est vide, la fenêtre reste ouverte.
+             on_cancel=None, hint="", missing="Ce champ est obligatoire."):
+    """Fenêtre de saisie d'un texte obligatoire (nom d'une partition…). ``on_ok(texte)`` reçoit
+    le texte sans espaces superflus ; tant qu'il est vide, la fenêtre reste ouverte et affiche
+    ``missing``. ``hint`` : exemple montré en filigrane.
     ``on_cancel`` est appelé si l'on annule."""
     view = ModalView(size_hint=(0.9, None), auto_dismiss=False, overlay_color=(0, 0, 0, 0.45),
                      background_color=(0, 0, 0, 0), pos_hint={"top": 0.92})
     card = Card()
-    card.add_widget(Label(text=title, color=theme.INK, bold=True, font_size="18sp",
-                          size_hint_y=None, height=dp(30)))
+    card.add_widget(Label(text=title + REQUIRED, markup=True, color=theme.INK, bold=True,
+                          font_size="18sp", size_hint_y=None, height=dp(30)))
     if message:
         msg = Label(text=message, color=theme.MUTED, font_size="14sp", size_hint_y=None,
                     halign="center")
         msg.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
                  texture_size=lambda w, s: setattr(w, "height", s[1]))
         card.add_widget(msg)
-    field = TextInput(text=initial, multiline=False, write_tab=False, size_hint_y=None,
+    field = TextInput(text=initial, hint_text=hint, hint_text_color=theme.FAINT, multiline=False, write_tab=False, size_hint_y=None,
                       height=dp(46), font_size="16sp", padding=(dp(10), dp(12)),
                       background_color=theme.PAPER, foreground_color=theme.INK,
                       cursor_color=theme.ACCENT)
     card.add_widget(field)
+    note = RequiredNote(field, missing)
+    card.add_widget(note)
 
     def ok(*_):
-        text = field.text.strip()
+        text = note.check()
         if not text:
-            field.focus = True
             return
         view.dismiss()
         on_ok(text)

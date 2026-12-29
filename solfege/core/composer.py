@@ -65,7 +65,7 @@ class Entry:
 
 @dataclass
 class Composition:
-    title: str = "Ma partition"
+    title: str = ""
     key: int = 0
     time: tuple = (4, 4)
     tempo: int = 90  # noires par minute
