@@ -7,13 +7,13 @@ fichiers: solfege/core/engrave.py solfege/core/tour.py solfege/ui/score_view.py 
 maj: 2026-12-29 22:08
 ---
 
-# 102 · Mesures par ligne à la place de A− et A+
+# 103 · Mesures par ligne à la place de A− et A+
 
 **Fait** · évolution · mis à jour le 2026-12-29 22:08
 
 ## Description
 
-Un seul réglage en haut d'une partition, « − 3 mesures + », remplace A− et A+ (suite du ticket 101).
+Un seul réglage en haut d'une partition, « − 3 mesures + », remplace A− et A+ (suite du ticket 102).
 
 - **Taille des notes** : suit le nombre de mesures ; moins de mesures, notes plus grandes
 - **Automatique** : en touchant le nombre, avec le choix direct de 1 à 8

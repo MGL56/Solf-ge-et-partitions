@@ -7,7 +7,7 @@ fichiers: solfege/core/engrave.py solfege/core/storage.py solfege/core/library.p
 maj: 2026-12-29 21:59
 ---
 
-# 101 · Choisir le nombre de mesures par ligne
+# 102 · Choisir le nombre de mesures par ligne
 
 **Fait** · évolution · mis à jour le 2026-12-29 21:59
 
