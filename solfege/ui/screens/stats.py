@@ -1,6 +1,5 @@
 from datetime import date, datetime, timedelta
 
-from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
@@ -19,7 +18,7 @@ from ...core.storage import SOLFEGE
 from .. import theme
 from ..charts import BarChart, LineChart
 from ..staff import StaffItem, StaffView
-from ..widgets import Card, DotRow, FoldRow, LevelBar, Segmented, StatTile, app, primary
+from ..widgets import Card, DotRow, FoldPanel, LevelBar, Segmented, StatTile, app, primary
 from .base import ScrollScreen, fmt_duration, label, section
 from .pieces import (
     TapCard, by_hand, chevron, hands_legend, open_book, passage_title, progress_bars, text_column,
@@ -83,8 +82,9 @@ class StatsScreen(ScrollScreen):
         self.period.bind(value=lambda *_: self.refresh())
         self.content.add_widget(self.period)
         self.panel = None
-        self.history = self._column()  # sous l'onglet affiché
-        self.history_open = False  # replié à chaque ouverture
+        self.history = FoldPanel("Historique des séances", self.scroll, self._fill_history,
+                                 self._last_session)  # sous l'onglet affiché
+        self.sessions = []
         self.panels = {SOLFEGE: self._build_solfege(), PIECE: self._build_pieces()}
 
     # -------------------------------------------------------- construction
@@ -155,11 +155,11 @@ class StatsScreen(ScrollScreen):
 
     # ----------------------------------------------------------- affichage
     def on_pre_enter(self, *_):
-        self.history_open = False
+        self.history.fold()  # à chaque ouverture
         self.refresh()
 
     def _tab_changed(self, *_):
-        self.history_open = False
+        self.history.fold()  # à chaque ouverture
         self.refresh()
         self.scroll.scroll_y = 1
 
@@ -170,7 +170,6 @@ class StatsScreen(ScrollScreen):
                 self.content.remove_widget(self.panel)
                 self.content.remove_widget(self.history)
             self.content.add_widget(panel)
-            self.content.add_widget(self.history)
             self.panel = panel
         {SOLFEGE: self._refresh_solfege, PIECE: self._refresh_pieces}[self.tab.value]()
         self._refresh_history()
@@ -387,41 +386,24 @@ class StatsScreen(ScrollScreen):
     # ---------------------------------------------------------- historique
     def _refresh_history(self):
         """Dernières séances de l'onglet, dépliées en touchant la ligne."""
-        box = self.history
-        box.clear_widgets()
-        sessions = app().storage.recent_sessions(MAX_HISTORY, kind=self.tab.value)
-        if not sessions:
+        self.sessions = app().storage.recent_sessions(MAX_HISTORY, kind=self.tab.value)
+        if not self.sessions:
+            self.content.remove_widget(self.history)
             return
-        last = datetime.fromisoformat(sessions[0]["started_at"])
-        box.add_widget(FoldRow(
-            "Historique des séances",
-            "" if self.history_open else f"Dernière séance le {last.day}/{last.month} à {last:%H:%M}",
-            opened=self.history_open, on_toggle=self._toggle_history))
-        if self.history_open:
-            card = Card()
-            self._fill_history(card, sessions)
-            box.add_widget(card)
+        if not self.history.parent:
+            self.content.add_widget(self.history)
+        self.history.refresh()
 
-    def _toggle_history(self):
-        """Dépliée, la ligne monte en haut de l'écran : elle est la dernière de la page, et les
-        séances resteraient hors de vue."""
-        self.history_open = not self.history_open
-        self._refresh_history()
-        scroll = self.scroll
+    def _last_session(self):
+        if not self.sessions:
+            return ""
+        last = datetime.fromisoformat(self.sessions[0]["started_at"])
+        return f"Dernière séance le {last.day}/{last.month} à {last:%H:%M}"
 
-        def show(*_):
-            hidden = self.content.height - scroll.height
-            if not self.history_open or hidden <= 0:
-                scroll.scroll_y = 0 if hidden > 0 else 1
-                return
-            above = self.content.top - self.history.top
-            scroll.scroll_y = 1 - min(1, max(0, above - dp(8)) / hidden)
-        # Après la mise en page : les textes donnent leur hauteur à l'image suivante.
-        Clock.schedule_once(show, 0)
-        Clock.schedule_once(lambda *_: Clock.schedule_once(show, 0), 0)
-
-    def _fill_history(self, card, sessions):
-        for s in sessions:
+    def _fill_history(self, body):
+        card = Card()
+        body.add_widget(card)
+        for s in self.sessions:
             when = datetime.fromisoformat(s["started_at"])
             acc = s["correct"] / s["answered"] * 100 if s["answered"] else 0
             row = BoxLayout(size_hint_y=None, height=dp(44))

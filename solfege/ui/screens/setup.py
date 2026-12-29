@@ -2,8 +2,8 @@
 
 L'essentiel : la clé, l'étendue et le réglage propre au mode (durée, nombre de notes, tempo).
 """
-from kivy.clock import Clock
 from kivy.metrics import dp
+from kivy.uix.boxlayout import BoxLayout
 
 from ...core.exercise import (
     CHORDS, COUNT, EAR, INTERVALS, MODE_TITLES, NOTES, READ, SCROLL, SCROLL_MAX_NPM, SCROLL_MIN_NPM,
@@ -18,7 +18,7 @@ from ..staff import StaffItem, StaffView
 from .. import theme
 from ..answer_input import TITLES as INPUT_TITLES, InputChoice
 from ..widgets import (
-    Card, FoldRow, RotateButton, Segmented, Stepper, SwitchRow, app, primary, secondary,
+    Card, FoldPanel, RotateButton, Segmented, Stepper, SwitchRow, app, primary, secondary,
 )
 from .base import ScrollScreen, label, section
 
@@ -58,6 +58,12 @@ class SetupScreen(ScrollScreen):
         self.mode = TIMED
         self.topbar.add_widget(RotateButton())
         self.set_footer(primary("Commencer", self.start, height=dp(54)))
+        self.basics = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(12))
+        self.basics.bind(minimum_height=self.basics.setter("height"))
+        self.content.add_widget(self.basics)
+        self.advanced = FoldPanel("Paramètres avancés", self.scroll, self._build_advanced,
+                                  self._summary)
+        self.content.add_widget(self.advanced)
 
     def open(self, mode, task=READ):
         self.mode = mode
@@ -67,12 +73,12 @@ class SetupScreen(ScrollScreen):
         self.config = ExerciseConfig.from_dict(stored) if stored else ExerciseConfig(mode=mode)
         self.config.mode = mode
         self.config.task = task
-        self.advanced = False  # paramètres avancés : repliés à chaque ouverture
         self._drills = {}  # score_id → ScoreDrill (None : illisible)
         if task != READ or not self._drill(self.config.score_id):
             self.config.score_id = 0  # partition supprimée entre-temps, ou écriture
         self.source = "score" if self.config.score_id else "random"
         self.build()
+        self.advanced.fold()  # à chaque ouverture
         self.scroll.scroll_y = 1
 
     def on_pre_enter(self, *_):
@@ -116,7 +122,8 @@ class SetupScreen(ScrollScreen):
         return seg
 
     def build(self):
-        c = self.content
+        """L'essentiel, au-dessus des paramètres avancés."""
+        c = self.basics
         c.clear_widgets()
         self.preview = None
         if self.source == "score":  # clé, étendue, armure : celles du morceau
@@ -124,30 +131,13 @@ class SetupScreen(ScrollScreen):
         else:
             self._build_range(c)
         self._build_mode_card(c)
-        self.fold = FoldRow("Paramètres avancés", "" if self.advanced else self._summary(),
-                            opened=self.advanced, on_toggle=self._toggle_advanced)
-        c.add_widget(self.fold)
-        if self.advanced:
-            self._build_advanced(c)
 
     def _rebuild(self):
-        """Refait l'écran en laissant la ligne « Paramètres avancés » à la même place."""
-        scroll = self.scroll
-        above = self.content.top - self.fold.top
-        offset = (1 - scroll.scroll_y) * max(0, self.content.height - scroll.height) - above
-        self.build()
-
-        def restore(*_):
-            hidden = self.content.height - scroll.height
-            top = max(0, offset + self.content.top - self.fold.top)
-            scroll.scroll_y = 1 - min(1, top / hidden) if hidden > 0 else 1
-        # Après la mise en page : les textes donnent leur hauteur à l'image suivante.
-        Clock.schedule_once(restore, 0)
-        Clock.schedule_once(lambda *_: Clock.schedule_once(restore, 0), 0)
-
-    def _toggle_advanced(self):
-        self.advanced = not self.advanced
-        self._rebuild()
+        """Refait l'écran après un choix qui change les autres options."""
+        def change():
+            self.build()
+            self.advanced.refresh()
+        self.advanced.keep_place(change)
 
     def _summary(self):
         """Réglages avancés déjà changés, sinon ce qu'on y trouve."""
