@@ -5,7 +5,8 @@ Chaque partition a son dossier ``<racine>/<id>/`` :
 ``score.musicxml`` (partition lue par l'appli), ``score.mscz`` (fichier
 MuseScore produit par le serveur) et ``audio/<tempo>.ogg`` + ``.mpos``
 (audio rendu par MuseScore à ce tempo et instants de début des mesures ; une
-version par tempo demandé). Une partition corrigée dans l'appli garde sa version
+version par tempo demandé). Une partition écrite dans l'appli garde en plus
+``composition.json``, pour continuer à l'écrire. Une partition corrigée dans l'appli garde sa version
 d'origine, avec son audio, dans ``original/``. Les métadonnées sont dans SQLite.
 
 Les méthodes ``convert`` (serveur) et ``read_here`` (sur l'appareil) sont
@@ -23,7 +24,7 @@ import time
 from datetime import date, datetime
 from typing import Callable, Optional
 
-from . import difficulty, musicxml
+from . import composer, difficulty, musicxml
 from .omr_client import OmrClient, OmrError
 from .page_reader import PageReader, ReaderError, Stopped
 
@@ -270,6 +271,44 @@ class Library:
         self._drop_renders(score_id)
         self.update(score_id, score_file="score.mxl", **_facts(score), has_mscz=0, has_audio=0,
                     audio_status=None, audio_job=None, audio_error=None)
+
+    # ------------------------------------------------ partitions écrites ici
+    def _composition_path(self, score_id: int) -> str:
+        return os.path.join(self.folder(score_id), "composition.json")
+
+    def is_composed(self, score_id: int) -> bool:
+        return os.path.isfile(self._composition_path(score_id))
+
+    def composition(self, score_id: int) -> composer.Composition:
+        """Partition écrite dans l'appli ; lève ``ValueError`` ou ``OSError`` si illisible."""
+        with open(self._composition_path(score_id), encoding="utf-8") as f:
+            comp = composer.Composition.from_json(f.read())
+        comp.title = self.get(score_id)["title"]  # renommée depuis, peut-être
+        return comp
+
+    def save_composition(self, comp: composer.Composition, score_id: Optional[int] = None) -> int:
+        """Enregistre une partition écrite dans l'appli, nouvelle si ``score_id`` est vide."""
+        rendered = composer.render(comp)
+        data = musicxml.write_mxl(rendered.root)
+        new = score_id is None
+        if new:
+            score_id = self._insert(comp.title, CONVERTING, job_id=ON_PHONE)
+        folder = self.folder(score_id)
+        try:
+            for path, content in ((os.path.join(folder, "score.mxl"), data),
+                                  (self._composition_path(score_id), comp.to_json().encode())):
+                with open(path + ".tmp", "wb") as f:
+                    f.write(content)
+                os.replace(path + ".tmp", path)
+        except OSError:
+            if new:
+                self.delete(score_id)
+            raise
+        self._drop_renders(score_id)
+        self.update(score_id, title=comp.title, status=READY, job_id=None,
+                    score_file="score.mxl", **_facts(rendered.score), tempo=None, has_mscz=0,
+                    has_audio=0, audio_status=None, audio_job=None, audio_error=None)
+        return score_id
 
     def restore_original(self, score_id: int):
         """Annule toutes les corrections enregistrées."""

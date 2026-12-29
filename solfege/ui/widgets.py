@@ -1102,6 +1102,7 @@ MODE_ICONS = {
     "photo": ("\ue10e", "\ue10f", theme.PLUM, theme.PLUM_SOFT),  # appareil photo
     "import": ("\ueb7c", "\ueb7d", theme.PLUM, theme.PLUM_SOFT),  # note de musique et « + »
     "file": ("\ue61e", "\ue61f", theme.PLUM, theme.PLUM_SOFT),  # fichier à importer
+    "write": ("", "", theme.PLUM, theme.PLUM_SOFT),  # crayon, dessiné (absent de la police)
     "question": ("\ue3e8", "\ue3eb", theme.BLUE, theme.BLUE_SOFT),  # point d'interrogation
 }
 
@@ -1133,5 +1134,10 @@ class ModeIcon(Widget):
         with self.canvas:
             Color(*(self.tile or tile))
             RoundedRectangle(pos=self.pos, size=self.size, radius=[self.width * 0.27])
+            if self.kind == "write":
+                from kivy.graphics import Line
+                Color(*color)
+                draw_pencil(Line, *self.center)
+                return
             for char, alpha in ((fill, 0.28), (stroke, 1)):
                 draw_glyph(char, *self.center, self.width * 0.64, theme.with_alpha(color, alpha))

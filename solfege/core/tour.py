@@ -77,8 +77,8 @@ TOURS = {
              "« Continuer » lance le passage à travailler maintenant. Les barres montrent où vous "
              "en êtes : main gauche, main droite, puis mains ensemble."),
         Step("import", "Ajouter vos partitions",
-             "Prenez une photo, ou choisissez un fichier : PDF, photo ou MusicXML. Pour une "
-             "photo, prenez une partition imprimée, bien à plat et bien éclairée."),
+             "Écrivez la vôtre note par note, prenez une photo, ou choisissez un fichier : PDF, "
+             "photo ou MusicXML. Pour une photo, prenez une partition imprimée, bien à plat et bien éclairée."),
         Step("first", "Écouter ou apprendre",
              "Touchez une partition pour choisir. Le crayon change son nom. Son niveau est estimé "
              "d'après ses notes."),

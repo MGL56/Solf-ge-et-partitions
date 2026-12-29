@@ -193,6 +193,17 @@ def read_bytes(data: bytes) -> ET.Element:
     return root
 
 
+def write_mxl(root: ET.Element) -> bytes:
+    """Partition au format ``.mxl`` (compressé)."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("META-INF/container.xml",
+                    '<?xml version="1.0" encoding="UTF-8"?>\n<container><rootfiles>'
+                    '<rootfile full-path="score.xml"/></rootfiles></container>')
+        zf.writestr("score.xml", ET.tostring(root, encoding="utf-8", xml_declaration=True))
+    return out.getvalue()
+
+
 def load(path: str) -> Score:
     with open(path, "rb") as f:
         return parse(f.read())

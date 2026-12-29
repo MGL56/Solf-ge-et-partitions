@@ -70,6 +70,7 @@ class ScoreView(Widget):
         self._marks_group = None
         self._touch = None
         self._selected = None  # note choisie pour la corriger
+        self.picked_y = 0  # hauteur du dernier appui, en mode correction
         self._trigger = Clock.create_trigger(self.relayout, 0.05)
         self.bind(width=self._trigger, score=self._trigger, zoom=self._trigger)
         self.bind(pos=lambda *_: self._draw())
@@ -80,9 +81,12 @@ class ScoreView(Widget):
             return
         self.space = dp(7) * self.zoom
         width_spaces = self.width / self.space
-        self.page = engrave(self.score, width_spaces)
+        self.page = self.engrave(width_spaces)
         self.height = self.page.height * self.space
         self._draw()
+
+    def engrave(self, width):
+        return engrave(self.score, width)
 
     def _draw(self):
         self.canvas.clear()
@@ -266,6 +270,7 @@ class ScoreView(Widget):
             x = (touch.x - self.x) / self.space
             y = (self.top - touch.y) / self.space
             if self.picking:
+                self.picked_y = touch.y
                 self.dispatch("on_pick", self.page.note_at(x, y))
                 return True
             hit = self.page.hit(x, y)

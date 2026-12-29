@@ -9,9 +9,7 @@ note à sélectionner ensuite.
 from __future__ import annotations
 
 import copy
-import io
 import xml.etree.ElementTree as ET
-import zipfile
 from fractions import Fraction
 from typing import Optional
 
@@ -71,14 +69,7 @@ class ScoreEditor:
 
     def to_mxl(self) -> bytes:
         """Partition corrigée, au format ``.mxl``."""
-        xml = ET.tostring(self.root, encoding="utf-8", xml_declaration=True)
-        out = io.BytesIO()
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("META-INF/container.xml",
-                        '<?xml version="1.0" encoding="UTF-8"?>\n<container><rootfiles>'
-                        '<rootfile full-path="score.xml"/></rootfiles></container>')
-            zf.writestr("score.xml", xml)
-        return out.getvalue()
+        return musicxml.write_mxl(self.root)
 
     # ----------------------------------------------------------- annulation
     def _touch(self, note_id: int):

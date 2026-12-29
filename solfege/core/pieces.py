@@ -239,6 +239,20 @@ class Notebook:
                 "INSERT INTO passages(score_id, first, last) VALUES (?,?,?)",
                 [(score_id, a, b) for a, b in split_measures(measures, size)])
 
+    def resize(self, score_id: int, before: int, after: int):
+        """Suit un morceau dont le nombre de mesures a changé : passages ajoutés pour les
+        nouvelles, raccourcis ou retirés si elles n'existent plus."""
+        with self.db:
+            self.db.execute("DELETE FROM passages WHERE score_id = ? AND first >= ?",
+                            (score_id, after))
+            self.db.execute("UPDATE passages SET last = ? WHERE score_id = ? AND last >= ?",
+                            (after - 1, score_id, after))
+            if after > before:
+                self.db.executemany(
+                    "INSERT INTO passages(score_id, first, last) VALUES (?,?,?)",
+                    [(score_id, before + a, before + b)
+                     for a, b in split_measures(after - before, 4)])
+
     def set_target(self, score_id: int, bpm: int):
         with self.db:
             self.db.execute("UPDATE pieces SET target_bpm = ? WHERE score_id = ?", (bpm, score_id))
