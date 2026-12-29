@@ -9,6 +9,7 @@ Une partie est recomposée tant qu'elle n'est pas commencée, puis figée jusqu'
 """
 from __future__ import annotations
 
+from itertools import groupby
 from typing import Iterable, Optional
 
 NOTES, SPEED, PASSAGE = "notes", "speed", "passage"
@@ -70,3 +71,10 @@ def part_minutes(session: dict, part: str) -> int:
 
 def next_step(session: dict, part: str) -> Optional[int]:
     return next((i for i, s in part_steps(session, part) if not s["done"]), None)
+
+
+def piece_groups(steps: list[tuple[int, dict]]) -> list[tuple[str, list]]:
+    """Passages qui se suivent, réunis par morceau puis par main, sans changer leur ordre :
+    ``[(morceau, [(main, [(index, étape), …]), …]), …]``."""
+    return [(piece, [(hand, list(rows)) for hand, rows in groupby(group, lambda x: x[1]["hand"])])
+            for piece, group in groupby(steps, lambda x: x[1]["piece"])]

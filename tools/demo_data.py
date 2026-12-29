@@ -163,6 +163,9 @@ def show(app, screen, arg):
         app.open_lesson(arg)
     elif screen == "score":
         app.open_score(app.demo_scores[int(arg or 1) - 1])
+    elif screen == "daily":
+        app.open_daily(arg or "solfege")
+        app.sm.get_screen("daily").refresh()  # peut-être déjà affichée, sur l'autre partie
     elif screen == "notebook":
         app.open_notebook(app.demo_scores[0])
     elif screen == "passage":

@@ -12,14 +12,12 @@ from ...core.levels import PASSAGE, PIANO, SOLFEGE, SPEED, SUBJECT_TITLES
 from ...core.levels import NOTES as NOTES_GOAL
 from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
-from ...core.pieces import BOTH
-from ...core.practice import PIECE
-from ...core.storage import SOLFEGE as SOLFEGE_PLAN
+from ...core.pieces import BOTH, HAND_TITLES
 from .. import theme
 from ..widgets import Card, ModeIcon, Segmented, app, primary, secondary
 from .base import ScrollScreen, label, section
 from .journey import describe, icon, launch, open_journey, readable
-from .pieces import open_book
+from .pieces import open_book, passage_title, text_column
 from .theory import LessonRow
 
 KEY = "daily_session"
@@ -38,11 +36,13 @@ def _notes_config():
 
 def _step(action):
     """Étape de la séance pour une étape du parcours."""
-    title = ({"title": action.title} if action.kind in (NOTES_GOAL, SPEED) else {})
-    detail = describe(action)
     if action.kind == PASSAGE:
-        detail = f"{action.title} · {detail}"
-    return STEP_KINDS[action.kind], {**title, "detail": detail, "icon": icon(action),
+        p = open_book().track(action.params["passage"], action.params["hand"])
+        texts = {"piece": action.title, "hand": p["hand"],
+                 "place": passage_title(p, app().load_score(p["score_id"]))}
+    else:
+        texts = {"title": action.title, "detail": describe(action)}
+    return STEP_KINDS[action.kind], {**texts, "icon": icon(action),
                                      "params": {"journey": action.kind, "goal": action.goal,
                                                 **action.params}}
 
@@ -141,6 +141,17 @@ def part_label(session, part):
     return f"{title} · {daily.part_minutes(session, part)} min"
 
 
+def separator(height):
+    """Trait fin, en bas d'un espace de hauteur ``height``."""
+    line = Widget(size_hint_y=None, height=height)
+    with line.canvas:
+        Color(*theme.BORDER)
+        rect = Rectangle()
+    line.bind(pos=lambda w, _: setattr(rect, "pos", (w.x, w.y)),
+              size=lambda w, _: setattr(rect, "size", (w.width, dp(1))))
+    return line
+
+
 class DailyScreen(ScrollScreen):
     """Une partie à la fois : le solfège se fait sans piano sous la main."""
 
@@ -175,8 +186,12 @@ class DailyScreen(ScrollScreen):
                                   size="18sp", bold=True, color=theme.GOOD, halign="center"))
             c.add_widget(card)
         steps = daily.part_steps(session, self.part)
-        for i, step in steps:
-            c.add_widget(self._card(i, step, i == current))
+        if steps and all("piece" in s for _, s in steps):
+            for piece, hands in daily.piece_groups(steps):
+                c.add_widget(self._piece_card(piece, hands, current))
+        else:  # solfège, ou séance de piano commencée avant les cartes par morceau
+            for i, step in steps:
+                c.add_widget(self._card(i, step, i == current))
         if self.part == PIANO and not any(s["kind"] == daily.PASSAGE for _, s in steps):
             card = Card()
             card.add_widget(label("Choisissez un morceau à apprendre : la séance comprendra "
@@ -188,9 +203,6 @@ class DailyScreen(ScrollScreen):
             card.add_widget(label("Vos premiers exercices s'ouvriront après la leçon sur la "
                                   "clé de sol ou la clé de fa.", size="14sp", color=theme.MUTED))
             c.add_widget(card)
-        elif not daily.started(session, self.part):
-            c.add_widget(secondary("Changer la durée dans le planning", self._open_plan,
-                                   height=dp(46), font_size="13sp"))
         if lessons:
             self._add_lessons(lessons)
         other = next(p for p in daily.PARTS if p != self.part)
@@ -215,13 +227,7 @@ class DailyScreen(ScrollScreen):
     def _add_lessons(self, lessons):
         """Prochaines leçons, sous un trait : elles ne font pas partie de la séance."""
         c = self.content
-        line = Widget(size_hint_y=None, height=dp(17))
-        with line.canvas:
-            Color(*theme.BORDER)
-            rect = Rectangle()
-        line.bind(pos=lambda w, _: setattr(rect, "pos", (w.x, w.y)),
-                  size=lambda w, _: setattr(rect, "size", (w.width, dp(1))))
-        c.add_widget(line)
+        c.add_widget(separator(dp(17)))
         head = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
         head.bind(minimum_height=head.setter("height"))
         head.add_widget(section("Leçons à côté de la séance"))
@@ -239,11 +245,48 @@ class DailyScreen(ScrollScreen):
         self.part = value
         self.refresh()
 
-    def _open_plan(self):
-        a = app()
-        a.sm.get_screen("plan").tab.value = (
-            PIECE if self.part == PIANO and a.piece_plan.since else SOLFEGE_PLAN)
-        a.go("plan")
+    def _piece_card(self, piece, hands, current):
+        """Passages d'un même morceau : son nom et la main ne sont écrits qu'une fois."""
+        card = Card()
+        rows = [row for _, group in hands for row in group]
+        done = all(s["done"] for _, s in rows)
+        head = BoxLayout(size_hint_y=None, spacing=dp(12))
+        head.bind(minimum_height=head.setter("height"))
+        head.add_widget(ModeIcon(kind=STEP_ICONS[daily.PASSAGE], pos_hint={"center_y": 0.5},
+                                 color=theme.GOOD if done else None,
+                                 tile=theme.GOOD_SOFT if done else None))
+        texts = [label(piece, size="18sp", bold=True)]
+        if len(hands) == 1:
+            texts.append(label(HAND_TITLES[hands[0][0]], size="14sp", color=theme.MUTED))
+        head.add_widget(text_column(*texts))
+        card.add_widget(head)
+        for hand, group in hands:
+            card.add_widget(separator(dp(1)))
+            if len(hands) > 1:
+                card.add_widget(label(HAND_TITLES[hand], size="13sp", bold=True, color=theme.MUTED))
+            for index, step in group:
+                card.add_widget(self._passage_row(index, step, index == current))
+        return card
+
+    @staticmethod
+    def _passage_row(index, step, current):
+        row = BoxLayout(size_hint_y=None, spacing=dp(12))
+        row.bind(minimum_height=row.setter("height"))
+        detail = f"{step['minutes']} min"
+        if step["params"].get("bpm"):
+            detail += f" · {step['params']['bpm']} bpm"
+        row.add_widget(text_column(label(step["place"], size="15sp", bold=True),
+                                   label(detail, size="13sp", color=theme.MUTED)))
+        if step["done"] or current:
+            row.add_widget(label("Fait" if step["done"] else "À suivre", size="14sp", bold=True,
+                                 color=theme.GOOD if step["done"] else theme.ACCENT,
+                                 halign="center", height=dp(36), size_hint_x=None, width=dp(84),
+                                 pos_hint={"center_y": 0.5}))
+        else:
+            row.add_widget(secondary("Lancer", lambda: start_step(index), height=dp(36),
+                                     font_size="13sp", size_hint_x=None, width=dp(84),
+                                     pos_hint={"center_y": 0.5}))
+        return row
 
     def _card(self, index, step, current):
         card = Card(orientation="horizontal", spacing=dp(12))
