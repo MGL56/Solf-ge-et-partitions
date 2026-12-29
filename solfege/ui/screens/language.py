@@ -8,7 +8,7 @@ from kivy.uix.scrollview import ScrollView
 from ...core import i18n
 from ...core.i18n import tr
 from .. import theme
-from ..widgets import app, primary, secondary
+from ..widgets import app, draw_flag, primary, secondary
 from .base import label
 
 
@@ -29,6 +29,8 @@ class LanguageScreen(Screen):
         for code, name in i18n.LANGUAGES.items():
             make = primary if code == i18n.language else secondary
             button = make(name, lambda code=code: app().choose_language(code), height=dp(56))
+            button.bind(pos=self._draw_flag, size=self._draw_flag)
+            button.lang = code
             self.buttons[code] = button
             column.add_widget(button)
         # Centré, ou défilant si l'écran est trop bas (paysage).
@@ -43,3 +45,10 @@ class LanguageScreen(Screen):
         column.bind(height=fit)
         scroll.add_widget(holder)
         self.add_widget(scroll)
+
+    @staticmethod
+    def _draw_flag(button, *_):
+        """Au bord gauche du bouton : les drapeaux sont alignés d'une langue à l'autre."""
+        button.canvas.after.clear()
+        with button.canvas.after:
+            draw_flag(button.lang, button.x + dp(38), button.center_y, dp(42))

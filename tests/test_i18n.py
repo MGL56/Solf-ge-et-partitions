@@ -78,6 +78,11 @@ def test_frozen_texts_are_detected():
     assert not frozen_texts("def f(): return tr('a')")
 
 
+def test_every_language_has_its_flag():
+    flags = {p.stem for p in (ROOT / "assets" / "flags").glob("*.png")}
+    assert flags == set(i18n.LANGUAGES)
+
+
 def test_changing_language():
     table, options = Table({1: "Lecture"}), Options([(1, "Lecture")])
     assert (tr("Lecture"), table[1], list(options)) == ("Lecture", "Lecture", [(1, "Lecture")])
