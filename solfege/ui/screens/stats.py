@@ -259,8 +259,8 @@ class StatsScreen(ScrollScreen):
         played = [t for rows in tracks.values() for t in rows if not t["silent"]]
         ready = sum(1 for t in played if t["status"] == AT_TEMPO)
         for tile, value in zip(
-                self._tiles(box, "temps sur les morceaux", "séances", "passages au tempo",
-                            "notes justes"),
+                self._tiles(box, ("temps sur les morceaux", "clock"), ("séances", "days_done"),
+                            ("passages au tempo", "speed"), ("notes justes", "count")),
                 (minutes_text(tot["minutes"]), str(tot["sessions"]), f"{ready} sur {len(played)}",
                  percent(book.stats(since=since)["accuracy"]))):
             tile.set(value)
