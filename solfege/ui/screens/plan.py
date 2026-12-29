@@ -10,7 +10,8 @@ from ...core.storage import SOLFEGE
 from ...platform import reminders
 from .. import theme
 from ..widgets import (
-    Card, DotRow, Segmented, Stepper, SwitchRow, TimeField, app, confirm, primary, secondary,
+    SUBJECT_ICONS, Card, DotRow, Segmented, Stepper, SwitchRow, TimeField, app, confirm, primary,
+    secondary,
 )
 from .base import ScrollScreen, label, section
 from .home import week_dots
@@ -32,7 +33,7 @@ class PlanScreen(ScrollScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.drafts, self.initial = {}, {}
-        self.tab = Segmented(options=TABS, value=SOLFEGE)
+        self.tab = Segmented(options=TABS, icons=SUBJECT_ICONS, value=SOLFEGE)
         self.tab.bind(value=self._tab_changed)
 
     @property

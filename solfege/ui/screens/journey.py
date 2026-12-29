@@ -9,7 +9,9 @@ from ...core.journey import CHOOSE, Journey
 from ...core.levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE, SPEED
 from ...core.pieces import HAND_TITLES
 from .. import theme
-from ..widgets import Card, LevelBar, ModeIcon, Segmented, app, confirm, primary, secondary
+from ..widgets import (
+    SUBJECT_ICONS, Card, LevelBar, ModeIcon, Segmented, app, confirm, primary, secondary,
+)
 from .base import ScrollScreen, label, section
 from .path import path_config
 from .pieces import TapCard, chevron, open_book, passage_title, text_column
@@ -132,7 +134,7 @@ class JourneyScreen(ScrollScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.subject = SOLFEGE
-        self.tab = Segmented(options=SUBJECTS, value=SOLFEGE)
+        self.tab = Segmented(options=SUBJECTS, icons=SUBJECT_ICONS, value=SOLFEGE)
         self.tab.bind(value=self._tab_changed)
 
     def open(self, subject):
