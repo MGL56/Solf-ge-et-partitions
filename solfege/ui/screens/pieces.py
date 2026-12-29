@@ -18,7 +18,7 @@ from ...core import practice
 from ...core.audio_sync import parse_mpos
 from ...core.listening import DEFAULT_DELAY, PlayJudge, match_window
 from ...core.pieces import (
-    AT_TEMPO, BOTH, COUNT_IN, HAND_TITLES, LEARNING, NEW, START_RATIO, STATUS_TITLES,
+    AT_TEMPO, BOTH, COUNT_IN, HAND_SHORT, HAND_TITLES, LEARNING, LEFT, NEW, RIGHT, START_RATIO, STATUS_TITLES,
     Notebook, PassageClock, excerpt, hand_measures, is_due, listen_segments, next_status, next_track,
     progress, timeline_place, written_tempo,
 )
@@ -29,11 +29,13 @@ from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..practice import PracticeScreen, modal
 from ..score_view import ScoreView
 from ..widgets import (
-    Card, GearButton, HandsIcon, LevelBar, ModeIcon, Segmented, Stepper, app, confirm, primary, secondary,
+    Card, GearButton, LevelBar, ModeIcon, Segmented, Stepper, app, confirm, primary, secondary,
 )
 from .base import ScrollScreen, label, section
 
 STATUS_COLORS = {NEW: theme.BORDER, LEARNING: theme.ACCENT, AT_TEMPO: theme.GOOD}
+HAND_COLORS = {LEFT: theme.ACCENT, RIGHT: theme.WARN, BOTH: theme.TEAL}
+BAR_GAP = dp(10)  # entre les barres des mains
 SIZES = (4, 8, 16)
 LISTEN_TITLES = {MIC: "Micro", MIDI: "Clavier MIDI", SCREEN: "Sans écoute"}
 LISTEN_HELP = {
@@ -139,18 +141,39 @@ def chevron():
                  size=(dp(20), dp(24)), pos_hint={"center_y": 0.5})
 
 
-def progress_bars(tracks, target, titles=True):
-    """Avancement du morceau : une barre par main, côte à côte."""
-    line = BoxLayout(size_hint_y=None, height=dp(34 if titles else 6),
-                     spacing=dp(12 if titles else 6))
+class HandLabel(BoxLayout):
+    """Nom d'une main, précédé de la couleur de ses barres."""
+
+    def __init__(self, hand, **kw):
+        super().__init__(spacing=dp(6), **kw)
+        self.color = HAND_COLORS[hand]
+        self.dot = Widget(size_hint_x=None, width=dp(8))
+        self.dot.bind(pos=self._draw, size=self._draw)
+        self.add_widget(self.dot)
+        self.add_widget(label(HAND_TITLES[hand], size="12sp", color=theme.MUTED, height=dp(20),
+                              shorten=True, shorten_from="right"))
+
+    def _draw(self, dot, *_):
+        dot.canvas.clear()
+        with dot.canvas:
+            Color(*self.color)
+            Ellipse(pos=(dot.x, dot.center_y - dp(4)), size=(dp(8), dp(8)))
+
+
+def hands_legend():
+    """Noms des mains, écrits une seule fois au-dessus des morceaux. Chacun est aligné sur sa
+    barre dans les cartes (mêmes marges que ``Card`` et ``progress_bars``)."""
+    line = BoxLayout(size_hint_y=None, height=dp(20), padding=(dp(16), 0), spacing=BAR_GAP)
+    for hand in HAND_COLORS:
+        line.add_widget(HandLabel(hand))
+    return line
+
+
+def progress_bars(tracks, target, gap=BAR_GAP):
+    """Avancement du morceau : une barre par main, côte à côte, chacune de sa couleur."""
+    line = BoxLayout(size_hint_y=None, height=dp(8), spacing=gap)
     for hand, rows in by_hand(tracks).items():
-        value = progress(rows, target)
-        column = BoxLayout(orientation="vertical", spacing=dp(4))
-        if titles:
-            column.add_widget(HandsIcon(24, hand=hand))
-        column.add_widget(LevelBar(value=value, height=dp(6),
-                                   color=theme.GOOD if value >= 1 else theme.ACCENT))
-        line.add_widget(column)
+        line.add_widget(LevelBar(value=progress(rows, target), color=HAND_COLORS[hand]))
     return line
 
 
@@ -307,13 +330,13 @@ class NotebookScreen(ScrollScreen):
         tracks = hands.get(self.hand, [])
         self._tour["settings"] = self.gear
         if len(hands) > 1:
-            tabs = self._tour["hands"] = Segmented(options=[(h, "") for h in hands], value=self.hand,
+            tabs = self._tour["hands"] = Segmented(options=[(h, HAND_SHORT[h]) for h in hands], value=self.hand,
                              height=dp(46))
             tabs.bind(value=self._set_hand)
             c.add_widget(tabs)
         # Chaque barre est sous l'onglet de sa main.
         c.add_widget(progress_bars([t for rows in hands.values() for t in rows],
-                                   piece["target_bpm"], titles=False))
+                                   piece["target_bpm"], gap=dp(6)))
         c.add_widget(section("Passages"))
         for t in tracks:
             row = self._row(t, piece["target_bpm"], today)
@@ -493,9 +516,9 @@ class PassageScreen(PracticeScreen):
         self.info = label("", size="14sp", color=theme.MUTED)
         self.view = ScoreView()
         self.content.padding = (0, dp(4), 0, dp(12))
-        self.hands = HandsIcon(28, pos_hint={"center_y": 0.5})
-        self.info.pos_hint = {"center_y": 0.5}
-        box = BoxLayout(size_hint_y=None, padding=(dp(16), 0), spacing=dp(12))
+        self.hands = label("", size="14sp", bold=True, color=theme.ACCENT)
+        box = BoxLayout(orientation="vertical", size_hint_y=None, padding=(dp(16), 0),
+                        spacing=dp(2))
         box.bind(minimum_height=box.setter("height"))
         box.add_widget(self.hands)
         box.add_widget(self.info)
@@ -517,7 +540,7 @@ class PassageScreen(PracticeScreen):
         self._release()
         self.passage = p
         self._played = [0, 0]
-        self.hands.hand = hand
+        self.hands.text = HAND_TITLES[hand]
         self.score = score
         self.last = min(p["last"], score.measure_count - 1)
         piece = book.piece(p["score_id"])

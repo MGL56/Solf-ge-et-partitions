@@ -17,6 +17,7 @@ from .practice import GOOD, HARD, due_date, next_interval
 
 LEFT, RIGHT, BOTH = "left", "right", "both"
 HAND_TITLES = {LEFT: "Main gauche", RIGHT: "Main droite", BOTH: "Mains ensemble"}
+HAND_SHORT = {LEFT: "Gauche", RIGHT: "Droite", BOTH: "Ensemble"}  # onglets
 NEW, LEARNING, AT_TEMPO = 0, 1, 2
 STATUS_TITLES = {NEW: "À commencer", LEARNING: "En cours", AT_TEMPO: "Au tempo"}
 DEFAULT_TEMPO = 90

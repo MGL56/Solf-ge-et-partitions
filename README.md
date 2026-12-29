@@ -89,8 +89,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
 - **Morceaux** : une seule rubrique pour les morceaux en cours, avec leur avancement et un bouton
-  « Continuer » sur celui à travailler, les partitions importées (« Ajouter »), et le catalogue
-  des morceaux fournis. En touchant un morceau, on choisit « Écouter » ou « Apprendre ».
+  « Continuer » sur celui à travailler, les partitions importées, puis en bas le catalogue des
+  morceaux fournis et « Ajouter ». Trois barres de couleur suivent la main gauche, la main droite
+  et les mains ensemble ; leurs noms sont écrits une seule fois, en haut de la liste. En touchant un morceau, on choisit « Écouter » ou « Apprendre ».
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
 - **Apprendre un morceau** : une partition est découpée en passages (modifiables),
   travaillés en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,

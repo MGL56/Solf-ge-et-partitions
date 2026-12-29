@@ -13,14 +13,16 @@ from ...core.practice import PIECE, PRACTICE_MODES, SCALE
 from ...core.theory import THEORY
 from ...core.mastery import CLEF_NAMES, confusions, diagnose
 from ...core.notes import BASS, NAMINGS, TREBLE, note_range, position_range, staff_position
-from ...core.pieces import AT_TEMPO, progress
+from ...core.pieces import AT_TEMPO, HAND_TITLES, progress
 from ...core.storage import SOLFEGE
 from .. import theme
 from ..charts import BarChart, LineChart
 from ..staff import StaffItem, StaffView
-from ..widgets import Card, DotRow, HandsIcon, LevelBar, Segmented, StatTile, app, primary
+from ..widgets import Card, DotRow, LevelBar, Segmented, StatTile, app, primary
 from .base import ScrollScreen, fmt_duration, label, section
-from .pieces import TapCard, chevron, open_book, passage_title, progress_bars, text_column
+from .pieces import (
+    TapCard, by_hand, chevron, hands_legend, open_book, passage_title, progress_bars, text_column,
+)
 
 PERIODS = [(7, "7 j"), (30, "30 j"), (90, "90 j"), (0, "Tout")]
 GENERAL = "general"
@@ -311,6 +313,8 @@ class StatsScreen(ScrollScreen):
             box.add_widget(self._difficult_row(t, titles[t["score_id"]]))
         if pieces:
             box.add_widget(section("Mes morceaux"))
+            if any(len(by_hand(rows)) > 1 for rows in tracks.values()):
+                box.add_widget(hands_legend())
         for piece in pieces:
             box.add_widget(self._piece_card(book, piece, tracks[piece["score_id"]], since))
         box.add_widget(label("Un passage compte une fois par main, puis mains ensemble. Les notes "
@@ -321,10 +325,11 @@ class StatsScreen(ScrollScreen):
         """Passage jugé difficile la dernière fois : le toucher lance le travail."""
         card = TapCard(lambda: app().open_passage(t["id"], t["hand"]), orientation="horizontal",
                        padding=(dp(14), dp(10)), spacing=dp(12))
-        card.add_widget(HandsIcon(28, hand=t["hand"], pos_hint={"center_y": 0.5}))
         card.add_widget(text_column(
             label(passage_title(t, app().load_score(t["score_id"])), size="15sp", bold=True),
-            label(f"{piece_title} · difficile {t['hard']} fois", size="13sp", color=theme.MUTED)))
+            label(f"{HAND_TITLES[t['hand']]} · difficile {t['hard']} fois", size="13sp",
+                  color=theme.ACCENT),
+            label(piece_title, size="13sp", color=theme.MUTED)))
         card.add_widget(chevron())
         return card
 
