@@ -1301,8 +1301,7 @@ def keep_place(scroll, anchor, change, then=None):
 class FoldPanel(Card):
     """Partie repliable d'un écran défilant : une ligne à toucher, puis son contenu.
 
-    Dépliée, elle forme un seul cadre teinté, de la ligne du titre au bouton « Replier » : on
-    voit où elle commence et où elle finit. La page glisse pour montrer le contenu et, en
+    Dépliée, elle forme un seul cadre teinté : on voit où elle commence et où elle finit. La page glisse pour montrer le contenu et, en
     repliant, revient d'abord à sa place : rien ne saute. ``fill(body)`` remplit le contenu,
     ``summary()`` donne le texte affiché quand il est replié.
     """
@@ -1338,7 +1337,6 @@ class FoldPanel(Card):
                 self.remove_widget(self.body)
             return
         self.fill(self.body)
-        self.body.add_widget(secondary("Replier", self.toggle, height=dp(44), size_hint_y=None))
         if not self.body.parent:
             self.add_widget(self.body)
 
