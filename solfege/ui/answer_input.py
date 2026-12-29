@@ -14,6 +14,7 @@ from .screens.base import label
 from .widgets import Segmented, app, primary, secondary
 
 TITLES = {SCREEN: "Écran", MIC: "Micro", MIDI: "Câble MIDI"}
+ICONS = {SCREEN: "phone", MIC: "mic", MIDI: "cable"}
 SUMMARY = {SCREEN: "Pour l'instant, vous répondez sur le clavier de l'écran.",
            MIC: "Le micro écoute votre piano.",
            MIDI: "Votre piano répond par le câble MIDI."}
@@ -45,7 +46,8 @@ class InputChoice(BoxLayout):
         self.bind(minimum_height=self.setter("height"))
         a = app()
         self.answer_content = content
-        self.choice = Segmented(options=list(TITLES.items()), value=a.settings_get("input", SCREEN))
+        self.choice = Segmented(options=list(TITLES.items()), icons=ICONS, above=True,
+                                value=a.settings_get("input", SCREEN))
         self.info = label(source_help(self.choice.value, content), size="13sp", color=theme.MUTED)
         self.choice.bind(value=self._choose)
         self.add_widget(self.choice)

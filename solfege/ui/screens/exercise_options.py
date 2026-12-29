@@ -19,6 +19,7 @@ from .base import ScrollScreen, label, section
 PAGE_SIZES = [(4, "4"), (5, "5"), (8, "8"), (10, "10")]
 CONTENT_OPTIONS = [(NOTES, "Notes"), (INTERVALS, "Interv."), (CHORDS, "Accords"),
                    (EAR, "Oreille")]
+CONTENT_ICONS = {NOTES: "note", INTERVALS: "interval", CHORDS: "chord", EAR: "ear"}
 CONTENT_HELP = {
     NOTES: "Une note à la fois, à jouer au clavier.",
     INTERVALS: "Deux notes superposées : nommez l'intervalle (de la seconde à l'octave), ou "
@@ -29,6 +30,7 @@ CONTENT_HELP = {
 }
 ACCIDENTAL_RATES = [(0.0, "Aucune"), (0.15, "Quelques-unes"), (0.35, "Beaucoup")]
 SOURCE_OPTIONS = [("random", "Au hasard"), ("score", "D'une partition")]
+SOURCE_ICONS = {"random": "random", "score": "score"}
 ORDER_HELP = {0: "Les notes du morceau dans le désordre, les plus fréquentes plus souvent.",
               1: "La ligne du haut de la portée de sol, dans l'ordre, comme un déchiffrage.",
               2: "La ligne du bas de la portée de fa, dans l'ordre, comme un déchiffrage."}
@@ -91,8 +93,8 @@ class ExerciseOptionsScreen(ScrollScreen):
         return self._drills[score_id]
 
     # --------------------------------------------------------------- vue
-    def _segmented(self, options, value, on_change):
-        seg = Segmented(options=options, value=value)
+    def _segmented(self, options, value, on_change, icons=None):
+        seg = Segmented(options=options, value=value, icons=icons or {}, above=bool(icons))
         seg.bind(value=lambda _w, v: on_change(v))
         return seg
 
@@ -111,7 +113,8 @@ class ExerciseOptionsScreen(ScrollScreen):
 
         card = Card()
         card.add_widget(section("Notes"))
-        card.add_widget(self._segmented(SOURCE_OPTIONS, self.source, self._set_source))
+        card.add_widget(self._segmented(SOURCE_OPTIONS, self.source, self._set_source,
+                                        SOURCE_ICONS))
         if self.source == "score":
             self._build_score_choice(card)
         self.reading_box.add_widget(card)
@@ -135,7 +138,8 @@ class ExerciseOptionsScreen(ScrollScreen):
         cfg = self.config
         card = Card()
         card.add_widget(section("À lire"))
-        card.add_widget(self._segmented(CONTENT_OPTIONS, cfg.content, self._set_content))
+        card.add_widget(self._segmented(CONTENT_OPTIONS, cfg.content, self._set_content,
+                                        CONTENT_ICONS))
         card.add_widget(label(CONTENT_HELP[cfg.content], size="12sp", color=theme.MUTED))
         if cfg.content == EAR:
             ref = SwitchRow("Note de référence", "Le Do4 est joué avant chaque note",
