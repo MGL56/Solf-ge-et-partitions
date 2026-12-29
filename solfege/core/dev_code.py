@@ -10,10 +10,11 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import time
 import zipfile
-from typing import Optional
+from typing import NamedTuple, Optional
 from urllib import error, parse, request
 
 from .omr_client import _ssl_context
@@ -53,14 +54,37 @@ def _get(url: str, timeout: float = 60.0) -> bytes:
         raise DevCodeError(f"GitHub injoignable ({getattr(exc, 'reason', exc)}).") from exc
 
 
-def branches() -> list[str]:
-    """Branches du dépôt, ``main`` en tête."""
+class Branch(NamedTuple):
+    name: str   # nom sur GitHub, pour le téléchargement
+    label: str  # « n° 50 · Trois couleurs », lisible
+
+
+def branches() -> list[Branch]:
+    """Branches du dépôt : ``main``, celles sans pull request, puis les numéros décroissants.
+
+    Le numéro et le titre sont ceux de la dernière pull request de la branche."""
+    api = f"https://api.github.com/repos/{REPO}"
     try:
-        data = json.loads(_get(f"https://api.github.com/repos/{REPO}/branches?per_page=100", 20))
-        names = [b["name"] for b in data]
-    except (ValueError, KeyError, TypeError) as exc:
+        names = [b["name"] for b in json.loads(_get(f"{api}/branches?per_page=100", 20))]
+        pulls = {}
+        for pull in json.loads(_get(f"{api}/pulls?state=all&per_page=100", 20)):
+            head = pull["head"]
+            if (head["repo"] or {}).get("full_name") != REPO:  # branche d'une copie du dépôt
+                continue
+            if pull["number"] > pulls.get(head["ref"], {"number": 0})["number"]:
+                pulls[head["ref"]] = pull
+        found = [(n, pulls.get(n) if n != MAIN else None) for n in names]
+        found.sort(key=lambda f: (f[0] != MAIN, -f[1]["number"] if f[1] else float("-inf"), f[0]))
+        return [Branch(n, _pull_label(p) if p else n) for n, p in found]
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise DevCodeError("Réponse de GitHub illisible.") from exc
-    return sorted(names, key=lambda n: (n != MAIN, n))
+
+
+def _pull_label(pull: dict) -> str:
+    # Le numéro de ticket en fin de titre se confondrait avec celui de la branche.
+    title = re.sub(r"\s*\(tickets? [^)]*\)$", "", pull["title"])
+    state = "" if pull["state"] == "open" else " (fusionnée)" if pull["merged_at"] else " (fermée)"
+    return f"n° {pull['number']} · {title}{state}"
 
 
 def download(branch: str) -> bytes:
@@ -167,7 +191,7 @@ class DevCode:
         installed = OLD_IDS.get(installed, installed)
         return bool(installed) and installed != native_id(files)
 
-    def install(self, branch: str, sha: str, files: dict[str, bytes]):
+    def install(self, branch: str, sha: str, files: dict[str, bytes], label: str = ""):
         """Prépare ce code pour le prochain lancement ; celui qui tourne n'est pas touché."""
         if "solfege/core/dev_code.py" not in files:  # on ne pourrait plus en revenir
             raise DevCodeError("Cette branche est trop ancienne pour le mode test.")
@@ -190,8 +214,8 @@ class DevCode:
         except OSError as exc:
             shutil.rmtree(tmp, ignore_errors=True)
             raise DevCodeError(f"Enregistrement impossible ({exc}).") from exc
-        self._write({"dir": folder, "sha": sha, "branch": branch, "time": time.time(),
-                     "apk": self._read_app("private.version")})
+        self._write({"dir": folder, "sha": sha, "branch": branch, "label": label or branch,
+                     "time": time.time(), "apk": self._read_app("private.version")})
 
     def confirm(self):
         """L'appli s'est affichée : ce code est bon à garder."""
