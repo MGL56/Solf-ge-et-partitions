@@ -28,13 +28,14 @@ class _Chart(Widget):
     y_max = ObjectProperty(None, allownone=True)
     goal = ObjectProperty(None, allownone=True)
     goal_label = StringProperty("")
-    color = ListProperty(list(theme.ACCENT))
+    color = ListProperty()
     empty_text = StringProperty("Pas encore de données")
     selected = NumericProperty(-1)
 
     PAD_L, PAD_R, PAD_T, PAD_B = dp(40), dp(36), dp(14), dp(24)
 
     def __init__(self, **kw):
+        kw.setdefault("color", list(theme.ACCENT))
         kw.setdefault("size_hint_y", None)
         kw.setdefault("height", dp(170))
         super().__init__(**kw)

@@ -73,7 +73,7 @@ def main():
     sys.path.insert(0, ROOT)
     os.chdir(ROOT)
     import runpy
-    if args.dark:  # lu par main.py avant d'importer les écrans
+    if args.dark:  # lu par main.py au démarrage
         from solfege.core.storage import Storage
         storage = Storage(os.path.join(os.environ["SOLFEGE_DATA_DIR"], "solfege.db"))
         storage.set("setting_dark", True)

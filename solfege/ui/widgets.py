@@ -121,17 +121,23 @@ Builder.load_string(
 
 
 class Card(BoxLayout):
-    bg = ColorProperty(theme.CARD)
+    bg = ColorProperty()
+
+    def __init__(self, **kw):
+        kw.setdefault("bg", theme.CARD)
+        super().__init__(**kw)
 
 
 class AppButton(ButtonBehavior, Label):
-    bg = ColorProperty(theme.ACCENT)
-    fg = ColorProperty(theme.ON_ACCENT)
+    bg = ColorProperty()
+    fg = ColorProperty()
     border_color = ColorProperty((0, 0, 0, 0))
     radius = NumericProperty(dp(12))
-    _shade = ColorProperty(theme.ACCENT)
+    _shade = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("bg", theme.ACCENT)
+        kw.setdefault("fg", theme.ON_ACCENT)
         super().__init__(**kw)
         self.bind(bg=self._update_shade, state=self._update_shade)
         self._update_shade()
@@ -467,10 +473,23 @@ class Stepper(BoxLayout):
         self.add_widget(self.label)
         self.add_widget(plus)
         self.bind(value=self._refresh, fmt=self._refresh)
+        self.label.bind(width=self._fit_text)
         self._refresh()
 
     def _refresh(self, *_):
         self.label.text = self.fmt(self.value)
+        self._fit_text()
+
+    def _fit_text(self, *_):
+        """Réduit le texte s'il touche les boutons (écran étroit)."""
+        from kivy.core.text import Label as CoreLabel
+
+        size, smallest = sp(17), sp(11)
+        width = CoreLabel(font_size=size, bold=True,
+                          font_name=self.label.font_name).get_extents(self.label.text)[0]
+        if width > self.label.width > 0:
+            size = max(smallest, int(size * self.label.width / width))
+        self.label.font_size = size
 
     def increment(self):
         v = self.value + self.step
@@ -732,10 +751,12 @@ class SwitchRow(BoxLayout):
 
 class LevelBar(Widget):
     value = NumericProperty(0)  # 0 → 1
-    color = ColorProperty(theme.ACCENT)
-    track = ColorProperty(theme.BORDER)
+    color = ColorProperty()
+    track = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.ACCENT)
+        kw.setdefault("track", theme.BORDER)
         kw.setdefault("size_hint_y", None)
         kw.setdefault("height", dp(8))
         super().__init__(**kw)
@@ -849,10 +870,11 @@ class DotRow(Widget):
     """Rangée de pastilles (jours de la semaine, vies…)."""
 
     dots = ListProperty([])  # [(couleur_remplissage, couleur_bord, libellé), …]
-    label_color = ColorProperty(theme.MUTED)
+    label_color = ColorProperty()
     dot_size = NumericProperty(dp(26))
 
     def __init__(self, **kw):
+        kw.setdefault("label_color", theme.MUTED)
         kw.setdefault("size_hint_y", None)
         kw.setdefault("height", dp(46))
         super().__init__(**kw)
@@ -946,8 +968,11 @@ def confirm(title, message, actions):
 
 
 NAME_HINT = "Exemple : Petite valse"  # en filigrane tant que le nom est vide
-# Étoile d'un champ obligatoire, à mettre dans un texte avec ``markup``.
-REQUIRED = f" [color={theme.markup(theme.BAD)}]*[/color]"
+
+
+def required_star():
+    """Étoile d'un champ obligatoire, à mettre dans un texte avec ``markup``."""
+    return f" [color={theme.markup(theme.BAD)}]*[/color]"
 
 
 class RequiredNote(Label):
@@ -982,7 +1007,7 @@ def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="A
     view = ModalView(size_hint=(0.9, None), auto_dismiss=False, overlay_color=(0, 0, 0, 0.45),
                      background_color=(0, 0, 0, 0), pos_hint={"top": 0.92})
     card = Card()
-    card.add_widget(Label(text=title + REQUIRED, markup=True, color=theme.INK, bold=True,
+    card.add_widget(Label(text=title + required_star(), markup=True, color=theme.INK, bold=True,
                           font_size="18sp", size_hint_y=None, height=dp(30)))
     if message:
         msg = Label(text=message, color=theme.MUTED, font_size="14sp", size_hint_y=None,
@@ -1116,10 +1141,11 @@ class RotateButton(ButtonBehavior, Widget):
 class GearButton(ButtonBehavior, Widget):
     """Petit engrenage dessiné (la police Roboto n'a pas le symbole ⚙)."""
 
-    color = ColorProperty(theme.INK)
+    color = ColorProperty()
     teeth = 8
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.INK)
         kw.setdefault("size_hint", (None, None))
         kw.setdefault("size", (dp(44), dp(44)))
         kw.setdefault("pos_hint", {"center_y": 0.5})
@@ -1151,9 +1177,10 @@ class PencilButton(ButtonBehavior, Widget):
     """Crayon : passe en mode correction. ``active`` : mode en cours."""
 
     active = BooleanProperty(False)
-    color = ColorProperty(theme.INK)
+    color = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.INK)
         kw.setdefault("size_hint", (None, None))
         kw.setdefault("size", (dp(44), dp(44)))
         kw.setdefault("pos_hint", {"center_y": 0.5})
@@ -1177,9 +1204,10 @@ class ChevronButton(ButtonBehavior, Widget):
     """Chevron dessiné : vers le bas (``up=False``) ou vers le haut."""
 
     up = BooleanProperty(False)
-    color = ColorProperty(theme.MUTED)
+    color = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.MUTED)
         kw.setdefault("size_hint", (None, None))
         kw.setdefault("size", (dp(44), dp(36)))
         kw.setdefault("pos_hint", {"center_y": 0.5})
@@ -1203,63 +1231,193 @@ class ChevronButton(ButtonBehavior, Widget):
                  cap="round")
 
 
-class FoldRow(ButtonBehavior, Card):
-    """Carte à toucher pour montrer ou cacher la suite : titre, résumé et chevron."""
+class FoldRow(ButtonBehavior, BoxLayout):
+    """Ligne à toucher d'un ``FoldPanel`` : titre, résumé et chevron."""
 
-    def __init__(self, title, summary="", opened=False, on_toggle=None, **kw):
-        super().__init__(orientation="horizontal", spacing=dp(12), **kw)
-        self._on_toggle = on_toggle
-        texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
-                          pos_hint={"center_y": 0.5})
-        texts.bind(minimum_height=texts.setter("height"))
-        lines = [(title, theme.INK, "15sp", True)]
-        if summary:
-            lines.append((summary, theme.MUTED, "12sp", False))
-        for text, color, size, bold in lines:
-            line = Label(text=text, color=color, font_size=size, bold=bold, halign="left",
-                         size_hint_y=None)
-            line.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
-                      texture_size=lambda w, s: setattr(w, "height", s[1]))
-            texts.add_widget(line)
-        self.add_widget(texts)
-        chevron = ChevronButton(up=opened)
-        chevron.bind(on_release=lambda *_: self.dispatch("on_release"))  # il garde l'appui
-        self.add_widget(chevron)
+    summary = StringProperty("")
 
-    def on_state(self, _w, state):
-        self.bg = theme.ACCENT_SOFT if state == "down" else theme.CARD
+    def __init__(self, title, **kw):
+        super().__init__(spacing=dp(12), padding=dp(16), size_hint_y=None, **kw)
+        self.bind(minimum_height=self.setter("height"))
+        self.texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
+                               pos_hint={"center_y": 0.5})
+        self.texts.bind(minimum_height=self.texts.setter("height"))
+        self.texts.add_widget(self._line(title, color=theme.INK, font_size="15sp", bold=True))
+        self.summary_label = self._line("", color=theme.MUTED, font_size="12sp")
+        self.add_widget(self.texts)
+        self.chevron = ChevronButton(up=False)
+        self.chevron.bind(on_release=lambda *_: self.dispatch("on_release"))  # il garde l'appui
+        self.add_widget(self.chevron)
 
-    def on_release(self):
-        if self._on_toggle:
-            self._on_toggle()
+    @staticmethod
+    def _line(text, **kw):
+        line = Label(text=text, halign="left", size_hint_y=None, **kw)
+        line.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                  texture_size=lambda w, s: setattr(w, "height", s[1]))
+        return line
+
+    def on_summary(self, _w, text):
+        self.summary_label.text = text
+        if bool(text) != (self.summary_label.parent is not None):
+            (self.texts.add_widget if text else self.texts.remove_widget)(self.summary_label)
 
 
-# Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur, pastille.
+class FoldPanel(Card):
+    """Partie repliable d'un écran défilant : une ligne à toucher, puis son contenu.
+
+    Dépliée, elle forme un seul cadre teinté, de la ligne du titre au bouton « Replier » : on
+    voit où elle commence et où elle finit. La page glisse pour montrer le contenu et, en
+    repliant, revient d'abord à sa place : rien ne saute. ``fill(body)`` remplit le contenu,
+    ``summary()`` donne le texte affiché quand il est replié.
+    """
+
+    MARGIN = dp(8)
+    _offset = NumericProperty(0)  # hauteur de page cachée au-dessus de l'écran
+
+    def __init__(self, title, scroll, fill, summary, **kw):
+        super().__init__(padding=0, spacing=0, **kw)
+        self.scroll, self.fill, self.summary = scroll, fill, summary
+        self.opened = False
+        self._anim = None
+        self.row = FoldRow(title)
+        self.row.bind(on_release=lambda *_: self.toggle(), state=self._paint)
+        self.add_widget(self.row)
+        self.body = BoxLayout(orientation="vertical", size_hint_y=None, spacing=self.MARGIN,
+                              padding=(self.MARGIN, 0, self.MARGIN, self.MARGIN))
+        self.body.bind(minimum_height=self.body.setter("height"))
+
+    # ----------------------------------------------------------- affichage
+    def _paint(self, *_):
+        lit = self.opened or self.row.state == "down"
+        self.bg = theme.BLUE_SOFT if lit else theme.CARD
+
+    def refresh(self):
+        """Met à jour le résumé, ou le contenu s'il est déplié."""
+        self.row.summary = "" if self.opened else self.summary()
+        self.row.chevron.up = self.opened
+        self._paint()
+        self.body.clear_widgets()
+        if not self.opened:
+            if self.body.parent:
+                self.remove_widget(self.body)
+            return
+        self.fill(self.body)
+        self.body.add_widget(secondary("Replier", self.toggle, height=dp(44), size_hint_y=None))
+        if not self.body.parent:
+            self.add_widget(self.body)
+
+    def fold(self):
+        """Replie tout de suite, sans mouvement (ouverture de l'écran)."""
+        if self._anim:
+            self._anim.cancel(self)
+            self._anim = None
+        self.opened = False
+        self.refresh()
+
+    def toggle(self):
+        if self._anim:
+            return
+        if self.opened:
+            # La page revient d'abord là où elle sera une fois plus courte.
+            shorter = self._hidden() - self.body.height
+            self._glide(max(0, min(self._now(), shorter, self._above())), self._close)
+        else:
+            self.keep_place(self._open, self._show_body)
+
+    def _open(self):
+        self.opened = True
+        self.refresh()
+
+    def _close(self):
+        self.keep_place(self.fold)
+
+    def _show_body(self):
+        """Fait monter la page juste assez pour voir le contenu, sans perdre la ligne du titre."""
+        above = self._above()
+        need = above + self.height + self.MARGIN - self.scroll.height
+        self._glide(min(self._hidden(), max(self._now(), min(need, above - self.MARGIN))))
+
+    # ----------------------------------------------------------- défilement
+    def _hidden(self):
+        return max(0, self.scroll.children[0].height - self.scroll.height)
+
+    def _above(self):
+        return self.scroll.children[0].top - self.top
+
+    def _now(self):
+        return (1 - self.scroll.scroll_y) * self._hidden()
+
+    def _go(self, offset):
+        hidden = self._hidden()
+        effect = self.scroll.effect_y
+        effect.velocity = 0  # sinon la page continue seule sur sa lancée
+        self.scroll.scroll_y = 1 - min(1, max(0, offset) / hidden) if hidden else 1
+        effect.value = effect.max * self.scroll.scroll_y
+
+    def on__offset(self, _w, offset):
+        if self._anim:
+            self._go(offset)
+
+    def _glide(self, offset, then=None):
+        def done(*_):
+            self._anim = None
+            if then:
+                then()
+        if abs(offset - self._now()) < 1:
+            done()
+            return
+        self._anim = None
+        self._offset = self._now()
+        self._anim = Animation(_offset=offset, d=0.2, t="out_quad")
+        self._anim.bind(on_complete=done)
+        self._anim.start(self)
+
+    def keep_place(self, change, then=None):
+        """Applique ``change`` sans que la ligne du titre ne bouge à l'écran."""
+        place = self._above() - self._now()
+        content = self.scroll.children[0]
+
+        def hold(*_):
+            self._go(self._above() - place)
+
+        def end(*_):
+            content.unbind(height=hold)
+            hold()
+            if then:
+                then()
+        content.bind(height=hold)
+        change()
+        # Les textes donnent leur hauteur avant l'image suivante.
+        Clock.schedule_once(lambda *_: Clock.schedule_once(end, 0), 0)
+
+
+# Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur
+# (nom dans le thème ; la pastille prend sa version « _SOFT »).
 MODE_ICONS = {
-    "timed": ("\ue492", "\ue493", theme.BLUE, theme.BLUE_SOFT),  # chronomètre
-    "scroll": ("\ue526", "\ue527", theme.BLUE, theme.BLUE_SOFT),  # flèche vers la gauche
-    "count": ("\ue47c", "\ue47d", theme.BLUE, theme.BLUE_SOFT),  # cible
-    "tempo": ("\ue2a8", "\ue2a9", theme.BLUE, theme.BLUE_SOFT),  # cœur : les vies
-    "path": ("\uecbe", "\uecbf", theme.BLUE, theme.BLUE_SOFT),  # marches
-    "notes": ("\ue340", "\ue341", theme.BLUE, theme.BLUE_SOFT),  # croches
-    "rhythm": ("\uec8e", "\uec8f", theme.BLUE, theme.BLUE_SOFT),  # métronome
-    "ear": ("\ue70c", "\ue70d", theme.BLUE, theme.BLUE_SOFT),  # oreille
-    "piano": ("\ue9c8", "\ue9c9", theme.PLUM, theme.PLUM_SOFT),  # touches
-    "scales": ("\ue298", "\ue299", theme.PLUM, theme.PLUM_SOFT),  # main : les doigtés
-    "book": ("\ue0e6", "\ue0e7", theme.OCHRE, theme.OCHRE_SOFT),  # livre ouvert
-    "score": ("\ue6aa", "\ue6ab", theme.PLUM, theme.PLUM_SOFT),  # partition
-    "stats": ("\ue156", "\ue157", theme.BLUE, theme.BLUE_SOFT),  # courbe qui monte
-    "plan": ("\ue006", "\ue007", theme.PLUM, theme.PLUM_SOFT),  # réveil
-    "settings": ("\ue272", "\ue273", theme.OCHRE, theme.OCHRE_SOFT),  # engrenage
-    "help": ("\ue63a", "\ue63b", theme.BLUE, theme.BLUE_SOFT),  # bouée
-    "idea": ("\ue2dc", "\ue2dd", theme.OCHRE, theme.OCHRE_SOFT),  # ampoule
-    "problem": ("\ue4e2", "\ue4e3", theme.PLUM, theme.PLUM_SOFT),  # point d'exclamation
-    "photo": ("\ue10e", "\ue10f", theme.PLUM, theme.PLUM_SOFT),  # appareil photo
-    "import": ("\ueb7c", "\ueb7d", theme.PLUM, theme.PLUM_SOFT),  # note de musique et « + »
-    "file": ("\ue61e", "\ue61f", theme.PLUM, theme.PLUM_SOFT),  # fichier à importer
-    "write": ("", "", theme.PLUM, theme.PLUM_SOFT),  # crayon, dessiné (absent de la police)
-    "print": ("", "", theme.PLUM, theme.PLUM_SOFT),  # imprimante, dessinée elle aussi
-    "question": ("\ue3e8", "\ue3eb", theme.BLUE, theme.BLUE_SOFT),  # point d'interrogation
+    "timed": ("\ue492", "\ue493", "BLUE"),  # chronomètre
+    "scroll": ("\ue526", "\ue527", "BLUE"),  # flèche vers la gauche
+    "count": ("\ue47c", "\ue47d", "BLUE"),  # cible
+    "tempo": ("\ue2a8", "\ue2a9", "BLUE"),  # cœur : les vies
+    "path": ("\uecbe", "\uecbf", "BLUE"),  # marches
+    "notes": ("\ue340", "\ue341", "BLUE"),  # croches
+    "rhythm": ("\uec8e", "\uec8f", "BLUE"),  # métronome
+    "ear": ("\ue70c", "\ue70d", "BLUE"),  # oreille
+    "piano": ("\ue9c8", "\ue9c9", "PLUM"),  # touches
+    "scales": ("\ue298", "\ue299", "PLUM"),  # main : les doigtés
+    "book": ("\ue0e6", "\ue0e7", "OCHRE"),  # livre ouvert
+    "score": ("\ue6aa", "\ue6ab", "PLUM"),  # partition
+    "stats": ("\ue156", "\ue157", "BLUE"),  # courbe qui monte
+    "plan": ("\ue006", "\ue007", "PLUM"),  # réveil
+    "settings": ("\ue272", "\ue273", "OCHRE"),  # engrenage
+    "help": ("\ue63a", "\ue63b", "BLUE"),  # bouée
+    "idea": ("\ue2dc", "\ue2dd", "OCHRE"),  # ampoule
+    "problem": ("\ue4e2", "\ue4e3", "PLUM"),  # point d'exclamation
+    "photo": ("\ue10e", "\ue10f", "PLUM"),  # appareil photo
+    "import": ("\ueb7c", "\ueb7d", "PLUM"),  # note de musique et « + »
+    "file": ("\ue61e", "\ue61f", "PLUM"),  # fichier à importer
+    "write": ("", "", "PLUM"),  # crayon, dessiné (absent de la police)
+    "print": ("", "", "PLUM"),  # imprimante, dessinée elle aussi
+    "question": ("\ue3e8", "\ue3eb", "BLUE"),  # point d'interrogation
 }
 
 # Icône des onglets et boutons « Solfège », « Piano » et « Morceaux ».
@@ -1268,7 +1426,7 @@ SUBJECT_ICONS = {"solfege": "notes", "piano": "piano", "piece": "piano"}
 
 def draw_mode_icon(kind, cx, cy, size, color):
     """Icône à deux tons de la police Icons, sans pastille."""
-    fill, stroke, *_colors = MODE_ICONS[kind]
+    fill, stroke, _color = MODE_ICONS[kind]
     for char, alpha in ((fill, 0.28), (stroke, 1)):
         draw_glyph(char, cx, cy, size, theme.with_alpha(color, alpha))
 
@@ -1295,10 +1453,10 @@ class ModeIcon(Widget):
         self.canvas.clear()
         if self.kind not in MODE_ICONS:
             return
-        *_glyphs, color, tile = MODE_ICONS[self.kind]
-        color = self.color or color
+        *_glyphs, name = MODE_ICONS[self.kind]
+        color = self.color or theme.named(name)
         with self.canvas:
-            Color(*(self.tile or tile))
+            Color(*(self.tile or theme.named(f"{name}_SOFT")))
             RoundedRectangle(pos=self.pos, size=self.size, radius=[self.width * 0.27])
             drawn = {"write": draw_pencil, "print": draw_printer}.get(self.kind)
             if drawn:

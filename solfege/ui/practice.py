@@ -80,13 +80,15 @@ class PracticeScreen(Screen):
         root.add_widget(footer)
         self.add_widget(root)
 
-        def arrange(*_):  # en paysage, tout sur une ligne : la hauteur va à la musique
-            wide = Window.width > Window.height
-            footer.orientation = "horizontal" if wide else "vertical"
-            footer.height = dp(68) if wide else dp(126)
+        self.footer = footer
+        Window.bind(size=self._arrange)
+        self._arrange()
 
-        Window.bind(size=arrange)
-        arrange()
+    def _arrange(self, *_):
+        """En paysage, tout sur une ligne : la hauteur va à la musique."""
+        wide = Window.width > Window.height
+        self.footer.orientation = "horizontal" if wide else "vertical"
+        self.footer.height = dp(68) if wide else dp(126)
 
     # ------------------------------------------------------------ minuteur
     def begin(self, title, minutes=0):

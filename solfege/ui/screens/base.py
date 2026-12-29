@@ -24,8 +24,8 @@ def fmt_clock(seconds: float) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
-def label(text, size="15sp", color=theme.INK, bold=False, halign="left", height=None, **kw):
-    lbl = Label(text=text, font_size=size, color=color, bold=bold, halign=halign,
+def label(text, size="15sp", color=None, bold=False, halign="left", height=None, **kw):
+    lbl = Label(text=text, font_size=size, color=color or theme.INK, bold=bold, halign=halign,
                 valign="middle", size_hint_y=None, **kw)
     if height is not None:
         lbl.height = height

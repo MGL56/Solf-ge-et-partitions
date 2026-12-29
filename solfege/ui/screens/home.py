@@ -27,14 +27,16 @@ from .base import label
 from .path import path_octaves
 from .pieces import TapCard, chevron, open_book, text_column
 
-STATUS_STYLE = {
-    planning.DONE: (theme.GOOD, theme.GOOD),
-    planning.EXTRA: (theme.GOOD_SOFT, theme.GOOD),
-    planning.PARTIAL: (theme.with_alpha(theme.WARN, 0.25), theme.WARN),
-    planning.MISSED: (theme.BAD_SOFT, theme.BAD),
-    planning.PENDING: (theme.CARD, theme.BLUE),
-    planning.REST: (theme.PAPER, theme.BORDER),
-}
+
+def _status_style():
+    return {
+        planning.DONE: (theme.GOOD, theme.GOOD),
+        planning.EXTRA: (theme.GOOD_SOFT, theme.GOOD),
+        planning.PARTIAL: (theme.with_alpha(theme.WARN, 0.25), theme.WARN),
+        planning.MISSED: (theme.BAD_SOFT, theme.BAD),
+        planning.PENDING: (theme.CARD, theme.BLUE),
+        planning.REST: (theme.PAPER, theme.BORDER),
+    }
 
 
 # Rubriques de l'accueil : icône, titre, écran. La première prend toute la largeur.
@@ -46,7 +48,8 @@ RUBRICS = (
 
 
 def week_dots(statuses):
-    return [(*STATUS_STYLE[s], planning.DAY_LETTERS[i]) for i, s in enumerate(statuses)]
+    style = _status_style()
+    return [(*style[s], planning.DAY_LETTERS[i]) for i, s in enumerate(statuses)]
 
 
 class NavTile(ButtonBehavior, Card):
@@ -121,7 +124,7 @@ def suggestion_card(target, title, color, *widgets, action):
 def resume_link(icon, kicker, title, detail, target):
     card = TapCard(target, orientation="horizontal", padding=(dp(14), dp(12)), spacing=dp(12))
     card.add_widget(ModeIcon(kind=icon, pos_hint={"center_y": 0.5}))
-    card.add_widget(text_column(_tile_label(kicker, MODE_ICONS[icon][2]),
+    card.add_widget(text_column(_tile_label(kicker, theme.named(MODE_ICONS[icon][2])),
                                 label(title, size="16sp", bold=True),
                                 label(detail, size="13sp", color=theme.MUTED)))
     card.add_widget(chevron())
