@@ -11,7 +11,7 @@ from ...core.notes import letter_names
 from ...platform import files
 from .. import theme
 from ..answer_input import InputChoice
-from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
+from ..widgets import FLAG, Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
 from .exercise import MANUAL, write_delay_setting
 from .exercises import link_card
@@ -39,7 +39,8 @@ class SettingsScreen(ScrollScreen):
 
         card = Card()
         card.add_widget(section(tr("Langue")))
-        self.language = Segmented(options=list(i18n.LANGUAGES.items()), value=i18n.language)
+        self.language = Segmented(options=list(i18n.LANGUAGES.items()), value=i18n.language,
+                                  icons={code: FLAG + code for code in i18n.LANGUAGES}, above=True)
         self.language.bind(value=lambda _w, code: Clock.schedule_once(
             lambda *_: a.set_language(code), 0))  # après l'appui : cet écran est recréé
         card.add_widget(self.language)

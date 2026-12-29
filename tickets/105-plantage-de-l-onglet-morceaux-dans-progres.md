@@ -1,15 +1,15 @@
 ---
 titre: Plantage de l'onglet Morceaux dans Progrès
 type: bug
-statut: a-faire
+statut: fait
 session:
 fichiers:
-maj: 2026-12-29 22:15
+maj: 2026-12-29 22:22
 ---
 
 # 105 · Plantage de l'onglet Morceaux dans Progrès
 
-**À faire** · bug · mis à jour le 2026-12-29 22:15
+**Fait** · bug · mis à jour le 2026-12-29 22:22
 
 ## Description
 
@@ -19,3 +19,10 @@ Ouvrir Progrès > Morceaux arrête l'appli dès qu'un morceau est en cours.
 - **Vu** : ValueError « too many values to unpack »
 
 ## Journal
+
+### 2026-12-29 22:22 · Fait
+
+L'onglet Morceaux de Progrès s'ouvre de nouveau.
+
+- **Fait** : une icône donnée à chacun des quatre chiffres, comme l'attend _tiles
+- **Tests** : 674 passés, dont un nouveau qui refuse un chiffre sans icône ; onglet ouvert avec un morceau en cours

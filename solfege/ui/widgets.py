@@ -1,4 +1,5 @@
 """Composants d'interface réutilisables (cartes, boutons, sélecteurs…)."""
+import os
 from time import time
 
 from kivy.animation import Animation
@@ -202,6 +203,7 @@ def secondary(text, on_release=None, **kw):
 # Icônes au trait : une seule épaisseur partout. Kivy attend la demi-épaisseur (``width``),
 # le trait visible fait donc le double.
 ICON_STROKE = 0.8  # dp
+FLAG = "flag_"  # suivi du code de la langue
 
 
 class TaskButton(AppButton):
@@ -1615,8 +1617,18 @@ def _draw_sign(kind, cx, cy, size):
               pos=(round(cx - tex.width / 2), round(cy - middle * px - base)))
 
 
+def draw_flag(lang, cx, cy, width):
+    """Drapeau d'une langue (``tools/gen_flags.py``), deux tiers aussi haut que large."""
+    Color(1, 1, 1, 1)
+    Rectangle(source=os.path.join(theme.ROOT, "assets", "flags", f"{lang}.png"),
+              pos=(cx - width / 2, cy - width / 3), size=(width, width * 2 / 3))
+
+
 def draw_mode_icon(kind, cx, cy, size, color):
-    """Icône à deux tons de la police Icons, ou dessinée, sans pastille."""
+    """Icône à deux tons de la police Icons, ou dessinée, sans pastille. ``flag_fr`` : drapeau."""
+    if kind.startswith(FLAG):
+        draw_flag(kind[len(FLAG):], cx, cy, size * 1.15)
+        return
     drawn = {"write": draw_pencil, "print": draw_printer}.get(kind)
     if drawn or kind in MUSIC_SIGNS or kind == "clefs":
         from kivy.graphics import Line

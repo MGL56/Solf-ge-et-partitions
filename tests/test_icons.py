@@ -37,6 +37,21 @@ def _asked(tree):
                 yield from _strings(node.elts[3])
 
 
+def _tile_calls():
+    for path in UI.rglob("*.py"):
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "_tiles":
+                yield node
+
+
+def test_stat_tiles_have_a_caption_and_an_icon():
+    """``_tiles`` attend des couples : une légende seule arrêtait l'appli dans Progrès > Morceaux."""
+    tiles = [tile for call in _tile_calls() for tile in call.args[1:]]
+    assert len(tiles) >= 8
+    assert all(isinstance(tile, ast.Tuple) and len(tile.elts) == 2 for tile in tiles)
+    assert not {tile.elts[1].value for tile in tiles} - _known()
+
+
 def test_every_icon_exists():
     known = _known()
     asked = {(path.name, icon) for path in UI.rglob("*.py") for icon in _asked(_tree(path))}
