@@ -211,7 +211,8 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   suivante ; rien ne part sans l'accord de l'utilisateur.
 - **Visite guidée** : au premier lancement, chaque partie de l'accueil est éclairée tour à tour et
   expliquée, le reste étant assombri. Les autres écrans ont leurs propres explications, à leur
-  première ouverture. On peut les passer, et les revoir depuis Aide.
+  première ouverture. On peut les passer, et les revoir depuis Aide. Après une mise à jour, ceux qui
+  connaissent déjà la visite ne voient que les nouveautés.
 - **Aide et suggestions** (accueil et Réglages) : proposer une amélioration, signaler un problème
   ou poser une question par un e-mail prêt à compléter, et réponses aux questions courantes.
   L'adresse de contact est `CONTACT_EMAIL`, dans `solfege/core/support.py`.

@@ -182,9 +182,10 @@ class ComposeScreen(Screen):
         self.play_button = IconButton("play", self._toggle_play, **square)
         self.topbar.add_widget(self.undo_button)
         self.topbar.add_widget(self.play_button)
-        self.topbar.add_widget(primary("Terminer", lambda: app().go_back(), height=dp(42),
-                                       size_hint_x=None, width=dp(94),
-                                       pos_hint={"center_y": 0.5}))
+        finish = primary("Terminer", lambda: app().go_back(), height=dp(42), size_hint_x=None,
+                         width=dp(94), pos_hint={"center_y": 0.5})
+        self.topbar.add_widget(finish)
+        self.finish_buttons = [self.undo_button, self.play_button, finish]
         root.add_widget(self.topbar)
 
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
@@ -301,6 +302,10 @@ class ComposeScreen(Screen):
             Clock.schedule_once(lambda *_: then(), 0.2)
 
         threading.Thread(target=prepare, daemon=True).start()
+
+    def tour_targets(self):
+        return {"lengths": self.lengths, "keyboard": [self.overview, self.keyboard],
+                "page": self.scroll, "finish": self.finish_buttons}
 
     def on_leave(self, *_):
         self._stop()

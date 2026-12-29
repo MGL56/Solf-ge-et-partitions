@@ -1,5 +1,5 @@
 """Visites guidées : contenu et mémoire des visites déjà vues."""
-from solfege.core.tour import HOME, TOURS, SeenTours
+from solfege.core.tour import HOME, NEWS, SETTING, TOURS, VERSION, SeenTours
 
 
 def seen_tours():
@@ -39,3 +39,23 @@ def test_steps_are_short_and_name_distinct_parts():
         targets = [s.target for s in steps]
         assert len(set(targets)) == len(targets)
         assert all(s.title and len(s.text) <= 180 for s in steps)
+
+
+def test_those_who_saw_the_old_tour_only_get_the_news():
+    settings = {SETTING: [HOME, "journey", "library"]}  # noms seuls, avant la version 2
+    seen = SeenTours(settings.get, settings.__setitem__)
+    steps = seen.steps(HOME)
+    assert steps[0] == NEWS and len(steps) < len(TOURS[HOME])
+    assert all(s.since == 2 for s in steps[1:])
+    assert not seen.pending("journey")  # rien de nouveau sur cet écran
+    assert seen.steps("score") == TOURS["score"]  # jamais ouvert : toute la visite
+    seen.finish(HOME)
+    assert not seen.pending(HOME) and seen.pending("library")
+
+
+def test_first_visit_shows_everything_without_the_news_step():
+    assert seen_tours().steps(HOME) == TOURS[HOME]
+
+
+def test_version_covers_every_step():
+    assert max(s.since for steps in TOURS.values() for s in steps) == VERSION
