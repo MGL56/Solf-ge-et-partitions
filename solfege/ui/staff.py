@@ -13,7 +13,7 @@ from typing import Optional
 
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import (
     BooleanProperty, ListProperty, NumericProperty, ObjectProperty, OptionProperty,
@@ -22,7 +22,8 @@ from kivy.uix.widget import Widget
 
 from ..core.keys import signature_positions
 from ..core.notes import (
-    BASS, CLEF_ANCHOR_POSITION, MIDDLE_LINE, TOP_LINE, TREBLE, ledger_positions, stem_up,
+    BASS, CLEF_ANCHOR_POSITION, MIDDLE_LINE, TOP_LINE, TREBLE, Note, ledger_positions,
+    staff_position, stem_up,
 )
 from . import theme
 
@@ -360,3 +361,58 @@ class StaffView(Widget):
 
 def total_single(above: float, below: float) -> float:
     return below + 4 + above
+
+
+class NoteColumns(Widget):
+    """Petite portée d'une carte de l'accueil : les notes ``(clé, degré)``, toutes de la même clé,
+    en bleu et sans hampe, chacune dans une colonne claire avec son nom dessous."""
+
+    NAME_ROW = dp(22)
+    GAP = dp(6)
+    HEAD_SCALE = 1.25  # têtes plus grosses que la gravure, pour se voir en petit
+
+    def __init__(self, notes, naming, **kw):
+        super().__init__(**kw)
+        self.clef = notes[0][0]
+        self.places = [staff_position(Note(step), self.clef) for _, step in notes]
+        self.names = [Note(step).name(naming) for _, step in notes]
+        self._trigger = Clock.create_trigger(self._draw, -1)
+        self.bind(pos=self._trigger, size=self._trigger)
+        self._trigger()
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        low, high = min(-1, *self.places), max(TOP_LINE + 1, *self.places)
+        spaces = (high - low) / 2 + 1.2
+        s = max(1.0, min(dp(9.5), (self.height - self.NAME_ROW - self.GAP) / spaces))
+        column = spaces * s + self.NAME_ROW + self.GAP
+        foot = self.y + (self.height - column) / 2
+        bottom = foot + self.NAME_ROW + self.GAP / 2 + (0.6 - low / 2) * s
+        notes_x = self.x + 3.9 * s  # après la clé
+        slot = (self.right - notes_x) / len(self.places)
+        width = min(dp(40), slot - self.GAP)
+        centres = [notes_x + slot * (i + 0.5) for i in range(len(self.places))]
+        with self.canvas:
+            Color(*theme.BLUE_SOFT)
+            for cx in centres:
+                RoundedRectangle(pos=(cx - width / 2, foot), size=(width, column), radius=[dp(10)])
+            Color(*theme.FAINT)
+            for line in range(5):
+                Rectangle(pos=(self.x, bottom + line * s - dp(0.5)), size=(self.width, dp(1)))
+            Color(*theme.INK)
+            tex, base = glyph(GLYPHS[self.clef], 4 * s)
+            anchor_y = bottom + CLEF_ANCHOR_POSITION[self.clef] / 2 * s
+            Rectangle(texture=tex, pos=(self.x + 0.4 * s, anchor_y - base), size=tex.size)
+            Color(*theme.BLUE)
+            tex, base = glyph(GLYPHS["notehead"], 4 * s * self.HEAD_SCALE)
+            head = NOTEHEAD_WIDTH * s * self.HEAD_SCALE
+            for cx, place, name in zip(centres, self.places, self.names):
+                for p in ledger_positions(place):
+                    Rectangle(pos=(cx - head * 0.85, bottom + p / 2 * s - dp(0.75)),
+                              size=(head * 1.7, dp(1.5)))
+                Rectangle(texture=tex, pos=(cx - head / 2, bottom + place / 2 * s - base),
+                          size=tex.size)
+                text = text_texture(name, dp(14), bold=True)
+                Rectangle(texture=text, size=text.size,
+                          pos=(round(cx - text.width / 2),
+                               round(foot + (self.NAME_ROW - text.height) / 2)))

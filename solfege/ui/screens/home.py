@@ -17,7 +17,7 @@ from ...core.notes import TREBLE, Note, note_range, staff_position
 from ...core.path import level_notes, track_for
 from ...core.practice import PIECE
 from .. import theme
-from ..staff import StaffItem, StaffView
+from ..staff import NoteColumns, StaffItem, StaffView
 from ..widgets import MODE_ICONS, Card, CheckButton, DotRow, LevelBar, ModeIcon, app, primary
 from .daily import part_done, todays_session
 from .journey import announce, open_journey
@@ -110,7 +110,8 @@ def suggestion_card(target, title, color, *widgets, action):
     card.add_widget(_tile_label(title, color))
     for w in widgets:
         card.add_widget(w)
-    card.add_widget(Widget())  # pousse l'action en bas de la carte
+    if all(w.size_hint_y is None for w in widgets):
+        card.add_widget(Widget())  # pousse l'action en bas de la carte
     card.add_widget(_tile_label(f"{action} \u203A", color))
     return card
 
@@ -290,12 +291,12 @@ class HomeScreen(Screen):
     def _weak_card(self, mastery):
         if not mastery:  # un morceau commencé, mais encore aucune note lue
             return suggestion_card(lambda: app().open_path(READ), "Vos premières notes", theme.BLUE,
-                                   note_staff(self._landmarks(), dp(84), 9), action="Commencer")
+                                   NoteColumns(self._landmarks(), app().naming), action="Commencer")
         notes = weak_group(mastery)
         if not notes:
             return None
         return suggestion_card(lambda: self._practise(notes), "À renforcer", theme.BLUE,
-                               note_staff(notes, dp(84), 9), action="S'entraîner 2 min")
+                               NoteColumns(notes, app().naming), action="S'entraîner 2 min")
 
     def _practise(self, notes):
         steps = {step for _, step in notes}
