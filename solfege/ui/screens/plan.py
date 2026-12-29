@@ -2,7 +2,6 @@ from dataclasses import replace
 from datetime import date, datetime
 
 from kivy.metrics import dp
-from kivy.uix.boxlayout import BoxLayout
 
 from ...core import planning
 from ...core.planning import DAY_NAMES, PracticePlan
@@ -10,7 +9,9 @@ from ...core.practice import PIECE
 from ...core.storage import SOLFEGE
 from ...platform import reminders
 from .. import theme
-from ..widgets import Card, DotRow, Segmented, Stepper, SwitchRow, app, confirm, primary, secondary
+from ..widgets import (
+    Card, DotRow, Segmented, Stepper, SwitchRow, TimeField, app, confirm, primary, secondary,
+)
 from .base import ScrollScreen, label, section
 from .home import week_dots
 
@@ -97,15 +98,9 @@ class PlanScreen(ScrollScreen):
         card.add_widget(days)
 
         card.add_widget(section("Heure du rappel"))
-        row = BoxLayout(spacing=dp(10), size_hint_y=None, height=dp(42))
-        hour = Stepper(value=p.hour, minimum=0, maximum=23, wrap=True, fmt=lambda v: f"{int(v):02d} h")
-        hour.bind(value=lambda _w, v: self._set(hour=int(v)))
-        minute = Stepper(value=p.minute, minimum=0, maximum=55, step=5, wrap=True,
-                         fmt=lambda v: f"{int(v):02d} min")
-        minute.bind(value=lambda _w, v: self._set(minute=int(v)))
-        row.add_widget(hour)
-        row.add_widget(minute)
-        card.add_widget(row)
+        self.time_field = TimeField(hour=p.hour, minute=p.minute, title="Heure du rappel")
+        self.time_field.bind(on_pick=lambda _w, h, m: self._set(hour=h, minute=m))
+        card.add_widget(self.time_field)
 
         card.add_widget(section("Objectif par séance"))
         goal = Stepper(value=p.goal_minutes, minimum=5, maximum=90, step=5, fmt=lambda v: f"{int(v)} minutes")

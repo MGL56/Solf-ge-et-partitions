@@ -1,4 +1,6 @@
 """Composants d'interface réutilisables (cartes, boutons, sélecteurs…)."""
+from time import time
+
 from kivy.animation import Animation
 from kivy.app import App
 from kivy.clock import Clock
@@ -379,6 +381,184 @@ class Stepper(BoxLayout):
     def decrement(self):
         v = self.value - self.step
         self.value = self.maximum if (v < self.minimum and self.wrap) else max(self.minimum, v)
+
+
+class WheelPicker(Widget):
+    """Molette sans fin : on fait défiler les valeurs, celle du milieu est choisie.
+
+    Glisser fait tourner (avec élan au lâcher), toucher une valeur l'amène au milieu."""
+
+    options = ListProperty([])  # libellés
+    rows = NumericProperty(5)  # valeurs visibles, nombre impair
+    _at = NumericProperty(0)  # position, en lignes ; un entier quand la molette est arrêtée
+
+    def __init__(self, index=0, **kw):
+        kw.setdefault("size_hint_y", None)
+        kw.setdefault("height", kw.get("rows", 5) * dp(44))
+        super().__init__(**kw)
+        self._textures = {}
+        self._speed = self._moved = self._last = 0
+        self._at = index
+        self.bind(pos=self._draw, size=self._draw, _at=self._draw, options=self._draw)
+        self._draw()
+
+    @property
+    def index(self):
+        return round(self._at) % len(self.options)
+
+    @property
+    def row_height(self):
+        return self.height / self.rows
+
+    def _texture(self, text):
+        if text not in self._textures:
+            from kivy.core.text import Label as CoreLabel
+            label = CoreLabel(text=text, font_size=sp(26), bold=True)
+            label.refresh()
+            self._textures[text] = label.texture
+        return self._textures[text]
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        if not self.options:
+            return
+        middle, half = round(self._at), int(self.rows) // 2 + 1
+        with self.canvas:
+            for row in range(middle - half, middle + half + 1):
+                gap = row - self._at
+                far = abs(gap) / (self.rows / 2)  # 0 au milieu, 1 au bord : le texte s'efface
+                if far >= 1:
+                    continue
+                tex = self._texture(self.options[row % len(self.options)])
+                near = max(0, 1 - abs(gap))
+                color = [m + (a - m) * near for m, a in zip(theme.MUTED, theme.ACCENT)]
+                Color(*color[:3], 1 - far ** 1.5)
+                k = 1 - 0.35 * far
+                w, h = tex.width * k, tex.height * k
+                Rectangle(texture=tex, size=(w, h),
+                          pos=(self.center_x - w / 2,
+                               self.center_y - gap * self.row_height - h / 2))
+
+    def _turn_to(self, row, duration=0.2):
+        Animation.cancel_all(self, "_at")
+        Animation(_at=round(row), d=duration, t="out_cubic").start(self)
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        if touch.is_mouse_scrolling:
+            self._turn_to(round(self._at) + (1 if touch.button == "scrollup" else -1), 0.1)
+            return True
+        Animation.cancel_all(self, "_at")
+        touch.grab(self)
+        self._speed, self._moved, self._last = 0, 0, touch.time_update
+        return True
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is not self:
+            return False
+        rows = touch.dy / self.row_height
+        elapsed = max(1e-3, touch.time_update - self._last)
+        self._speed = 0.6 * rows / elapsed + 0.4 * self._speed
+        self._last = touch.time_update
+        self._moved = max(self._moved, abs(touch.y - touch.oy))
+        self._at += rows
+        return True
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is not self:
+            return False
+        touch.ungrab(self)
+        if self._moved < dp(8):  # simple appui
+            self._turn_to(self._at + (self.center_y - touch.y) / self.row_height)
+        elif time() - self._last > 0.1:  # doigt arrêté avant de lâcher
+            self._turn_to(self._at)
+        else:
+            glide = max(-10, min(10, self._speed * 0.2))
+            self._turn_to(self._at + glide, 0.25 + 0.05 * abs(glide))
+        return True
+
+
+def pick_time(title, hour, minute, on_ok, step=5):
+    """Fenêtre avec deux molettes, heures et minutes. ``on_ok(heure, minute)`` à la validation."""
+    view = ModalView(size_hint=(0.88, None), overlay_color=(0, 0, 0, 0.45),
+                     background_color=(0, 0, 0, 0))
+    card = Card()
+    card.add_widget(Label(text=title, color=theme.INK, bold=True, font_size="18sp",
+                          size_hint_y=None, height=dp(30)))
+    rows = 5 if Window.height > dp(440) else 3  # téléphone couché
+    hours = WheelPicker(rows=rows, options=[f"{h:02d}" for h in range(24)], index=hour)
+    minutes = WheelPicker(rows=rows, options=[f"{m:02d}" for m in range(0, 60, step)],
+                          index=min(round(minute / step), 60 // step - 1))
+    wheels = BoxLayout(size_hint=(None, None), size=(dp(220), hours.height),
+                       pos_hint={"center_x": 0.5})
+    wheels.add_widget(hours)
+    wheels.add_widget(Label(text=":", color=theme.ACCENT, bold=True, font_size="26sp",
+                            size_hint_x=None, width=dp(12)))
+    wheels.add_widget(minutes)
+    with wheels.canvas.before:  # bande derrière l'heure choisie
+        Color(*theme.ACCENT_SOFT)
+        band = RoundedRectangle(radius=[dp(12)])
+
+    def place(*_):
+        band.size = (wheels.width, hours.row_height)
+        band.pos = (wheels.x, wheels.center_y - hours.row_height / 2)
+
+    wheels.bind(pos=place, size=place)
+    card.add_widget(wheels)
+
+    def ok():
+        view.dismiss()
+        on_ok(hours.index, minutes.index * step)
+
+    buttons = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(10))
+    buttons.add_widget(secondary("Annuler", view.dismiss))
+    buttons.add_widget(primary("Valider", ok))
+    card.add_widget(buttons)
+    card.bind(minimum_height=lambda _w, h: setattr(view, "height", h))
+    view.height = card.minimum_height
+    view.add_widget(card)
+    view.wheels = hours, minutes
+    view.open()
+    return view
+
+
+class TimeField(AppButton):
+    """Heure affichée en grand ; la toucher ouvre les molettes. ``on_pick(heure, minute)``."""
+
+    hour = NumericProperty(0)
+    minute = NumericProperty(0)
+
+    __events__ = ("on_pick",)
+
+    def __init__(self, title="", **kw):
+        super().__init__(bg=theme.CARD, fg=theme.INK, border_color=theme.BORDER,
+                         font_size="22sp", height=dp(52), **kw)
+        self.title = title
+        self.bind(hour=self._show, minute=self._show, pos=self._draw_chevron,
+                  size=self._draw_chevron)
+        self._show()
+
+    def _show(self, *_):
+        self.text = f"{int(self.hour):02d}:{int(self.minute):02d}"
+
+    def _draw_chevron(self, *_):
+        from kivy.graphics import Line
+        x, y = self.right - dp(24), self.center_y
+        self.canvas.after.clear()
+        with self.canvas.after:
+            Color(*theme.MUTED)
+            Line(points=[x - dp(6), y + dp(3), x, y - dp(3), x + dp(6), y + dp(3)],
+                 width=dp(1.1), cap="round", joint="round")
+
+    def on_release(self):
+        def picked(hour, minute):
+            self.hour, self.minute = hour, minute
+            self.dispatch("on_pick", hour, minute)
+        pick_time(self.title, int(self.hour), int(self.minute), picked)
+
+    def on_pick(self, hour, minute):
+        pass
 
 
 class PillSwitch(ButtonBehavior, Widget):
