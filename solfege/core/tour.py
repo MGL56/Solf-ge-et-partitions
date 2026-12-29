@@ -14,7 +14,8 @@ SETTING = "tours_seen"
 HOME = "home"
 # 2 : séances Solfège et Piano, Morceaux, écriture, impression, mode sombre
 # 3 : réglages communs aux exercices
-VERSION = 3
+# 4 : partition en plein écran
+VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -107,8 +108,9 @@ TOURS = {
         Step("page", "La partition",
              "Touchez une note pour placer la lecture à cet endroit. Un curseur suit la musique."),
         Step("player", "Écouter",
-             "Lancez ou arrêtez la musique, et avancez dans le morceau avec la barre. Ralentir le "
-             "tempo aide à suivre."),
+             "Lancez la musique et avancez avec la barre. Ralentir le tempo aide à suivre. Les "
+             "quatre coins mettent la partition en plein écran, et les mêmes en font sortir.",
+             since=4),
         Step("edit", "Corriger une note",
              "Une photo peut être mal lue. Touchez le crayon, puis la note à changer."),
         Step("menu", "Aller plus loin",

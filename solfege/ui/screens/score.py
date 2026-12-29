@@ -37,8 +37,8 @@ from .. import theme
 from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..score_view import ScoreView, glyph_texture
 from ..widgets import (
-    AppButton, ChevronButton, PencilButton, SeekBar, Stepper, TopBar, app, confirm, primary,
-    secondary,
+    AppButton, ChevronButton, FullscreenButton, PencilButton, SeekBar, Stepper, TopBar, app,
+    confirm, primary, secondary,
 )
 from .base import fmt_clock
 from .pieces import learn, print_score
@@ -138,6 +138,8 @@ class ScoreScreen(Screen):
         self._message_event = None
         self._tempo_lock = False
         self._swap_on_pause = False  # une version plus proche du tempo attend la pause
+        self.fullscreen = False
+        self._fullscreen_buttons = []
 
         root = BoxLayout(orientation="vertical")
         self.topbar = TopBar(title="Partition", title_size="15sp", title_tap=self._title_tapped)
@@ -173,6 +175,7 @@ class ScoreScreen(Screen):
         self.time_label = self._time_label()
         self.progress_row.add_widget(self.progress)
         self.progress_row.add_widget(self.time_label)
+        self.progress_row.add_widget(self._fullscreen_button())
         collapse = ChevronButton(up=False)
         collapse.bind(on_release=lambda *_: self._set_collapsed(True))
         self.progress_row.add_widget(collapse)
@@ -198,6 +201,7 @@ class ScoreScreen(Screen):
         self.compact.add_widget(self.compact_progress)
         self.compact_time = self._time_label()
         self.compact.add_widget(self.compact_time)
+        self.compact.add_widget(self._fullscreen_button())
         expand = ChevronButton(up=True)
         expand.bind(on_release=lambda *_: self._set_collapsed(False))
         self.compact.add_widget(expand)
@@ -285,6 +289,7 @@ class ScoreScreen(Screen):
         self.view.set_playhead(None, None, ())
         self.view.picking = self.pencil.active = True
         self._show_message("")
+        self._set_fullscreen(False)
         self._bar_mode = "edit"
         self._layout_bar()
         self._pick(None)
@@ -359,7 +364,10 @@ class ScoreScreen(Screen):
             self._pick(None, redraw=False)
 
     def ask_leave(self) -> bool:
-        """Bouton retour : en correction, propose d'abord d'enregistrer."""
+        """Bouton retour : quitte le plein écran ; en correction, propose d'enregistrer."""
+        if self.fullscreen:
+            self._set_fullscreen(False)
+            return True
         if self.editor is None:
             return False
         self._finish_edit()
@@ -429,6 +437,7 @@ class ScoreScreen(Screen):
     # ------------------------------------------------------------ ouverture
     def open(self, score_id: int):
         a = app()
+        self._set_fullscreen(False)
         self._stop_edit()
         self._release()
         self.row = a.library.get(score_id)
@@ -487,6 +496,11 @@ class ScoreScreen(Screen):
     def on_pre_leave(self, *_):
         if self.topbar.field:
             self.topbar.field.finish()
+        self._set_fullscreen(False)
+
+    def app_resumed(self):
+        if self.fullscreen:  # Android peut avoir remis ses barres entre-temps
+            app().hide_system_bars(True)
 
     def on_leave(self, *_):
         if self._ui_event is not None:
@@ -661,6 +675,8 @@ class ScoreScreen(Screen):
                            f"Le serveur n'a pas fait le son ({error}) : celui du téléphone est utilisé.")
 
     def _show_controls(self, visible, button=False):
+        if not visible:  # le bouton pour revenir est dans les commandes
+            self._set_fullscreen(False)
         self._bar_mode = "controls" if visible else "action" if button else "none"
         self._layout_bar()
 
@@ -673,10 +689,28 @@ class ScoreScreen(Screen):
 
     def _set_collapsed(self, collapsed):
         self.collapsed = collapsed
-        app().settings_set("score_bar_collapsed", collapsed)
+        if not self.fullscreen:
+            app().settings_set("score_bar_collapsed", collapsed)
         if collapsed:
             self._show_message("")
         self._layout_bar()
+
+    def _fullscreen_button(self):
+        button = FullscreenButton()
+        button.bind(on_release=lambda *_: self._set_fullscreen(not self.fullscreen))
+        self._fullscreen_buttons.append(button)
+        return button
+
+    def _set_fullscreen(self, on):
+        """Plein écran : ni bandeau ni barres d'Android, commandes réduites à une ligne."""
+        if on == self.fullscreen:
+            return
+        self.fullscreen = on
+        for button in self._fullscreen_buttons:
+            button.active = on
+        app().hide_system_bars(on)
+        self._set_collapsed(on or bool(app().settings_get("score_bar_collapsed", False)))
+        self._update_topbar()
 
     def _layout_bar(self):
         bar = self.bar
@@ -724,8 +758,8 @@ class ScoreScreen(Screen):
             Clock.schedule_once(lambda *_: self.player and self._use_musescore(), 0)
 
     def _update_topbar(self, *_):
-        """Le bandeau s'efface pendant la lecture : toute la hauteur va aux portées."""
-        hidden = bool(self.player and self.player.playing)
+        """Le bandeau s'efface en plein écran et pendant la lecture : la hauteur va aux portées."""
+        hidden = self.fullscreen or bool(self.player and self.player.playing)
         self.topbar.disabled = hidden
         Animation.cancel_all(self.topbar)
         Animation(height=0 if hidden else self._topbar_height, opacity=0 if hidden else 1,
