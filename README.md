@@ -95,7 +95,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   morceaux fournis et « Ajouter ». Trois barres de couleur suivent la main gauche, la main droite
   et les mains ensemble ; leurs noms sont écrits une seule fois, en haut de la liste. En touchant un morceau, on choisit « Écouter » ou « Apprendre ».
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
-- **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre, une ou deux
+- **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre (obligatoire), une ou deux
   portées, mesure, tonalité et tempo, puis les notes au clavier, avec leur durée (de la ronde à
   la double croche, pointée ou non). Un piano miniature montre l'octave affichée et permet d'en
   changer. Silences, accords, écoute et annulation ; les barres de

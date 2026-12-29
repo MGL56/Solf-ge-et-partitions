@@ -29,7 +29,10 @@ from ...core.playback import build_timeline
 from .. import theme
 from ..keyboard import PianoKeyboard, PianoOverview
 from ..score_view import ScoreView
-from ..widgets import Segmented, Stepper, TopBar, app, confirm, primary, secondary
+from ..widgets import (
+    NAME_HINT, REQUIRED, RequiredNote, Segmented, Stepper, TopBar, app, confirm, primary,
+    secondary,
+)
 from .base import ScrollScreen, section
 from .score import ALTERS, IconButton
 
@@ -54,13 +57,18 @@ class ComposeSetupScreen(ScrollScreen):
         self.scroll.scroll_y = 1
         c = self.content
         c.clear_widgets()
-        c.add_widget(section("Titre"))
-        self.field = TextInput(text=comp.title, multiline=False, write_tab=False,
+        head = section("Titre")
+        head.markup = True
+        head.text += REQUIRED
+        c.add_widget(head)
+        self.field = TextInput(text=comp.title, hint_text=NAME_HINT, hint_text_color=theme.FAINT, multiline=False, write_tab=False,
                                size_hint_y=None, height=dp(46), font_size="16sp",
                                padding=(dp(10), dp(12)), background_color=theme.CARD,
                                background_normal="", background_active="", foreground_color=theme.INK,
                                cursor_color=theme.ACCENT)
         c.add_widget(self.field)
+        self.note = RequiredNote(self.field, "Donnez un titre à votre partition.")
+        c.add_widget(self.note)
         self.hands = None
         if not comp.voices[LEFT]:  # sinon des notes disparaîtraient
             c.add_widget(section("Portées"))
@@ -79,8 +87,14 @@ class ComposeSetupScreen(ScrollScreen):
         self.tempo = Stepper(minimum=composer.MIN_TEMPO, maximum=composer.MAX_TEMPO, step=5,
                              value=comp.tempo, fmt=lambda v: f"{int(v)} noires par minute")
         c.add_widget(self.tempo)
-        self.set_footer(primary("Reprendre" if writing else "Commencer à écrire", self._start,
+        self.set_footer(primary("Reprendre" if writing else "Commencer à écrire", self._submit,
                                 height=dp(54)))
+
+    def _submit(self):
+        if self.note.check():
+            self._start()
+        else:
+            self.scroll.scroll_y = 1
 
     def _apply(self):
         comp = self.comp
@@ -99,7 +113,7 @@ class ComposeSetupScreen(ScrollScreen):
     def ask_leave(self) -> bool:
         if not self.writing:
             return False
-        self._start()
+        self._start()  # titre effacé : l'ancien est gardé
         return True
 
     def app_paused(self):
