@@ -1,15 +1,16 @@
 from datetime import date, datetime, timedelta
 
+from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
 
-from ...core import planning, theory
+from ...core import theory
 from ...core.exercise import (
     CHORDS, CONTENT_TITLES, EAR, INTERVALS, MODE_TITLES, READ, TASK_TITLES, WRITE,
 )
-from ...core.practice import PIECE, PRACTICE_MODES, SCALE
+from ...core.practice import PIECE, PRACTICE_MODES
 from ...core.theory import THEORY
 from ...core.mastery import CLEF_NAMES, confusions, diagnose
 from ...core.notes import BASS, NAMINGS, TREBLE, note_range, position_range, staff_position
@@ -18,21 +19,18 @@ from ...core.storage import SOLFEGE
 from .. import theme
 from ..charts import BarChart, LineChart
 from ..staff import StaffItem, StaffView
-from ..widgets import Card, DotRow, LevelBar, Segmented, StatTile, app, primary
+from ..widgets import Card, DotRow, FoldRow, LevelBar, Segmented, StatTile, app, primary
 from .base import ScrollScreen, fmt_duration, label, section
 from .pieces import (
     TapCard, by_hand, chevron, hands_legend, open_book, passage_title, progress_bars, text_column,
 )
 
 PERIODS = [(7, "7 j"), (30, "30 j"), (90, "90 j"), (0, "Tout")]
-GENERAL = "general"
-TABS = [(GENERAL, "Général"), (SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
-KIND_TITLES = {SOLFEGE: "Exercices de solfège", PIECE: "Morceaux",
-               SCALE: "Gammes et arpèges"}
-KIND_COLORS = {SOLFEGE: theme.BLUE, PIECE: theme.PLUM, SCALE: theme.OCHRE}
+TABS = [(SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
 EXERCISES = {READ: "Lecture de notes", WRITE: "Écriture de notes", INTERVALS: CONTENT_TITLES[INTERVALS],
              CHORDS: CONTENT_TITLES[CHORDS], EAR: "À l'oreille", "rhythm": TASK_TITLES["rhythm"]}
 MAX_DIFFICULT = 4
+MAX_HISTORY = 15
 
 
 def mastery_color(acc):
@@ -72,21 +70,22 @@ def bar_row(title, detail, value, color):
 
 
 class StatsScreen(ScrollScreen):
-    """Trois onglets : la pratique en général, le solfège, les morceaux."""
+    """Deux onglets : le solfège et les morceaux."""
 
     title = "Progrès"
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.tab = Segmented(options=TABS, value=GENERAL)
+        self.tab = Segmented(options=TABS, value=SOLFEGE)
         self.tab.bind(value=self._tab_changed)
         self.content.add_widget(self.tab)
         self.period = Segmented(options=PERIODS, value=30, height=dp(36))
         self.period.bind(value=lambda *_: self.refresh())
         self.content.add_widget(self.period)
         self.panel = None
-        self.panels = {GENERAL: self._build_general(), SOLFEGE: self._build_solfege(),
-                       PIECE: self._build_pieces()}
+        self.history = self._column()  # sous l'onglet affiché
+        self.history_open = False  # replié à chaque ouverture
+        self.panels = {SOLFEGE: self._build_solfege(), PIECE: self._build_pieces()}
 
     # -------------------------------------------------------- construction
     @staticmethod
@@ -104,18 +103,6 @@ class StatsScreen(ScrollScreen):
             grid.add_widget(t)
         box.add_widget(grid)
         return tiles
-
-    def _build_general(self):
-        box = self._column()
-        self.t_time, self.t_sessions, self.t_streak, self.t_compliance = self._tiles(
-            box, "temps de pratique", "séances", "série en cours", "planning respecté (4 sem.)")
-        self.minutes_chart = BarChart(fmt=lambda v: f"{v:.0f}", goal_label="obj.")
-        box.add_widget(self._card("Minutes de pratique par jour", self.minutes_chart))
-        self.split_card = Card()
-        box.add_widget(self.split_card)
-        self.history = Card()
-        box.add_widget(self.history)
-        return box
 
     def _build_solfege(self):
         box = self._column()
@@ -168,9 +155,11 @@ class StatsScreen(ScrollScreen):
 
     # ----------------------------------------------------------- affichage
     def on_pre_enter(self, *_):
+        self.history_open = False
         self.refresh()
 
     def _tab_changed(self, *_):
+        self.history_open = False
         self.refresh()
         self.scroll.scroll_y = 1
 
@@ -179,10 +168,12 @@ class StatsScreen(ScrollScreen):
         if panel is not self.panel:
             if self.panel is not None:
                 self.content.remove_widget(self.panel)
+                self.content.remove_widget(self.history)
             self.content.add_widget(panel)
+            self.content.add_widget(self.history)
             self.panel = panel
-        {GENERAL: self._refresh_general, SOLFEGE: self._refresh_solfege,
-         PIECE: self._refresh_pieces}[self.tab.value]()
+        {SOLFEGE: self._refresh_solfege, PIECE: self._refresh_pieces}[self.tab.value]()
+        self._refresh_history()
 
     @property
     def days(self):
@@ -202,34 +193,6 @@ class StatsScreen(ScrollScreen):
             short = f"{d.day}/{d.month}"
             out.append((short, v, f"{short} : {fmt(v)}" if v is not None else ""))
         return out
-
-    # ------------------------------------------------------------- général
-    def _refresh_general(self):
-        a = app()
-        st = a.storage
-        today = date.today()
-        tot = st.totals(self.days)
-        self.t_time.set(minutes_text(tot["minutes"]))
-        self.t_sessions.set(str(tot["sessions"]))
-        minutes = a.solfege_minutes()
-        where = " solfège" if a.piece_plan.since else ""
-        self.t_streak.set(count_text(planning.streak(a.plan, minutes, today), "séance"),
-                          "série en cours" + where)
-        self.t_compliance.set(percent(planning.compliance(a.plan, minutes, today)),
-                              f"planning{where or ' respecté'} (4 sem.)")
-        # Avec deux plannings, l'objectif du solfège ne vaut pas pour le temps total.
-        self.minutes_chart.goal = None if where else a.plan.goal_minutes
-        self.minutes_chart.data = self._chart_data(
-            {d["day"]: d["minutes"] for d in st.daily_series(self.days)}, lambda v: f"{v:.0f} min", 0)
-
-        card = self.split_card
-        card.clear_widgets()
-        card.add_widget(section("Répartition du temps"))
-        for kind, title in KIND_TITLES.items():
-            spent = st.totals(self.days, kind=kind)["minutes"]
-            card.add_widget(bar_row(title, minutes_text(spent),
-                                    spent / tot["minutes"] if tot["minutes"] else 0, KIND_COLORS[kind]))
-        self._fill_history(self.history, st.recent_sessions(15))
 
     # ------------------------------------------------------------- solfège
     def _refresh_solfege(self):
@@ -422,12 +385,42 @@ class StatsScreen(ScrollScreen):
         sv.items = list(self._mastery_items)
 
     # ---------------------------------------------------------- historique
-    def _fill_history(self, h, sessions):
-        h.clear_widgets()
-        h.add_widget(section("Dernières séances"))
+    def _refresh_history(self):
+        """Dernières séances de l'onglet, dépliées en touchant la ligne."""
+        box = self.history
+        box.clear_widgets()
+        sessions = app().storage.recent_sessions(MAX_HISTORY, kind=self.tab.value)
         if not sessions:
-            h.add_widget(label("Aucune séance enregistrée pour l'instant.", size="13sp", color=theme.MUTED))
             return
+        last = datetime.fromisoformat(sessions[0]["started_at"])
+        box.add_widget(FoldRow(
+            "Historique des séances",
+            "" if self.history_open else f"Dernière séance le {last.day}/{last.month} à {last:%H:%M}",
+            opened=self.history_open, on_toggle=self._toggle_history))
+        if self.history_open:
+            card = Card()
+            self._fill_history(card, sessions)
+            box.add_widget(card)
+
+    def _toggle_history(self):
+        """Dépliée, la ligne monte en haut de l'écran : elle est la dernière de la page, et les
+        séances resteraient hors de vue."""
+        self.history_open = not self.history_open
+        self._refresh_history()
+        scroll = self.scroll
+
+        def show(*_):
+            hidden = self.content.height - scroll.height
+            if not self.history_open or hidden <= 0:
+                scroll.scroll_y = 0 if hidden > 0 else 1
+                return
+            above = self.content.top - self.history.top
+            scroll.scroll_y = 1 - min(1, max(0, above - dp(8)) / hidden)
+        # Après la mise en page : les textes donnent leur hauteur à l'image suivante.
+        Clock.schedule_once(show, 0)
+        Clock.schedule_once(lambda *_: Clock.schedule_once(show, 0), 0)
+
+    def _fill_history(self, card, sessions):
         for s in sessions:
             when = datetime.fromisoformat(s["started_at"])
             acc = s["correct"] / s["answered"] * 100 if s["answered"] else 0
@@ -451,7 +444,7 @@ class StatsScreen(ScrollScreen):
                 row.add_widget(left)
                 row.add_widget(label(fmt_duration(s["duration_s"]), size="13sp", halign="right",
                                      height=dp(44), size_hint_x=None, width=dp(90)))
-                h.add_widget(row)
+                card.add_widget(row)
                 continue
             clefs = "+".join("Sol" if c == TREBLE else "Fa" for c in s["config"].get("clefs", []))
             left.add_widget(label(f"{when.day}/{when.month} {when:%H:%M} · {clefs} · "
@@ -460,4 +453,4 @@ class StatsScreen(ScrollScreen):
             row.add_widget(left)
             row.add_widget(label(f"{acc:.0f} %\n{s['score']} notes", size="13sp", halign="right",
                                  height=dp(44), size_hint_x=None, width=dp(76)))
-            h.add_widget(row)
+            card.add_widget(row)

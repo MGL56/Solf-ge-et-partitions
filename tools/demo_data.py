@@ -151,7 +151,7 @@ def show(app, screen, arg):
         app.go("stats")
         stats = app.sm.get_screen("stats")
         tab, _, position = arg.partition(":")
-        stats.tab.value = tab or "general"
+        stats.tab.value = tab or "solfege"
         return lambda: setattr(stats.scroll, "scroll_y", 1 - float(position or 0))
     elif screen == "plan":
         app.go("plan")
