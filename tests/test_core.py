@@ -226,9 +226,32 @@ def test_scroll_tempo_changes_on_the_fly():
     assert beats == list(range(-3, 6))
     assert ex.questions[-1].created_at == pytest.approx(3.0)
     ex.update(now=30.0)
+    ex.update(now=40.0)
     config = ex.summary().config
     assert config["scroll_npm"] == 120 and config["scroll_average"] == 118
     assert ExerciseConfig.from_dict(config).scroll_npm == 120  # « Recommencer » garde le tempo
+
+
+def test_scroll_finishes_the_notes_on_screen():
+    ex = make(SCROLL, scroll_npm=60, duration_s=10)
+    for i in range(1, 11):
+        ex.update(now=float(i))
+    left = [q for q in ex.questions if not q.resolved]
+    assert not ex.finished and ex.finishing(now=10.0) and left
+    count = len(ex.questions)
+    assert ex.questions[-1].beat == 9  # la dernière est apparue avant la fin du temps
+    ex.update(now=11.0)
+    assert len(ex.questions) == count and not ex.finished
+    while not ex.finished:
+        ex.answer(ex.current.note.letter, now=11.5)
+    assert ex.end_reason == "time" and ex.summary().duration_s == 11.5
+
+
+def test_scroll_ends_when_the_last_note_is_missed():
+    ex = make(SCROLL, scroll_npm=60, duration_s=10)
+    ex.update(now=60.0)  # appli gelée : la durée s'arrête au passage de la dernière note
+    assert ex.finished and ex.questions[-1].beat == 9
+    assert ex.summary().duration_s == pytest.approx(9 + 5 * 1.12)
 
 
 def test_scroll_tempo_untouched_or_out_of_bounds():

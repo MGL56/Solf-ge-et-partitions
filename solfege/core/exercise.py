@@ -16,6 +16,10 @@ Quatre modes :
 Dans les modes ``timed``, ``count`` et ``scroll`` une mauvaise réponse est
 comptée mais la note reste à trouver (apprentissage par correction). En
 ``tempo`` on passe à la note suivante.
+
+Dans les ``FINISH_STAFF_MODES``, la fin du temps ne coupe pas l'exercice : on finit les notes
+déjà affichées, sans en ajouter. La durée du bilan est alors la durée réelle, pour que les notes
+par minute restent comparables d'une séance à l'autre.
 """
 from __future__ import annotations
 
@@ -75,6 +79,9 @@ SCROLL_MISS_MARGIN = 0.12
 SCROLL_MIN_NPM, SCROLL_MAX_NPM, SCROLL_NPM_STEP = 10, 120, 5
 # Accélération du contre-la-montre : +N bpm à chaque page terminée.
 TEMPO_ACCELERATION_BPM = 4
+
+# Modes à durée fixée (``timed``, ``scroll``) où l'on finit la portée affichée une fois le temps écoulé.
+FINISH_STAFF_MODES = (SCROLL,)
 
 PENDING, CURRENT, CORRECT, WRONG, MISSED = "pending", "current", "correct", "wrong", "missed"
 
@@ -368,6 +375,11 @@ class Exercise:
             return max(0.0, self.config.duration_s - self.t(now))
         return None
 
+    def finishing(self, now: Optional[float] = None) -> bool:
+        """Temps écoulé : il ne reste qu'à finir la portée affichée."""
+        return (not self.finished and self.config.mode in FINISH_STAFF_MODES
+                and self.t(now) >= self.config.duration_s)
+
     def note_time_left(self, now: Optional[float] = None) -> Optional[float]:
         """Contre-la-montre : fraction de temps restant pour la note courante."""
         if self.config.mode != TEMPO or self.current is None:
@@ -497,6 +509,10 @@ class Exercise:
         if mode == COUNT and self.answered_count >= self.config.note_count:
             self._finish("count", t)
             return
+        source = self.questions if mode == SCROLL else self.page
+        if mode in FINISH_STAFF_MODES and t >= self.config.duration_s and all(q.resolved for q in source):
+            self._finish("time", t)
+            return
         if mode == SCROLL:
             self._promote(t)
             return
@@ -538,8 +554,11 @@ class Exercise:
         elif mode == SCROLL:
             scrolled = self._scrolled(t)
             while self._last_beat + 1 <= scrolled:
+                at = t - (scrolled - self._last_beat - 1) * self.scroll_interval
+                if at >= self.config.duration_s:
+                    break  # temps écoulé : plus de nouvelle note
                 self._last_beat += 1
-                self._spawn(t - (scrolled - self._last_beat) * self.scroll_interval, self._last_beat)
+                self._spawn(at, self._last_beat)
             for q in self.questions:
                 if not q.resolved and self.scroll_progress(q, now) > 1 + SCROLL_MISS_MARGIN:
                     q.status = MISSED
@@ -551,7 +570,14 @@ class Exercise:
             self._promote(t)
 
         if mode in (TIMED, SCROLL) and t >= self.config.duration_s:
-            self._finish("time", min(t, self.config.duration_s))
+            if mode not in FINISH_STAFF_MODES:
+                self._finish("time", self.config.duration_s)
+            elif mode == SCROLL and all(q.resolved for q in self.questions):
+                end = self.config.duration_s
+                if events:  # la dernière note vient de passer la ligne (l'appli a pu geler)
+                    late = self._scrolled(t) - self._last_beat - SCROLL_VISIBLE_NOTES * (1 + SCROLL_MISS_MARGIN)
+                    end = max(end, t - late * self.scroll_interval)
+                self._finish("time", end)
         return events
 
     def quit(self, now: Optional[float] = None):
@@ -568,7 +594,7 @@ class Exercise:
         resolved = [q for q in self.questions if q.resolved]
         times = [q.response_ms for q in resolved if q.status == CORRECT and q.response_ms]
         duration = self.t()
-        if self.config.mode in (TIMED, SCROLL):
+        if self.config.mode == TIMED and TIMED not in FINISH_STAFF_MODES:
             duration = min(duration, self.config.duration_s)
         config = self.config.to_dict()
         if self._tempo_changed:
