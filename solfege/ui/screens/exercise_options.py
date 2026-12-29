@@ -107,12 +107,12 @@ class ExerciseOptionsScreen(ScrollScreen):
         for box in (self.input_box, self.reading_box, self.shared_box):
             box.clear_widgets()
         card = Card()
-        card.add_widget(section("Répondre avec"))
+        card.add_widget(section("Répondre avec", "piano"))
         card.add_widget(InputChoice(NOTES if self.source == "score" else cfg.content))
         self.input_box.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Notes"))
+        card.add_widget(section("Notes", "note"))
         card.add_widget(self._segmented(SOURCE_OPTIONS, self.source, self._set_source,
                                         SOURCE_ICONS))
         if self.source == "score":
@@ -122,11 +122,12 @@ class ExerciseOptionsScreen(ScrollScreen):
             self._build_reading(self.reading_box)
 
         card = Card()
-        card.add_widget(section("Notes par page"))
+        card.add_widget(section("Notes par page", "book"))
         card.add_widget(self._segmented(PAGE_SIZES, cfg.page_size, lambda v: self._set("page_size", v)))
         card.add_widget(label("Sans effet sur les notes qui défilent.", size="12sp", color=theme.MUTED))
         adaptive = SwitchRow("Insister sur mes points faibles",
-                             "Les notes souvent ratées reviennent plus souvent", active=cfg.adaptive)
+                             "Les notes souvent ratées reviennent plus souvent", active=cfg.adaptive,
+                             icon="count")
         adaptive.bind(active=lambda _w, v: self._set("adaptive", v))
         card.add_widget(adaptive)
         card.add_widget(label("Pour exiger la hauteur exacte (Sol4, pas n'importe quel Sol) : Réglages, "
@@ -137,24 +138,24 @@ class ExerciseOptionsScreen(ScrollScreen):
         """Contenu, dièses et bémols : en lecture seulement."""
         cfg = self.config
         card = Card()
-        card.add_widget(section("À lire"))
+        card.add_widget(section("À lire", "eye"))
         card.add_widget(self._segmented(CONTENT_OPTIONS, cfg.content, self._set_content,
                                         CONTENT_ICONS))
         card.add_widget(label(CONTENT_HELP[cfg.content], size="12sp", color=theme.MUTED))
         if cfg.content == EAR:
             ref = SwitchRow("Note de référence", "Le Do4 est joué avant chaque note",
-                            active=cfg.reference)
+                            active=cfg.reference, icon="sound")
             ref.bind(active=lambda _w, v: self._set("reference", v))
             card.add_widget(ref)
         if cfg.content == NOTES:
             melodic = SwitchRow("Groupes de notes", "Chaque note suit la précédente de près, "
-                                "comme une mélodie", active=cfg.melodic)
+                                "comme une mélodie", active=cfg.melodic, icon="notes")
             melodic.bind(active=lambda _w, v: self._set("melodic", v))
             card.add_widget(melodic)
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Armure"))
+        card.add_widget(section("Armure", "sharp"))
         key = Stepper(value=cfg.key, minimum=-7, maximum=7, step=1,
                       fmt=lambda v: key_short_name(int(v)))
         key.bind(value=lambda _w, v: self._set_key(int(v)))
@@ -162,7 +163,7 @@ class ExerciseOptionsScreen(ScrollScreen):
         self.key_label = label("", size="13sp", color=theme.MUTED, halign="center")
         card.add_widget(self.key_label)
         if cfg.content in (NOTES, EAR):  # intervalles et accords : l'armure seulement
-            card.add_widget(section("Altérations accidentelles"))
+            card.add_widget(section("Altérations accidentelles", "flat"))
             card.add_widget(self._segmented(ACCIDENTAL_RATES, cfg.accidentals,
                                             lambda v: self._set("accidentals", v)))
             card.add_widget(label("Une altération vaut pour toute la page (une mesure). Les "
@@ -200,7 +201,7 @@ class ExerciseOptionsScreen(ScrollScreen):
         orders = available_orders(drill)
         if cfg.score_order not in orders:
             self._set("score_order", 0)
-        card.add_widget(section("Ordre"))
+        card.add_widget(section("Ordre", "list"))
         card.add_widget(self._segmented([(o, ORDER_TITLES[o]) for o in orders], cfg.score_order,
                                         self._set_order))
         self.order_label = label(ORDER_HELP[cfg.score_order], size="12sp", color=theme.MUTED)

@@ -598,6 +598,18 @@ class Library:
                 (FAILED, "Lecture interrompue par la fermeture de l'appli. Réessayez en "
                  "gardant l'appli ouverte.", ON_PHONE, CONVERTING))
 
+    def forget_server(self):
+        """Le téléphone lit seul : abandonne ce qui attendait le serveur, et ses erreurs."""
+        with self.db:
+            self.db.execute(
+                "UPDATE scores SET status = ?, job_id = NULL, progress = NULL, error = ? "
+                "WHERE status IN (?, ?, ?) OR (status = ? AND error LIKE '%serveur%')",
+                (FAILED, "Pas encore lue. Touchez-la, puis « Réessayer », pour la lire sur le "
+                 "téléphone.", UPLOADING, QUEUED, CONVERTING, FAILED))
+            self.db.execute(
+                "UPDATE scores SET audio_status = NULL, audio_job = NULL, audio_error = NULL, "
+                "audio_tempo = NULL WHERE audio_status IN (?, ?)", (AUDIO_PENDING, FAILED))
+
     def _fetch(self, score_id: int, title: str, job_id: str, status: dict, client: OmrClient):
         movements = status.get("movements") or []
         if not movements:

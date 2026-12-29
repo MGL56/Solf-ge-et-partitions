@@ -1,7 +1,7 @@
 """Lecture d'une partition : affichage gravé, curseur qui suit la musique,
 export MuseScore / MusicXML.
 
-Le son est fabriqué sur l'appareil. Si un serveur est configuré, il rend aussi l'audio
+Le son est fabriqué sur l'appareil. Si un serveur est utilisé, il rend aussi l'audio
 avec MuseScore, préféré dès qu'il est prêt. Changer le tempo étire tout de suite le son
 en cours, puis fait préparer une version exacte ; la lecture bascule dessus à la pause
 suivante, pour ne pas couper le son.
@@ -235,7 +235,7 @@ class ScoreScreen(Screen):
         expand.bind(on_release=lambda *_: self._set_collapsed(False))
         self.compact.add_widget(expand)
         # Remplace les commandes quand le son n'a pas pu être fabriqué.
-        self.audio_action = primary("Réessayer", self._request_audio, height=dp(52))
+        self.audio_action = primary("Réessayer", self._request_audio, height=dp(52), icon="again")
         self._build_edit_bar()
         self._bar_mode = "controls"  # controls | action | edit | none
         self.collapsed = bool(app().settings_get("score_bar_collapsed", False))
@@ -269,8 +269,9 @@ class ScoreScreen(Screen):
             alter: IconButton(icon, lambda alter=alter: self._edit("set_alter", alter),
                                   height=height)
             for alter, icon in ((-1, "flat"), (0, "natural"), (1, "sharp"))}
-        self.add_button = secondary("Ajouter une note", self._add_note, height=height)
-        self.delete_button = secondary("Supprimer", lambda: self._edit("delete"), height=height)
+        self.add_button = secondary("Ajouter une note", self._add_note, height=height, icon="add")
+        self.delete_button = secondary("Supprimer", lambda: self._edit("delete"), height=height,
+                                       icon="delete")
         self.edit_groups = [[self.edit_label, self.undo_button, done], self.note_buttons,
                             list(self.alter_buttons.values()),
                             [self.add_button, self.delete_button]]
@@ -409,10 +410,11 @@ class ScoreScreen(Screen):
         confirm("Enregistrer les corrections ?",
                 "Le son sera refait. La version d'origine est "
                 "conservée : le menu permet d'y revenir.",
-                [("Enregistrer", self._save_edit, True),
-                 ("Enregistrer dans une copie", lambda: self._save_edit(True), False),
-                 ("Abandonner les corrections", lambda: self._close_edit(self.row["id"]), False),
-                 ("Continuer à corriger", None, False)])
+                [("Enregistrer", self._save_edit, True, "save"),
+                 ("Enregistrer dans une copie", lambda: self._save_edit(True), False, "copy"),
+                 ("Abandonner les corrections", lambda: self._close_edit(self.row["id"]), False,
+                  "delete"),
+                 ("Continuer à corriger", None, False, "write")])
 
     def _save_edit(self, as_copy=False):
         library = app().library
@@ -448,7 +450,7 @@ class ScoreScreen(Screen):
             return
         self.open(copy_id)
         confirm("Copie créée", f"Vous êtes maintenant dans « {self.row['title']} ».",
-                [("Corriger les notes", self._start_edit, True), ("OK", None, False)])
+                [("Corriger les notes", self._start_edit, True, "write"), ("OK", None, False)])
 
     def _restore(self):
         def do():
@@ -461,7 +463,7 @@ class ScoreScreen(Screen):
 
         confirm("Revenir à la version d'origine ?",
                 "Toutes les corrections enregistrées dans cette partition seront perdues.",
-                [("Revenir à l'origine", do, True), ("Annuler", None, False)])
+                [("Revenir à l'origine", do, True, "history"), ("Annuler", None, False)])
 
     # ------------------------------------------------------------ ouverture
     def open(self, score_id: int):
@@ -503,7 +505,7 @@ class ScoreScreen(Screen):
                 or self.timeline is None:
             return
         if row.get("audio_status") == lib.FAILED:
-            self._audio_failed(app().library.audio_versions(row))
+            self._audio_failed()
         elif not app().audio_rendering(row["id"]):
             self._show_controls(True)
             self._use_musescore()  # nouvelle version prête (ou autre tempo demandé entre-temps)
@@ -580,7 +582,7 @@ class ScoreScreen(Screen):
 
     def _use_musescore(self):
         """Joue la version MuseScore la plus proche du tempo voulu, ou à défaut le son de
-        l'appareil ; fait rendre la version exacte par le serveur, s'il est configuré."""
+        l'appareil ; fait rendre la version exacte par le serveur, s'il est utilisé."""
         a = app()
         wanted = int(self.tempo.value)
         versions = a.library.audio_versions(self.row)
@@ -607,18 +609,17 @@ class ScoreScreen(Screen):
         else:
             exact = False
             self._use_phone_sound(wanted)
-            if not a.omr_configured():
+            if not a.uses_server():
                 return
         stretched = bool(self.player and self.player.can_stretch)
-        if exact or (stretched and not a.omr_configured()):
+        if exact or (stretched and not a.uses_server()):
             self._show_message("")
             return
-        if not a.omr_configured():
-            self._show_message(f"Tempo {self.player.audio_tempo} : configurez le serveur "
-                               "(engrenage de l'écran « Morceaux ») pour changer de tempo.")
+        if not a.uses_server():
+            self._fixed_tempo_message()
             return
         if self.row.get("audio_status") == lib.FAILED and self.row.get("audio_tempo") == wanted:
-            self._audio_failed(versions)
+            self._audio_failed()
             return
         a.start_audio_render(self.row["id"], wanted)
         self.row = a.library.get(self.row["id"])
@@ -698,10 +699,18 @@ class ScoreScreen(Screen):
     def _nearest_version(self, versions, wanted):
         return min(versions, key=lambda k: abs(self._version_tempo(k) - wanted))
 
-    def _audio_failed(self, versions):
-        error = self.row.get("audio_error") or "erreur inconnue"
-        self._show_message(f"Échec : {error}" if versions else
-                           f"Le serveur n'a pas fait le son ({error}) : celui du téléphone est utilisé.")
+    def _audio_failed(self):
+        """Pas de son du serveur : celui qu'on a déjà suffit, inutile d'en parler."""
+        if self.player is None:
+            return  # le son du téléphone se prépare, ou a son propre message
+        if self.player.can_stretch or abs(self.player.audio_tempo - self.tempo.value) <= 1:
+            self._show_message("")
+        else:
+            self._fixed_tempo_message()
+
+    def _fixed_tempo_message(self):
+        self._show_message(f"Sur cet appareil, ce son se joue seulement au tempo "
+                           f"{self.player.audio_tempo}.")
 
     def _show_controls(self, visible, button=False):
         if not visible:  # le bouton pour revenir est dans les commandes
@@ -914,29 +923,31 @@ class ScoreScreen(Screen):
         mscz = a.library.mscz_path(self.row)
         if mscz:
             actions.append(("Exporter pour MuseScore",
-                            lambda: self._export(mscz, ".mscz", "application/octet-stream"), True))
+                            lambda: self._export(mscz, ".mscz", "application/octet-stream"), True,
+                            "export"))
         source = a.library.score_path(self.row)
         if source:
             ext = os.path.splitext(source)[1]
             mime = "application/vnd.recordare.musicxml" if ext == ".mxl" else "application/xml"
             actions.append(("Exporter pour un autre logiciel (MusicXML)",
-                            lambda: self._export(source, ext, mime), not mscz))
+                            lambda: self._export(source, ext, mime), not mscz, "export"))
         if self.player is not None:
             path, tempo = self.player.audio_path, self.player.audio_tempo
             audio_ext = os.path.splitext(path)[1]
             audio_mime = "audio/ogg" if audio_ext == ".ogg" else "audio/wav"
             actions.append((f"Exporter l'audio ({audio_ext}, tempo {tempo})",
                             lambda: self._export(path, f" - tempo {tempo}{audio_ext}",
-                                                 audio_mime), False))
-        actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True))
+                                                 audio_mime), False, "sound"))
+        actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True, "notes"))
         if self.score is not None:
-            actions.insert(1, ("Apprendre ce morceau", lambda: learn(self.row["id"]), False))
-            actions.insert(2, ("Imprimer", lambda: print_score(self.row["id"]), False))
-            actions.insert(3, ("Faire une copie", self._duplicate, False))
+            actions.insert(1, ("Apprendre ce morceau", lambda: learn(self.row["id"]), False,
+                               "piano"))
+            actions.insert(2, ("Imprimer", lambda: print_score(self.row["id"]), False, "print"))
+            actions.insert(3, ("Faire une copie", self._duplicate, False, "copy"))
             if a.library.is_edited(self.row["id"]):
-                actions.append(("Revenir à la version d'origine", self._restore, False))
-        actions.append(("Renommer", self._rename, False))
-        actions.append(("Supprimer la partition", self._delete, False))
+                actions.append(("Revenir à la version d'origine", self._restore, False, "history"))
+        actions.append(("Renommer", self._rename, False, "write"))
+        actions.append(("Supprimer la partition", self._delete, False, "delete"))
         actions.append(("Fermer", None, False))
         confirm(self.row["title"], "Les exports s'ouvrent dans un logiciel de partition sur "
                 "ordinateur.", actions)
@@ -948,10 +959,10 @@ class ScoreScreen(Screen):
             self._show_message("Pas assez de notes en clé de sol ou de fa dans cette partition.")
             return
         hands = [("Main droite, dans l'ordre", 1), ("Main gauche, dans l'ordre", 2)]
-        actions = [("Notes au hasard", lambda: self._start_drill(0), True)]
+        actions = [("Notes au hasard", lambda: self._start_drill(0), True, "random")]
         for title, staff in hands:
             if drill.line(staff):
-                actions.append((title, lambda staff=staff: self._start_drill(staff), False))
+                actions.append((title, lambda staff=staff: self._start_drill(staff), False, "list"))
         actions.append(("Annuler", None, False))
         confirm("S'entraîner sur ce morceau",
                 f"{len(drill.notes)} notes lisibles. Au hasard : les notes du morceau, les plus "
@@ -996,7 +1007,7 @@ class ScoreScreen(Screen):
             text = ("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
                     "le catalogue.")
         confirm("Supprimer la partition ?", text,
-                [("Supprimer", do, True), ("Annuler", None, False)])
+                [("Supprimer", do, True, "delete"), ("Annuler", None, False)])
 
 
 def _safe_filename(title: str) -> str:

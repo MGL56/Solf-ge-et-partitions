@@ -57,7 +57,8 @@ class HelpScreen(ScrollScreen):
         c = self.content
         c.clear_widgets()
 
-        choice = Segmented(options=VIEWS, value=self.view)
+        choice = Segmented(options=VIEWS, value=self.view, above=True,
+                           icons={TREBLE: "treble", BASS: "bass", "grand": "clefs"})
         choice.bind(value=lambda _w, v: self._switch(v))
         c.add_widget(choice)
 

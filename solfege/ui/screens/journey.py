@@ -112,7 +112,8 @@ def announce(states):
         def show(subject=state.subject):
             a.open_journey(subject)
 
-        confirm(title, text, [("Voir mon parcours", show, True), ("Continuer", None, False)])
+        confirm(title, text, [("Voir mon parcours", show, True, "path"),
+                              ("Continuer", None, False, "play")])
 
 
 class PendingBadge(LessonBadge):
@@ -169,7 +170,7 @@ class JourneyScreen(ScrollScreen):
         action = path.next(self.subject)
         if action:
             c.add_widget(self._next_card(action))
-        c.add_widget(section("Étapes du niveau"))
+        c.add_widget(section("Étapes du niveau", "path"))
         for i, goal in enumerate(state.goals, 1):
             c.add_widget(self._goal_row(i, goal, action))
         self._level_buttons(c, state)
@@ -185,10 +186,12 @@ class JourneyScreen(ScrollScreen):
         """Passer un niveau trop simple, ou revenir à un niveau passé trop vite."""
         if state.number < len(state.levels):
             c.add_widget(secondary(f"Trop simple ? Passer au niveau {state.number + 1}",
-                                   lambda: self._change(levels.skip_level, state), height=dp(48)))
+                                   lambda: self._change(levels.skip_level, state), height=dp(48),
+                                   icon="next"))
         if state.last_skipped is not None:
             c.add_widget(secondary(f"Trop difficile ? Revenir au niveau {state.last_skipped + 1}",
-                                   lambda: self._change(levels.go_back, state), height=dp(48)))
+                                   lambda: self._change(levels.go_back, state), height=dp(48),
+                                   icon="back"))
 
     def _change(self, change, state):
         storage = app().storage
@@ -229,10 +232,11 @@ class JourneyScreen(ScrollScreen):
                                    label(describe(action), size="13sp", color=theme.MUTED)))
         card.add_widget(row)
         card.add_widget(primary("Choisir un morceau" if action.kind == CHOOSE else "Commencer",
-                                lambda: self._launch(action), height=dp(50)))
+                                lambda: self._launch(action), height=dp(50),
+                                icon="piano" if action.kind == CHOOSE else "play"))
         if self.path.can_test(action):
             card.add_widget(secondary("Je sais déjà faire : passer le test",
-                                      lambda: self._test(action), height=dp(44)))
+                                      lambda: self._test(action), height=dp(44), icon="quiz"))
         return card
 
     def _goal_row(self, number, state, action):

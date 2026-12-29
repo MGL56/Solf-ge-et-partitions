@@ -57,7 +57,7 @@ class ComposeSetupScreen(ScrollScreen):
         self.scroll.scroll_y = 1
         c = self.content
         c.clear_widgets()
-        head = section("Titre")
+        head = section("Titre", "write")
         head.markup = True
         head.text += required_star()
         c.add_widget(head)
@@ -71,24 +71,24 @@ class ComposeSetupScreen(ScrollScreen):
         c.add_widget(self.note)
         self.hands = None
         if not comp.voices[LEFT]:  # sinon des notes disparaîtraient
-            c.add_widget(section("Portées"))
+            c.add_widget(section("Portées", "clefs"))
             self.hands = Segmented(options=[(2, "Deux mains"), (1, "Main droite seule")],
                                    value=comp.hands)
             c.add_widget(self.hands)
-        c.add_widget(section("Mesure"))
+        c.add_widget(section("Mesure", "rhythm"))
         self.time = Segmented(options=[(t, f"{t[0]}/{t[1]}") for t in composer.TIMES],
                               value=comp.time)
         c.add_widget(self.time)
-        c.add_widget(section("Tonalité"))
+        c.add_widget(section("Tonalité", "sharp"))
         self.key = Segmented(options=[(k, f"{MAJOR[k]}\n{MINOR[k]} m") for k in composer.KEYS],
                              value=comp.key, height=dp(54))
         c.add_widget(self.key)
-        c.add_widget(section("Tempo"))
+        c.add_widget(section("Tempo", "speed"))
         self.tempo = Stepper(minimum=composer.MIN_TEMPO, maximum=composer.MAX_TEMPO, step=5,
                              value=comp.tempo, fmt=lambda v: f"{int(v)} noires par minute")
         c.add_widget(self.tempo)
         self.set_footer(primary("Reprendre" if writing else "Commencer à écrire", self._submit,
-                                height=dp(54)))
+                                height=dp(54), icon="write"))
 
     def _submit(self):
         if self.note.check():
@@ -587,15 +587,15 @@ class ComposeScreen(Screen):
             return False
         if self.composer.comp.empty and self.score_id is not None:
             confirm("La partition est vide", "Voulez-vous la supprimer ?", [
-                ("Continuer à écrire", None, True),
-                ("Supprimer la partition", self._delete, False)])
+                ("Continuer à écrire", None, True, "write"),
+                ("Supprimer la partition", self._delete, False, "delete")])
             return True
         try:
             self.save()
         except (OSError, ScoreError) as exc:
             confirm("Enregistrement impossible", str(exc), [
-                ("Continuer à écrire", None, True),
-                ("Quitter sans enregistrer", self._quit, False)])
+                ("Continuer à écrire", None, True, "write"),
+                ("Quitter sans enregistrer", self._quit, False, "leave")])
             return True
         if self.score_id is not None and a.history and a.history[-1] == "score":
             a.sm.get_screen("score").open(self.score_id)

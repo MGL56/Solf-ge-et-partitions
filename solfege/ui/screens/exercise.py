@@ -928,9 +928,9 @@ class ExerciseScreen(Screen):
             return
         ex.pause()
         confirm("Pause", "L'exercice est en pause.", [
-            ("Reprendre", self._resume, True),
-            ("Terminer et enregistrer", self._end_now, False),
-            ("Abandonner sans enregistrer", self._abandon, False),
+            ("Reprendre", self._resume, True, "play"),
+            ("Terminer et enregistrer", self._end_now, False, "check"),
+            ("Abandonner sans enregistrer", self._abandon, False, "leave"),
         ])
 
     def _resume(self):

@@ -104,6 +104,24 @@ def test_interrupted_reading_does_not_restart(library, photo):
     assert library.pending() == []
 
 
+def test_server_is_forgotten_when_the_phone_reads(library, photo):
+    old, waiting, other = (library.add_photos([photo]) for _ in range(3))
+    library.update(old, status=FAILED, error="Serveur injoignable (délai dépassé)")
+    library.update(waiting, status="queued", job_id="a" * 32)
+    library.update(other, status=FAILED, error="Aucune partition reconnue.")
+    done = library.import_musicxml(FIXTURE)
+    library.update(done, audio_status=FAILED, audio_error="Serveur injoignable", audio_tempo=90)
+    library.forget_server()
+    for sid in (old, waiting):
+        row = library.get(sid)
+        assert row["status"] == FAILED and "Réessayer" in row["error"] and row["job_id"] is None
+        assert "serveur" not in row["error"].lower()
+    assert library.get(other)["error"] == "Aucune partition reconnue."
+    row = library.get(done)
+    assert (row["status"], row["audio_status"], row["audio_error"]) == (READY, None, None)
+    assert library.pending() == library.pending_audio() == []
+
+
 # ----------------------------------------------------------------- modèles
 CONTENT = os.urandom(600_000)
 

@@ -18,6 +18,7 @@ from ..scale_view import FingerKeyboard
 from ..staff import StaffItem, StaffView
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, primary, secondary
 from .base import ScrollScreen, label, section
+from .pieces import RATING_ICONS
 
 RATING_COLORS = {practice.HARD: "BAD", practice.GOOD: "WARN", practice.EASY: "GOOD"}
 
@@ -44,24 +45,25 @@ class ScalesScreen(ScrollScreen):
         done = [BY_KEY[k] for k, s in states.items() if s["day"] == today.isoformat() and k in BY_KEY]
 
         card = Card()
-        card.add_widget(section("À suivre" if done else "Gamme du jour"))
+        card.add_widget(section("À suivre" if done else "Gamme du jour", "scales"))
         if done:
             names = ", ".join(i.title(a.naming) for i in done)
             card.add_widget(label(f"Travaillé aujourd'hui : {names}", size="13sp", color=theme.GOOD))
         card.add_widget(label(item.title(a.naming), size="20sp", bold=True))
         state = states.get(item.key)
         card.add_widget(label(self._describe(item, state, today), size="13sp", color=theme.MUTED))
-        card.add_widget(primary("Travailler", lambda: a.open_scale(item.key), height=dp(50)))
+        card.add_widget(primary("Travailler", lambda: a.open_scale(item.key), height=dp(50),
+                                icon="play"))
         c.add_widget(card)
 
-        c.add_widget(section("Difficulté"))
+        c.add_widget(section("Difficulté", "stats"))
         seg = Segmented(options=[(i, str(i + 1)) for i in range(LEVEL_COUNT)], value=self.level)
         seg.bind(value=self._set_level)
         c.add_widget(seg)
         seen = sum(1 for i in ITEMS if i.key in states)
         for kind, title in ((SCALE, "Gammes"), ("arpeggio", "Arpèges")):
             card = Card()
-            card.add_widget(section(title))
+            card.add_widget(section(title, "notes"))
             for i in level_items(self.level):
                 if i.kind == kind:
                     card.add_widget(self._row(i, states.get(i.key), today))
@@ -92,7 +94,8 @@ class ScalesScreen(ScrollScreen):
                                height=dp(20), shorten=True))
         row.add_widget(texts)
         row.add_widget(secondary("Jouer", lambda: app().open_scale(item.key), size_hint_x=None,
-                                 width=dp(80), height=dp(42), pos_hint={"center_y": 0.5}))
+                                 width=dp(98), height=dp(42), pos_hint={"center_y": 0.5},
+                                 icon="play"))
         return row
 
 
@@ -109,7 +112,8 @@ class ScalePlayScreen(PracticeScreen):
         self.hand_choice = Segmented(options=list(HAND_TITLES.items()), value=RIGHT)
         self.octave_choice = Segmented(options=[(1, "1 octave"), (2, "2 octaves")], value=1)
         self.division = Segmented(options=[(1, "1 note par temps"), (2, "2 notes par temps")], value=1)
-        self.sound = SwitchRow("Faire entendre les notes", "Pour écouter le modèle avant de jouer")
+        self.sound = SwitchRow("Faire entendre les notes", "Pour écouter le modèle avant de jouer",
+                               icon="sound")
         self.hand_choice.bind(value=self._changed)
         self.octave_choice.bind(value=self._changed)
         self.division.bind(value=lambda *_: self.stop_run())
@@ -206,8 +210,10 @@ class ScalePlayScreen(PracticeScreen):
         self.stop_run()
         confirm("Comment était-ce ?", f"{self.topbar.title} · {int(self.tempo.value)} bpm. Votre "
                 "réponse fixe la prochaine révision.",
-                [(title, lambda r=rating: self._finish(r), rating == practice.GOOD)
-                 for rating, title in practice.RATING_TITLES.items()] + [("Continuer", None, False)])
+                [(title, lambda r=rating: self._finish(r), rating == practice.GOOD,
+                  RATING_ICONS[rating])
+                 for rating, title in practice.RATING_TITLES.items()]
+                + [("Continuer", None, False, "play")])
 
     def _finish(self, rating):
         ScaleLog(app().storage).add(self.item.key, self.hands, self.octaves,

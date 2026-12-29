@@ -13,8 +13,8 @@ from ..answer_input import InputChoice
 from ..dev_card import DevCard
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
-from .catalogue import LinkCard
 from .exercise import MANUAL, write_delay_setting
+from .exercises import link_card
 
 
 class SettingsScreen(ScrollScreen):
@@ -27,41 +27,44 @@ class SettingsScreen(ScrollScreen):
         c.clear_widgets()
 
         card = Card()
-        card.add_widget(section("Apparence"))
-        look = Segmented(options=[(False, "Clair"), (True, "Sombre")], value=theme.DARK)
+        card.add_widget(section("Apparence", "look"))
+        look = Segmented(options=[(False, "Clair"), (True, "Sombre")], value=theme.DARK,
+                         icons={False: "sun", True: "moon"})
         # Après l'appui : cet écran est recréé avec les autres.
         look.bind(value=lambda _w, dark: Clock.schedule_once(lambda *_: a.set_dark(dark), 0))
         card.add_widget(look)
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Nom des notes"))
+        card.add_widget(section("Nom des notes", "names"))
         naming = Segmented(options=[("latin", " ".join(NAMINGS["latin"][:3]) + "…"),
                                     ("english", " ".join(NAMINGS["english"][:3]) + "…")],
                            value=a.naming)
         naming.bind(value=lambda _w, v: a.settings_set("naming", v))
         card.add_widget(naming)
-        for key, title, subtitle in (
-            ("sound", "Son", "Joue la note trouvée et signale les erreurs"),
-            ("key_labels", "Noms sur le clavier", "Désactivez pour vous entraîner sans aide"),
-            ("read_exact_octave", "Lecture : hauteur exacte",
+        for icon, key, title, subtitle in (
+            ("sound", "sound", "Son", "Joue la note trouvée et signale les erreurs"),
+            ("names", "key_labels", "Noms sur le clavier", "Désactivez pour vous entraîner sans aide"),
+            ("height", "read_exact_octave", "Lecture : hauteur exacte",
              "Clavier sur toute l'étendue : il faut la bonne touche"),
-            ("write_exact_octave", "Écriture : hauteur exacte",
+            ("write", "write_exact_octave", "Écriture : hauteur exacte",
              "Exige la bonne octave (ex. Sol4)"),
         ):
-            row = SwitchRow(title, subtitle, active=a.settings_get(key, not key.endswith("exact_octave")))
+            row = SwitchRow(title, subtitle, icon=icon,
+                            active=a.settings_get(key, not key.endswith("exact_octave")))
             row.bind(active=lambda _w, v, key=key: a.settings_set(key, v))
             card.add_widget(row)
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Répondre avec"))
+        card.add_widget(section("Répondre avec", "piano"))
         card.add_widget(InputChoice())
-        card.add_widget(secondary("Tester le micro ou le clavier MIDI", lambda: a.go("input_test")))
+        card.add_widget(secondary("Tester le micro ou le clavier MIDI", lambda: a.go("input_test"),
+                                  icon="connect"))
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Écriture : validation"))
+        card.add_widget(section("Écriture : validation", "write"))
         card.add_widget(label("Temps pour ajuster la note avant qu'elle compte. Touchez la portée pour "
                               "suspendre le délai, touchez la note pour la valider tout de suite. "
                               "Si elle est juste, vous pouvez aussi écrire directement la suivante.",
@@ -74,7 +77,7 @@ class SettingsScreen(ScrollScreen):
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Données"))
+        card.add_widget(section("Données", "data"))
         card.add_widget(label("Vos statistiques et partitions restent sur ce téléphone, et dans sa sauvegarde "
                               "Google si elle est activée. Les PDF et photos importés ne sont envoyés à "
                               "votre serveur de conversion que si vous l'avez choisi.", size="13sp", color=theme.MUTED))
@@ -82,20 +85,21 @@ class SettingsScreen(ScrollScreen):
                                  "partitions. Elle sert à changer de téléphone.",
                                  size="13sp", color=theme.MUTED)
         card.add_widget(self.backup_info)
-        card.add_widget(secondary("Enregistrer une sauvegarde", self._save_backup))
-        card.add_widget(secondary("Restaurer une sauvegarde", self._pick_backup))
-        card.add_widget(secondary("Effacer toutes les statistiques", self._reset, fg=theme.BAD))
+        card.add_widget(secondary("Enregistrer une sauvegarde", self._save_backup, icon="save"))
+        card.add_widget(secondary("Restaurer une sauvegarde", self._pick_backup, icon="history"))
+        card.add_widget(secondary("Effacer toutes les statistiques", self._reset, fg=theme.BAD,
+                                  icon="delete"))
         c.add_widget(card)
 
         dev = dev_code.current()
         if dev:
             c.add_widget(DevCard(dev))
 
-        c.add_widget(LinkCard("Aide et suggestions", "Proposer une idée, signaler un problème, "
-                              "questions courantes", lambda: a.go("support")))
+        c.add_widget(link_card("help", "Aide et suggestions", "Proposer une idée, signaler un problème, "
+                               "questions courantes", lambda: a.go("support")))
 
         card = Card()
-        card.add_widget(section("À propos"))
+        card.add_widget(section("À propos", "info"))
         card.add_widget(label("Gravure musicale : police Bravura (SMuFL) © Steinberg Media Technologies, "
                               "sous licence SIL Open Font License 1.1.", size="12sp", color=theme.MUTED))
         card.add_widget(label("Lecture des photos : Uses homr (https://github.com/liebharc/homr), "
@@ -178,9 +182,9 @@ class SettingsScreen(ScrollScreen):
                 f"La sauvegarde {when}contient {info['sessions']} séance(s) et {info['scores']} "
                 "partition(s). Elle remplacera toutes les données actuelles de l'appli, qui va "
                 "redémarrer.",
-                [("Remplacer et redémarrer", restore, True), ("Annuler", cancel, False)])
+                [("Remplacer et redémarrer", restore, True, "history"), ("Annuler", cancel, False)])
 
     def _reset(self):
         confirm("Effacer les statistiques ?",
                 "Toutes les séances et réponses enregistrées seront supprimées définitivement.",
-                [("Effacer", lambda: app().storage.reset(), True), ("Annuler", None, False)])
+                [("Effacer", lambda: app().storage.reset(), True, "delete"), ("Annuler", None, False)])

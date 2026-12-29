@@ -188,6 +188,8 @@ class PianoNotesApp(App):
         reminders.apply_piece_plan(self.piece_plan)
         # Conversions interrompues par la fermeture de l'appli : on reprend le suivi.
         self.library.fail_interrupted()
+        if self.reads_on_phone():
+            self.library.forget_server()
         for row in self.library.pending():
             self._convert_on_server(row["id"])
         for row in self.library.pending_audio():
@@ -227,7 +229,7 @@ class PianoNotesApp(App):
         confirm("L'appli a eu un problème",
                 "Voulez-vous envoyer le rapport d'erreur ? Il contient la version de l'appli, le "
                 "modèle du téléphone et l'erreur, mais ni vos statistiques ni vos partitions.",
-                [("Envoyer le rapport", send, True),
+                [("Envoyer le rapport", send, True, "send"),
                  ("Ne pas envoyer", self.crashes.clear, False)])
 
     def write_to_support(self, topic) -> bool:
@@ -539,6 +541,10 @@ class PianoNotesApp(App):
         """Photos et PDF lus sur le téléphone, ou envoyés au serveur (réglage)."""
         return self.settings_get("reader", "phone") == "phone" and page_reading.available()
 
+    def uses_server(self) -> bool:
+        """Serveur configuré et choisi : sinon il n'est jamais contacté, même pour le son."""
+        return self.omr_configured() and not self.reads_on_phone()
+
     @property
     def page_reader(self):
         return page_reading.reader(self.data_dir)
@@ -556,6 +562,8 @@ class PianoNotesApp(App):
 
     def _read_on_phone(self, score_id):
         reader = self.page_reader
+        self.library.update(score_id, status=library.CONVERTING, job_id=library.ON_PHONE,
+                            error=None, progress=None)
 
         def read(sid, _client, **kw):
             Clock.schedule_once(lambda *_: self._reading(+1), 0)

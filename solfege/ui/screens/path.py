@@ -95,7 +95,7 @@ class PathScreen(ScrollScreen):
         c.add_widget(label(EAR_INTRO if self.task == EAR else INTRO, size="13sp", color=theme.MUTED))
         if self.task != EAR:
             card = Card()
-            card.add_widget(section("Étendue"))
+            card.add_widget(section("Étendue", "height"))
             choice = Segmented(options=OCTAVE_OPTIONS, value=octaves)
             choice.bind(value=lambda _w, v: self._set_octaves(v))
             card.add_widget(choice)
@@ -168,7 +168,8 @@ class PathScreen(ScrollScreen):
         card.add_widget(label(f"{mastered} note{'s' if mastered > 1 else ''} maîtrisée"
                               f"{'s' if mastered > 1 else ''} sur {len(notes)}",
                               size="13sp", color=theme.MUTED))
-        card.add_widget(primary("S'entraîner", lambda: self._start(track.key, index), height=dp(50)))
+        card.add_widget(primary("S'entraîner", lambda: self._start(track.key, index), height=dp(50),
+                                icon="play"))
 
     def _done_row(self, track, index, naming):
         level = track.levels[index]
@@ -177,7 +178,7 @@ class PathScreen(ScrollScreen):
         text = f"{index + 1}. {level.title}" + (f" · {news}" if news else "")
         row.add_widget(label(text, size="13sp", height=dp(44), shorten=True))
         row.add_widget(secondary("Revoir", lambda: self._start(track.key, index),
-                                 size_hint_x=None, width=dp(84), height=dp(40)))
+                                 size_hint_x=None, width=dp(104), height=dp(40), icon="again"))
         return row
 
     def _start(self, track_key, index):
