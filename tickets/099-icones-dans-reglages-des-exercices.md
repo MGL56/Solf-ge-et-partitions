@@ -4,12 +4,12 @@ type: evolution
 statut: fait
 session: 0c8bab37-d546-505b-8233-a617fec16a7c
 fichiers: solfege/ui/widgets.py solfege/ui/answer_input.py solfege/ui/screens/exercise_options.py assets/fonts/Icons.otf
-maj: 2026-12-29 20:59
+maj: 2026-12-29 21:35
 ---
 
 # 099 · Icônes dans « Réglages des exercices »
 
-**Fait** · évolution · mis à jour le 2026-12-29 20:59
+**Fait** · évolution · mis à jour le 2026-12-29 21:35
 
 ## Description
 
@@ -20,6 +20,10 @@ Une icône sur chaque choix, dans le même style que le reste de l'appli.
 - **À lire** : notes, intervalles, accords, oreille
 
 ## Journal
+
+### 2026-12-29 21:35 · Note
+
+« Au hasard » : flèches croisées à la place du dé, choisies par l'utilisateur parmi trois dessins.
 
 ### 2026-12-29 20:59 · Fait
 

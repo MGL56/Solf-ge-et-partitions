@@ -1442,7 +1442,7 @@ MODE_ICONS = {
     "phone": ("\ue1e0", "\ue1e1", "BLUE"),  # répondre à l'écran
     "mic": ("\ue326", "\ue327", "BLUE"),  # répondre au micro
     "cable": ("\ue956", "\ue957", "BLUE"),  # signe USB : clavier MIDI
-    "dice": ("\ue1ee", "\ue1ef", "BLUE"),  # au hasard
+    "random": ("\ue423", "\ue423", "BLUE"),  # au hasard : flèches croisées, sans aplat
     "note": ("\uf702", "\uf703", "BLUE"),  # une note
     "interval": ("\uf704", "\uf705", "BLUE"),  # deux notes superposées
     "chord": ("\uf706", "\uf707", "BLUE"),  # trois notes superposées

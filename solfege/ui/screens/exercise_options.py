@@ -30,7 +30,7 @@ CONTENT_HELP = {
 }
 ACCIDENTAL_RATES = [(0.0, "Aucune"), (0.15, "Quelques-unes"), (0.35, "Beaucoup")]
 SOURCE_OPTIONS = [("random", "Au hasard"), ("score", "D'une partition")]
-SOURCE_ICONS = {"random": "dice", "score": "score"}
+SOURCE_ICONS = {"random": "random", "score": "score"}
 ORDER_HELP = {0: "Les notes du morceau dans le désordre, les plus fréquentes plus souvent.",
               1: "La ligne du haut de la portée de sol, dans l'ordre, comme un déchiffrage.",
               2: "La ligne du bas de la portée de fa, dans l'ordre, comme un déchiffrage."}
