@@ -17,15 +17,15 @@ from .base import ScrollScreen, label, section
 from .pieces import choose_use, open_book
 
 
-LEVEL_COLORS = {1: (theme.GREY, theme.GREY_SOFT), 2: (theme.BLUE, theme.BLUE_SOFT),
-                3: (theme.OCHRE, theme.OCHRE_SOFT), 4: (theme.PLUM, theme.PLUM_SOFT)}
+LEVEL_COLORS = {1: "GREY", 2: "BLUE", 3: "OCHRE", 4: "PLUM"}  # noms du thème
 
 
 class LevelTag(Label):
     """Pastille du niveau d'un morceau : point de couleur et nom, sur un fond de même teinte."""
 
     def __init__(self, level, text=None, **kw):
-        self.ink, self.soft = LEVEL_COLORS[level]
+        name = LEVEL_COLORS[level]
+        self.ink, self.soft = theme.named(name), theme.named(f"{name}_SOFT")
         super().__init__(text=text or NAMES[level], color=self.ink, font_size="12sp", bold=True,
                          size_hint=(None, None), height=dp(22), padding=(dp(20), 0, dp(9), 0),
                          pos_hint={"center_y": 0.5}, **kw)
@@ -45,7 +45,7 @@ class LevelTag(Label):
 class LinkCard(ButtonBehavior, Card):
     """Titre, ligne de détail et chevron. ``note`` : ligne en couleur, sous le détail."""
 
-    def __init__(self, title, detail, on_open, detail_color=theme.MUTED, note=None, **kw):
+    def __init__(self, title, detail, on_open, detail_color=None, note=None, **kw):
         super().__init__(**kw)
         self.on_open = on_open
         self.spacing = dp(4)
@@ -55,7 +55,7 @@ class LinkCard(ButtonBehavior, Card):
         head.add_widget(Label(text="\u203A", color=theme.FAINT, font_size="24sp",
                               size_hint_x=None, width=dp(20)))
         self.add_widget(head)
-        self.add_widget(label(detail, size="13sp", color=detail_color))
+        self.add_widget(label(detail, size="13sp", color=detail_color or theme.MUTED))
         if note:
             self.add_widget(label(note, size="13sp", bold=True, color=theme.ACCENT))
 

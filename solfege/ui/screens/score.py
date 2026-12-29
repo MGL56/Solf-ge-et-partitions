@@ -242,7 +242,11 @@ class ScoreScreen(Screen):
                             list(self.alter_buttons.values()),
                             [self.add_button, self.delete_button]]
         self.edit_rows = []
-        Window.bind(size=lambda *_: self._bar_mode == "edit" and self._layout_bar())
+        Window.bind(size=self._resized)
+
+    def _resized(self, *_):
+        if self._bar_mode == "edit":
+            self._layout_bar()
 
     def _layout_edit_rows(self):
         """Quatre lignes en portrait, deux en paysage pour laisser voir la partition."""

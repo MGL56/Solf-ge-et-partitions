@@ -30,8 +30,8 @@ from .. import theme
 from ..keyboard import PianoKeyboard, PianoOverview
 from ..score_view import ScoreView
 from ..widgets import (
-    NAME_HINT, REQUIRED, RequiredNote, Segmented, Stepper, TopBar, app, confirm, primary,
-    secondary,
+    NAME_HINT, RequiredNote, Segmented, Stepper, TopBar, app, confirm, primary,
+    required_star, secondary,
 )
 from .base import ScrollScreen, section
 from .score import ALTERS, IconButton
@@ -59,7 +59,7 @@ class ComposeSetupScreen(ScrollScreen):
         c.clear_widgets()
         head = section("Titre")
         head.markup = True
-        head.text += REQUIRED
+        head.text += required_star()
         c.add_widget(head)
         self.field = TextInput(text=comp.title, hint_text=NAME_HINT, hint_text_color=theme.FAINT, multiline=False, write_tab=False,
                                size_hint_y=None, height=dp(46), font_size="16sp",
@@ -217,7 +217,7 @@ class ComposeScreen(Screen):
         self.keyboard.bind(on_key=self._on_key)
         root.add_widget(self.keyboard)
         self.add_widget(root)
-        Window.bind(size=lambda *_: self._layout())
+        Window.bind(size=self._layout)
         self._layout()
 
     # ------------------------------------------------------------- boutons
@@ -253,7 +253,7 @@ class ComposeScreen(Screen):
         self.hands.bind(value=self._on_hand)
         self.one_hand = Label(text="Main droite", color=theme.MUTED, font_size="14sp")
 
-    def _layout(self):
+    def _layout(self, *_):
         """En portrait, une ligne par groupe de boutons ; en paysage, deux lignes en tout
         (le piano miniature y suffit, sans « Grave » ni « Aigu »)."""
         wide = Window.width > Window.height

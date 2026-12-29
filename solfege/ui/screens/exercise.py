@@ -197,9 +197,9 @@ class ExerciseScreen(Screen):
         # Ajoutée seulement quand elle sert (voir ``_show_write_bar``).
         self.root_box = root
         self.add_widget(root)
-        Window.bind(size=lambda *_: self._fit_keyboard())
+        Window.bind(size=self._fit_keyboard)
 
-    def _fit_keyboard(self):
+    def _fit_keyboard(self, *_):
         """Part de hauteur du clavier : plus grande en paysage, nulle en écriture."""
         if self.writing:
             self.kb_box.size_hint_y = 0.001
@@ -705,9 +705,9 @@ class ExerciseScreen(Screen):
         naming = app().naming
         return q.note.label(naming) if self.config.exact_octave else q.note.name(naming)
 
-    def _say(self, text, color=theme.MUTED):
+    def _say(self, text, color=None):
         self.feedback.text = text
-        self.feedback.color = color
+        self.feedback.color = color or theme.MUTED
 
     def tick(self, dt):
         ex = self.exercise

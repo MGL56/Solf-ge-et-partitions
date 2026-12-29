@@ -8,7 +8,7 @@ les glyphes exactement sur les lignes.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from kivy.clock import Clock
@@ -91,9 +91,9 @@ class StaffItem:
     clef: str
     position: int  # 0 = ligne du bas de la clé concernée
     x: float  # en interlignes depuis le début des lignes de portée
-    color: tuple = theme.INK
+    color: tuple = field(default_factory=lambda: theme.INK)
     label: Optional[str] = None
-    label_color: tuple = theme.MUTED
+    label_color: tuple = field(default_factory=lambda: theme.MUTED)
     alpha: float = 1.0
     show_head: bool = True  # False : seulement le nom sous la portée (écriture)
     accidental: Optional[int] = None  # signe à dessiner devant la note (1 ♯, -1 ♭, 0 ♮)

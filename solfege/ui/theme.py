@@ -53,10 +53,22 @@ _DARK = {
 }
 
 
-def use_dark():
-    """Mode sombre. À appeler avant d'importer les écrans : ils copient les couleurs à l'import,
-    un changement de mode demande donc de redémarrer l'appli."""
-    globals().update({name: hexc(value) for name, value in _DARK.items()}, DARK=True)
+_LIGHT = {name: globals()[name] for name in _DARK}
+
+
+def apply(dark):
+    """Passe en clair ou en sombre. Les couleurs changent ici, pas dans les widgets déjà créés :
+    l'appli recrée ses écrans (``set_dark`` dans ``main.py``).
+
+    Une couleur se lit donc à la création d'un widget ou au dessin, jamais à l'import : ni dans
+    une constante de module, ni en valeur par défaut (``tests/test_theme.py`` le vérifie)."""
+    colors = {name: hexc(value) for name, value in _DARK.items()} if dark else _LIGHT
+    globals().update(colors, DARK=bool(dark))
+
+
+def named(name):
+    """Couleur désignée par son nom, pour les tables de couleurs des modules."""
+    return globals()[name]
 
 
 def markup(color):

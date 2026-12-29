@@ -35,8 +35,8 @@ from ..widgets import (
 )
 from .base import ScrollScreen, label, section
 
-STATUS_COLORS = {NEW: theme.BORDER, LEARNING: theme.ACCENT, AT_TEMPO: theme.GOOD}
-HAND_COLORS = {LEFT: theme.BLUE, RIGHT: theme.WARN, BOTH: theme.PLUM}
+STATUS_COLORS = {NEW: "BORDER", LEARNING: "ACCENT", AT_TEMPO: "GOOD"}  # noms du thème
+HAND_COLORS = {LEFT: "BLUE", RIGHT: "WARN", BOTH: "PLUM"}
 BAR_GAP = dp(10)  # entre les barres des mains
 SIZES = (4, 8, 16)
 LISTEN_TITLES = {MIC: "Micro", MIDI: "Clavier MIDI", SCREEN: "Sans écoute"}
@@ -125,7 +125,7 @@ class StatusDot(Widget):
             Color(*theme.BORDER)
             Ellipse(pos=self.pos, size=self.size)
             if self.share:
-                Color(*STATUS_COLORS[self.status])
+                Color(*theme.named(STATUS_COLORS[self.status]))
                 Ellipse(pos=self.pos, size=self.size, angle_start=0, angle_end=360 * self.share)
 
 
@@ -148,7 +148,7 @@ class HandLabel(BoxLayout):
 
     def __init__(self, hand, **kw):
         super().__init__(spacing=dp(6), **kw)
-        self.color = HAND_COLORS[hand]
+        self.color = theme.named(HAND_COLORS[hand])
         self.dot = Widget(size_hint_x=None, width=dp(8))
         self.dot.bind(pos=self._draw, size=self._draw)
         self.add_widget(self.dot)
@@ -175,7 +175,7 @@ def progress_bars(tracks, target, gap=BAR_GAP):
     """Avancement du morceau : une barre par main, côte à côte, chacune de sa couleur."""
     line = BoxLayout(size_hint_y=None, height=dp(8), spacing=gap)
     for hand, rows in by_hand(tracks).items():
-        line.add_widget(LevelBar(value=progress(rows, target), color=HAND_COLORS[hand]))
+        line.add_widget(LevelBar(value=progress(rows, target), color=theme.named(HAND_COLORS[hand])))
     return line
 
 
@@ -592,8 +592,8 @@ class PassageScreen(PracticeScreen):
         last = f" · dernière fois : {p['bpm']}" if p["bpm"] else ""
         self._say(f"Tempo visé : {self.target} bpm{last}")
 
-    def _say(self, text, color=theme.MUTED):
-        self.info.text, self.info.color = text, color
+    def _say(self, text, color=None):
+        self.info.text, self.info.color = text, color or theme.MUTED
 
     # --------------------------------------------------------------- barre
     def toggle_run(self):

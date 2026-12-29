@@ -19,7 +19,7 @@ from ..staff import StaffItem, StaffView
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, primary, secondary
 from .base import ScrollScreen, label, section
 
-RATING_COLORS = {practice.HARD: theme.BAD, practice.GOOD: theme.WARN, practice.EASY: theme.GOOD}
+RATING_COLORS = {practice.HARD: "BAD", practice.GOOD: "WARN", practice.EASY: "GOOD"}
 
 
 class ScalesScreen(ScrollScreen):
@@ -87,7 +87,7 @@ class ScalesScreen(ScrollScreen):
         row = BoxLayout(size_hint_y=None, height=dp(50), spacing=dp(8))
         texts = BoxLayout(orientation="vertical")
         texts.add_widget(label(item.title(app().naming), size="15sp", bold=True, height=dp(26)))
-        color = RATING_COLORS[state["rating"]] if state else theme.MUTED
+        color = theme.named(RATING_COLORS[state["rating"]]) if state else theme.MUTED
         texts.add_widget(label(self._describe(item, state, today), size="12sp", color=color,
                                height=dp(20), shorten=True))
         row.add_widget(texts)
