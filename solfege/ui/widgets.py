@@ -1166,6 +1166,37 @@ class ChevronButton(ButtonBehavior, Widget):
                  cap="round")
 
 
+class FoldRow(ButtonBehavior, Card):
+    """Carte à toucher pour montrer ou cacher la suite : titre, résumé et chevron."""
+
+    def __init__(self, title, summary="", opened=False, on_toggle=None, **kw):
+        super().__init__(orientation="horizontal", spacing=dp(12), **kw)
+        self._on_toggle = on_toggle
+        texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
+                          pos_hint={"center_y": 0.5})
+        texts.bind(minimum_height=texts.setter("height"))
+        lines = [(title, theme.INK, "15sp", True)]
+        if summary:
+            lines.append((summary, theme.MUTED, "12sp", False))
+        for text, color, size, bold in lines:
+            line = Label(text=text, color=color, font_size=size, bold=bold, halign="left",
+                         size_hint_y=None)
+            line.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                      texture_size=lambda w, s: setattr(w, "height", s[1]))
+            texts.add_widget(line)
+        self.add_widget(texts)
+        chevron = ChevronButton(up=opened)
+        chevron.bind(on_release=lambda *_: self.dispatch("on_release"))  # il garde l'appui
+        self.add_widget(chevron)
+
+    def on_state(self, _w, state):
+        self.bg = theme.ACCENT_SOFT if state == "down" else theme.CARD
+
+    def on_release(self):
+        if self._on_toggle:
+            self._on_toggle()
+
+
 # Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur, pastille.
 MODE_ICONS = {
     "timed": ("\ue492", "\ue493", theme.BLUE, theme.BLUE_SOFT),  # chronomètre
