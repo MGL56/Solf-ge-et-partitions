@@ -38,6 +38,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
 - **4 exercices**
   - *Chrono* : durée fixée, page statique de 4, 5, 8 ou 10 notes qui se renouvelle.
   - *Notes qui défilent* : les notes défilent, il faut les trouver avant la ligne de lecture.
+    Quand le temps est écoulé, on finit les notes déjà affichées.
   - *Série de notes* : trouver N notes le plus vite possible.
   - *Survie* : tempo (bpm), 1, 2 ou 4 temps par note sur la pulsation (avec clic
     de métronome), nombre de vies, accélération optionnelle, record.

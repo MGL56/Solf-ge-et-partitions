@@ -769,6 +769,8 @@ class ExerciseScreen(Screen):
         if cfg.mode in (TIMED, SCROLL):
             remaining = ex.remaining_time()
             self.main_label.text = fmt_clock(remaining)
+            if ex.finishing():
+                self.sub_label.text = "Finissez la portée"
             self.bar.value = remaining / cfg.duration_s
             self.side_label.text = self._score_text(found, errors)
         elif cfg.mode == COUNT:
