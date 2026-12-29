@@ -323,7 +323,7 @@ class HomeScreen(Screen):
         # Au premier lancement, « Commencer » est la seule action mise en avant.
         session = todays_session(self.path)
         for part, b in self.daily_buttons.items():
-            b.text = part_label(session, part)
+            b.text = part_label(session, part, minutes=False)  # durées déjà au-dessus
             quiet = beginner or daily.next_step(session, part) is None
             b.bg, b.fg, b.border_color = ((theme.CARD, theme.INK, theme.BORDER) if quiet else
                                           (theme.ACCENT, theme.ON_ACCENT, (0, 0, 0, 0)))
