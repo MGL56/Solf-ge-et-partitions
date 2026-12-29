@@ -110,6 +110,7 @@ class TourOverlay(Widget):
         self._leaving = False  # la bulle s'efface avant l'étape suivante
         self._closing = False
         self.bind(hole=self._draw, size=self._draw)
+        self._draw()  # une première étape sans partie éclairée ne change pas ``hole``
         self.card.bind(height=self._settle)
         Window.bind(size=self._resized)
 
