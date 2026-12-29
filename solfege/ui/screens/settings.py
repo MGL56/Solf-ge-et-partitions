@@ -160,7 +160,7 @@ class SettingsScreen(ScrollScreen):
                 os.remove(path)
 
         self._in_background(tr("Préparation de la sauvegarde…"), lambda: backup.create(folder, path),
-                            lambda _r: files.save(path, f"clair-de-note-{date.today()}.zip",
+                            lambda _r: files.save(path, f"pianauta-{date.today()}.zip",
                                                   "application/zip", saved))
 
     def _pick_backup(self):

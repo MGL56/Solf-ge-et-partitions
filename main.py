@@ -79,7 +79,7 @@ ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "pass
 
 
 class PianoNotesApp(App):
-    title = "Clair de Note"
+    title = "Pianauta"
 
     def build(self):
         Window.bind(on_keyboard=self._on_keyboard)
@@ -257,7 +257,7 @@ class PianoNotesApp(App):
             return
 
         def send():
-            if crash_report.share(tr("Clair de Note : rapport d'erreur"), crash.as_text(report)):
+            if crash_report.share(tr("Pianauta : rapport d'erreur"), crash.as_text(report)):
                 self.crashes.clear()
 
         confirm(tr("L'appli a eu un problème"),
