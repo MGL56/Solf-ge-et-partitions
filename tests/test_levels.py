@@ -301,6 +301,19 @@ def test_scroll_speed_follows_the_results(storage):
     assert goal_state(storage, "speed4_scroll").done and npm() == 35
 
 
+def test_scroll_speed_chosen_by_hand(storage):
+    def npm():
+        return goal_action(storage, "speed4_scroll").params["npm"]
+
+    # Accéléré à la fin seulement : tempo gardé, mais l'objectif (35) n'est pas atteint.
+    race(storage, "speed4_scroll", 30, scroll_npm=45, scroll_average=24)
+    assert not goal_state(storage, "speed4_scroll").done and npm() == 45
+    race(storage, "speed4_scroll", 30, accuracy=0.75)  # sans y toucher, il reste au-dessus de l'objectif
+    assert npm() == 45
+    race(storage, "speed4_scroll", 5, answered=5, scroll_npm=25, scroll_average=30)  # séance écourtée
+    assert npm() == 25
+
+
 def test_survival_goal(storage):
     assert goal_action(storage, "speed3_tempo").params["mode"] == TEMPO
     assert race(storage, "speed3_tempo", 25, beats_per_note=4).verdict != FAST  # trop lent

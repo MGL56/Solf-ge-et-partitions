@@ -16,6 +16,7 @@ from kivy.clock import Clock
 from kivy.logger import Logger
 from kivy.core.window import Window
 from kivy.metrics import dp
+from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.floatlayout import FloatLayout
@@ -24,7 +25,8 @@ from kivy.uix.screenmanager import Screen
 from kivy.uix.widget import Widget
 
 from ...core.exercise import (
-    CORRECT, COUNT, CURRENT, MISSED, MODE_TITLES, PENDING, SCROLL, TASK_TITLES, TEMPO, TIMED, WRITE, WRONG,
+    CORRECT, COUNT, CURRENT, MISSED, MODE_TITLES, PENDING, SCROLL, SCROLL_MAX_NPM,
+    SCROLL_MIN_NPM, SCROLL_NPM_STEP, TASK_TITLES, TEMPO, TIMED, WRITE, WRONG,
     READ, CHORDS, CONTENT_TITLES, EAR, REFERENCE_MIDI, INTERVAL_NAMES, INTERVAL_SHORT, INTERVALS, NOTES, Exercise, spell,
 )
 from ...core.notes import (
@@ -38,7 +40,7 @@ from ...core.path import answers_task, landmark_hint, level_notes, practice_weig
 from .. import theme
 from ..keyboard import PianoKeyboard
 from ..staff import NOTEHEAD_WIDTH, StaffItem, StaffView
-from ..widgets import AppButton, DotRow, LevelBar, RotateButton, app, confirm
+from ..widgets import AppButton, DotRow, LevelBar, RotateButton, Stepper, app, confirm
 from .base import fmt_clock
 
 SCROLL_HIT_OFFSET = 1.2  # ligne de lecture, en interlignes après la clé
@@ -127,6 +129,13 @@ class ExerciseScreen(Screen):
         header.add_widget(self.side_label)
         header.add_widget(RotateButton())
         root.add_widget(header)
+        self.header = header
+        # Défilement : tempo réglable en jouant (voir ``_place_tempo``).
+        self.tempo = Stepper(minimum=SCROLL_MIN_NPM, maximum=SCROLL_MAX_NPM, step=SCROLL_NPM_STEP, value=30,
+                             size_hint_x=None, width=dp(232), height=dp(44), pos_hint={"center_x": 0.5, "center_y": 0.5},
+                             fmt=lambda v: f"{int(v)} notes / min")
+        self.tempo.bind(value=self._on_tempo)
+        self.tempo_row = AnchorLayout(size_hint_y=None, height=dp(48))
 
         bar_box = BoxLayout(size_hint_y=None, height=dp(14), padding=(dp(16), dp(4)))
         self.bar = LevelBar(height=dp(6))
@@ -197,6 +206,32 @@ class ExerciseScreen(Screen):
         else:
             self.kb_box.size_hint_y = 0.75 if Window.width > Window.height else 0.42
 
+        self._place_tempo()
+
+    def _place_tempo(self):
+        """Réglage du tempo (défilement seulement) : dans l'en-tête en paysage, où la hauteur
+        manque ; sinon sur sa propre ligne, sous la barre de temps."""
+        for box, child in ((self.tempo.parent, self.tempo), (self.tempo_row.parent, self.tempo_row)):
+            if box is not None:
+                box.remove_widget(child)
+        if self.exercise is None or self.config.mode != SCROLL:
+            return
+        if Window.width > Window.height:
+            self.header.add_widget(self.tempo, index=2)  # avant le score et la rotation
+        else:
+            self.tempo_row.add_widget(self.tempo)
+            self.root_box.add_widget(self.tempo_row, index=self.root_box.children.index(self.lives_box))
+
+    def _on_tempo(self, _w, value):
+        ex = self.exercise
+        if ex is None or int(value) == self.config.scroll_npm:
+            return
+        ex.set_scroll_npm(int(value))
+        if not self.config.goal:  # le parcours retient son tempo avec la séance
+            storage = app().storage
+            storage.set("config_scroll", {**(storage.get("config_scroll") or {}),
+                                          "scroll_npm": self.config.scroll_npm})
+
     def _show_write_bar(self, visible):
         """Retire la barre de l'écran au lieu de la réduire à une hauteur nulle : ses boutons
         gardaient leur taille et, invisibles, avalaient les appuis sur le bas du clavier."""
@@ -241,6 +276,7 @@ class ExerciseScreen(Screen):
                                 melodic=config.melodic)
         self.exercise = Exercise(config, gen)
         self.config = config
+        self.tempo.value = config.scroll_npm
         self.started_at = datetime.now()
         self._signature = None
         self._last_beat = None

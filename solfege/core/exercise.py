@@ -71,6 +71,8 @@ INTERVAL_SHORT = {2: "2de", 3: "3ce", 4: "4te", 5: "5te", 6: "6te", 7: "7e", 8: 
 SCROLL_VISIBLE_NOTES = 5
 # Une note est manquée quand elle dépasse la ligne de lecture de cette fraction.
 SCROLL_MISS_MARGIN = 0.12
+# Tempo du défilement (notes par minute), réglable avant et pendant l'exercice.
+SCROLL_MIN_NPM, SCROLL_MAX_NPM, SCROLL_NPM_STEP = 10, 120, 5
 # Accélération du contre-la-montre : +N bpm à chaque page terminée.
 TEMPO_ACCELERATION_BPM = 4
 
@@ -133,6 +135,7 @@ class Question:
     first_wrong: Optional[int] = None  # 1re lettre donnée à tort
     first_wrong_alter: Optional[int] = None  # et son altération (touche noire)
     others: tuple = ()  # intervalle / accord : notes au-dessus de ``note`` (même clé)
+    beat: float = 0.0  # défilement : rang d'apparition, en notes défilées depuis le début
     found: frozenset = frozenset()  # accord : index des notes déjà jouées (0 = ``note``)
 
     @property
@@ -206,7 +209,9 @@ class Exercise:
         self._start: Optional[float] = None
         self._paused_at: Optional[float] = None
         self._paused_total = 0.0
-        self._last_spawn = 0.0
+        self._last_beat = 0.0  # défilement : apparition de la dernière note
+        self._tempo_from = (0.0, 0.0)  # dernier changement de tempo : (temps, notes défilées)
+        self._tempo_changed = False
         self._end_t: Optional[float] = None
         self._next_slot: Optional[float] = None  # tempo : prochaine note sur la grille
         self.slot_start = 0.0  # tempo : début de la case de temps courante
@@ -242,10 +247,9 @@ class Exercise:
         self._start = self.clock() if now is None else now
         if self.config.mode == SCROLL:
             # On pré-remplit la portée pour ne pas attendre la 1re note.
-            interval = self.scroll_interval
-            for k in range(3, 0, -1):
-                self._spawn(-k * interval)
-            self._last_spawn = -interval
+            for beat in (-3, -2, -1):
+                self._spawn(beat * self.scroll_interval, beat)
+            self._last_beat = -1
             self._promote(0.0)
         else:
             self._new_page(0.0)
@@ -254,10 +258,21 @@ class Exercise:
     def scroll_interval(self) -> float:
         return 60.0 / self.config.scroll_npm
 
-    @property
-    def scroll_travel(self) -> float:
-        """Durée entre l'apparition d'une note et la ligne de lecture."""
-        return SCROLL_VISIBLE_NOTES * self.scroll_interval
+    def _scrolled(self, t: float) -> float:
+        """Notes défilées depuis le début, à chaque tempo choisi."""
+        since, beats = self._tempo_from
+        return beats + (t - since) / self.scroll_interval
+
+    def set_scroll_npm(self, npm: int, now: Optional[float] = None):
+        """Change le tempo du défilement, même en cours de route : les notes déjà affichées
+        continuent d'où elles sont."""
+        npm = max(SCROLL_MIN_NPM, min(SCROLL_MAX_NPM, int(npm)))
+        if npm == self.config.scroll_npm or self.finished:
+            return
+        t = self.t(now)
+        self._tempo_from = (t, self._scrolled(t))
+        self._tempo_changed = True
+        self.config.scroll_npm = npm
 
     @property
     def note_time_limit(self) -> float:
@@ -268,7 +283,7 @@ class Exercise:
         source = self.questions if self.config.mode == SCROLL else self.page
         return next((q for q in source if q.status == CURRENT), None)
 
-    def _spawn(self, at: float) -> Question:
+    def _spawn(self, at: float, beat: float = 0.0) -> Question:
         clef, note = self.generator.next()
         others: tuple = ()
         content = self.config.content
@@ -278,7 +293,7 @@ class Exercise:
             rng, key, rate = self.generator.rng, self.config.key, self.config.accidentals
             note = alter_note(note, key, rate, rng)
             others = tuple(alter_note(n, key, rate, rng) for n in others)
-        q = Question(self._next_id, clef, note, created_at=at, others=others)
+        q = Question(self._next_id, clef, note, created_at=at, others=others, beat=beat)
         self._next_id += 1
         self.questions.append(q)
         return q
@@ -318,7 +333,7 @@ class Exercise:
 
     def scroll_progress(self, q: Question, now: Optional[float] = None) -> float:
         """0 = apparition à droite, 1 = sur la ligne de lecture."""
-        return (self.t(now) - q.created_at) / self.scroll_travel
+        return (self._scrolled(self.t(now)) - q.beat) / SCROLL_VISIBLE_NOTES
 
     # ---------------------------------------------------------- compteurs
     @property
@@ -506,9 +521,10 @@ class Exercise:
                 break
 
         elif mode == SCROLL:
-            while self._last_spawn + self.scroll_interval <= t:
-                self._last_spawn += self.scroll_interval
-                self._spawn(self._last_spawn)
+            scrolled = self._scrolled(t)
+            while self._last_beat + 1 <= scrolled:
+                self._last_beat += 1
+                self._spawn(t - (scrolled - self._last_beat) * self.scroll_interval, self._last_beat)
             for q in self.questions:
                 if not q.resolved and self.scroll_progress(q, now) > 1 + SCROLL_MISS_MARGIN:
                     q.status = MISSED
@@ -539,9 +555,15 @@ class Exercise:
         duration = self.t()
         if self.config.mode in (TIMED, SCROLL):
             duration = min(duration, self.config.duration_s)
+        config = self.config.to_dict()
+        if self._tempo_changed:
+            # ``scroll_npm`` est le dernier tempo choisi, repris la fois suivante ; les objectifs
+            # comptent le tempo moyen, sinon accélérer à la dernière seconde suffirait.
+            config["scroll_average"] = (round(60 * self._scrolled(duration) / duration) if duration
+                                        else self.config.scroll_npm)
         return SessionSummary(
             mode=self.config.mode,
-            config=self.config.to_dict(),
+            config=config,
             duration_s=duration,
             answered=len(resolved),
             correct=sum(1 for q in resolved if q.first_try_correct),

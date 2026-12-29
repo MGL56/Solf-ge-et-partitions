@@ -214,6 +214,30 @@ def test_scroll_spawn_and_miss():
     assert ex.current is ex.questions[1]
 
 
+def test_scroll_tempo_changes_on_the_fly():
+    ex = make(SCROLL, scroll_npm=60, duration_s=30)
+    ex.update(now=1.0)
+    places = [ex.scroll_progress(q, now=1.0) for q in ex.questions]
+    ex.set_scroll_npm(120, now=1.0)
+    assert [ex.scroll_progress(q, now=1.0) for q in ex.questions] == pytest.approx(places)  # sans saut
+    assert ex.scroll_progress(ex.questions[-1], now=1.5) == pytest.approx(places[-1] + 0.2)
+    ex.update(now=3.0)  # notes défilées : 1 à 60 / min, puis 4 à 120 / min
+    beats = [q.beat for q in ex.questions]
+    assert beats == list(range(-3, 6))
+    assert ex.questions[-1].created_at == pytest.approx(3.0)
+    ex.update(now=30.0)
+    config = ex.summary().config
+    assert config["scroll_npm"] == 120 and config["scroll_average"] == 118
+    assert ExerciseConfig.from_dict(config).scroll_npm == 120  # « Recommencer » garde le tempo
+
+
+def test_scroll_tempo_untouched_or_out_of_bounds():
+    ex = make(SCROLL, scroll_npm=60, duration_s=30)
+    assert "scroll_average" not in ex.summary().config
+    ex.set_scroll_npm(500, now=0.0)
+    assert ex.config.scroll_npm == 120
+
+
 def test_pause_excludes_time():
     ex = make(TIMED, duration_s=10)
     ex.pause(now=2.0)
