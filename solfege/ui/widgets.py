@@ -460,10 +460,23 @@ class Stepper(BoxLayout):
         self.add_widget(self.label)
         self.add_widget(plus)
         self.bind(value=self._refresh, fmt=self._refresh)
+        self.label.bind(width=self._fit_text)
         self._refresh()
 
     def _refresh(self, *_):
         self.label.text = self.fmt(self.value)
+        self._fit_text()
+
+    def _fit_text(self, *_):
+        """Réduit le texte s'il touche les boutons (écran étroit)."""
+        from kivy.core.text import Label as CoreLabel
+
+        size, smallest = sp(17), sp(11)
+        width = CoreLabel(font_size=size, bold=True,
+                          font_name=self.label.font_name).get_extents(self.label.text)[0]
+        if width > self.label.width > 0:
+            size = max(smallest, int(size * self.label.width / width))
+        self.label.font_size = size
 
     def increment(self):
         v = self.value + self.step
@@ -1196,35 +1209,164 @@ class ChevronButton(ButtonBehavior, Widget):
                  cap="round")
 
 
-class FoldRow(ButtonBehavior, Card):
-    """Carte à toucher pour montrer ou cacher la suite : titre, résumé et chevron."""
+class FoldRow(ButtonBehavior, BoxLayout):
+    """Ligne à toucher d'un ``FoldPanel`` : titre, résumé et chevron."""
 
-    def __init__(self, title, summary="", opened=False, on_toggle=None, **kw):
-        super().__init__(orientation="horizontal", spacing=dp(12), **kw)
-        self._on_toggle = on_toggle
-        texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
-                          pos_hint={"center_y": 0.5})
-        texts.bind(minimum_height=texts.setter("height"))
-        lines = [(title, theme.INK, "15sp", True)]
-        if summary:
-            lines.append((summary, theme.MUTED, "12sp", False))
-        for text, color, size, bold in lines:
-            line = Label(text=text, color=color, font_size=size, bold=bold, halign="left",
-                         size_hint_y=None)
-            line.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
-                      texture_size=lambda w, s: setattr(w, "height", s[1]))
-            texts.add_widget(line)
-        self.add_widget(texts)
-        chevron = ChevronButton(up=opened)
-        chevron.bind(on_release=lambda *_: self.dispatch("on_release"))  # il garde l'appui
-        self.add_widget(chevron)
+    summary = StringProperty("")
 
-    def on_state(self, _w, state):
-        self.bg = theme.ACCENT_SOFT if state == "down" else theme.CARD
+    def __init__(self, title, **kw):
+        super().__init__(spacing=dp(12), padding=dp(16), size_hint_y=None, **kw)
+        self.bind(minimum_height=self.setter("height"))
+        self.texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
+                               pos_hint={"center_y": 0.5})
+        self.texts.bind(minimum_height=self.texts.setter("height"))
+        self.texts.add_widget(self._line(title, color=theme.INK, font_size="15sp", bold=True))
+        self.summary_label = self._line("", color=theme.MUTED, font_size="12sp")
+        self.add_widget(self.texts)
+        self.chevron = ChevronButton(up=False)
+        self.chevron.bind(on_release=lambda *_: self.dispatch("on_release"))  # il garde l'appui
+        self.add_widget(self.chevron)
 
-    def on_release(self):
-        if self._on_toggle:
-            self._on_toggle()
+    @staticmethod
+    def _line(text, **kw):
+        line = Label(text=text, halign="left", size_hint_y=None, **kw)
+        line.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                  texture_size=lambda w, s: setattr(w, "height", s[1]))
+        return line
+
+    def on_summary(self, _w, text):
+        self.summary_label.text = text
+        if bool(text) != (self.summary_label.parent is not None):
+            (self.texts.add_widget if text else self.texts.remove_widget)(self.summary_label)
+
+
+class FoldPanel(Card):
+    """Partie repliable d'un écran défilant : une ligne à toucher, puis son contenu.
+
+    Dépliée, elle forme un seul cadre teinté, de la ligne du titre au bouton « Replier » : on
+    voit où elle commence et où elle finit. La page glisse pour montrer le contenu et, en
+    repliant, revient d'abord à sa place : rien ne saute. ``fill(body)`` remplit le contenu,
+    ``summary()`` donne le texte affiché quand il est replié.
+    """
+
+    MARGIN = dp(8)
+    _offset = NumericProperty(0)  # hauteur de page cachée au-dessus de l'écran
+
+    def __init__(self, title, scroll, fill, summary, **kw):
+        super().__init__(padding=0, spacing=0, **kw)
+        self.scroll, self.fill, self.summary = scroll, fill, summary
+        self.opened = False
+        self._anim = None
+        self.row = FoldRow(title)
+        self.row.bind(on_release=lambda *_: self.toggle(), state=self._paint)
+        self.add_widget(self.row)
+        self.body = BoxLayout(orientation="vertical", size_hint_y=None, spacing=self.MARGIN,
+                              padding=(self.MARGIN, 0, self.MARGIN, self.MARGIN))
+        self.body.bind(minimum_height=self.body.setter("height"))
+
+    # ----------------------------------------------------------- affichage
+    def _paint(self, *_):
+        lit = self.opened or self.row.state == "down"
+        self.bg = theme.BLUE_SOFT if lit else theme.CARD
+
+    def refresh(self):
+        """Met à jour le résumé, ou le contenu s'il est déplié."""
+        self.row.summary = "" if self.opened else self.summary()
+        self.row.chevron.up = self.opened
+        self._paint()
+        self.body.clear_widgets()
+        if not self.opened:
+            if self.body.parent:
+                self.remove_widget(self.body)
+            return
+        self.fill(self.body)
+        self.body.add_widget(secondary("Replier", self.toggle, height=dp(44), size_hint_y=None))
+        if not self.body.parent:
+            self.add_widget(self.body)
+
+    def fold(self):
+        """Replie tout de suite, sans mouvement (ouverture de l'écran)."""
+        if self._anim:
+            self._anim.cancel(self)
+            self._anim = None
+        self.opened = False
+        self.refresh()
+
+    def toggle(self):
+        if self._anim:
+            return
+        if self.opened:
+            # La page revient d'abord là où elle sera une fois plus courte.
+            shorter = self._hidden() - self.body.height
+            self._glide(max(0, min(self._now(), shorter, self._above())), self._close)
+        else:
+            self.keep_place(self._open, self._show_body)
+
+    def _open(self):
+        self.opened = True
+        self.refresh()
+
+    def _close(self):
+        self.keep_place(self.fold)
+
+    def _show_body(self):
+        """Fait monter la page juste assez pour voir le contenu, sans perdre la ligne du titre."""
+        above = self._above()
+        need = above + self.height + self.MARGIN - self.scroll.height
+        self._glide(min(self._hidden(), max(self._now(), min(need, above - self.MARGIN))))
+
+    # ----------------------------------------------------------- défilement
+    def _hidden(self):
+        return max(0, self.scroll.children[0].height - self.scroll.height)
+
+    def _above(self):
+        return self.scroll.children[0].top - self.top
+
+    def _now(self):
+        return (1 - self.scroll.scroll_y) * self._hidden()
+
+    def _go(self, offset):
+        hidden = self._hidden()
+        effect = self.scroll.effect_y
+        effect.velocity = 0  # sinon la page continue seule sur sa lancée
+        self.scroll.scroll_y = 1 - min(1, max(0, offset) / hidden) if hidden else 1
+        effect.value = effect.max * self.scroll.scroll_y
+
+    def on__offset(self, _w, offset):
+        if self._anim:
+            self._go(offset)
+
+    def _glide(self, offset, then=None):
+        def done(*_):
+            self._anim = None
+            if then:
+                then()
+        if abs(offset - self._now()) < 1:
+            done()
+            return
+        self._anim = None
+        self._offset = self._now()
+        self._anim = Animation(_offset=offset, d=0.2, t="out_quad")
+        self._anim.bind(on_complete=done)
+        self._anim.start(self)
+
+    def keep_place(self, change, then=None):
+        """Applique ``change`` sans que la ligne du titre ne bouge à l'écran."""
+        place = self._above() - self._now()
+        content = self.scroll.children[0]
+
+        def hold(*_):
+            self._go(self._above() - place)
+
+        def end(*_):
+            content.unbind(height=hold)
+            hold()
+            if then:
+                then()
+        content.bind(height=hold)
+        change()
+        # Les textes donnent leur hauteur avant l'image suivante.
+        Clock.schedule_once(lambda *_: Clock.schedule_once(end, 0), 0)
 
 
 # Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur, pastille.
