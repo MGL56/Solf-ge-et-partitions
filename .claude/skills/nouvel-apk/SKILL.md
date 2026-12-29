@@ -1,9 +1,9 @@
 ---
 name: nouvel-apk
-description: Publier une nouvelle version de l'appli Android - monter la version, mettre à jour le README, la présentation HTML (docs/presentation), la démo web (docs/demo) et les captures, vérifier les partitions d'exemple (assets/examples), compiler l'APK, committer et taguer. À utiliser dès qu'on parle de faire / compiler / sortir un nouvel APK, une nouvelle version ou une release, ou de `task b` pour une version à distribuer.
+description: Publier une nouvelle version de l'appli Android - monter la version, mettre à jour le README, la présentation HTML (docs/presentation), la démo web (docs/demo) et les captures, compiler l'APK, committer et taguer. À utiliser dès qu'on parle de faire / compiler / sortir un nouvel APK, une nouvelle version ou une release, ou de `task b` pour une version à distribuer.
 ---
 
-# Nouvel APK : version, README, présentation, exemples
+# Nouvel APK : version, README, présentation
 
 But : chaque APK distribué correspond à un commit tagué `vX.Y.Z` dont le README et la
 présentation (GitHub Pages, `docs/`) décrivent exactement ce que fait cette version, avec des
@@ -14,7 +14,7 @@ ne demande pas tout ça : demander à l'utilisateur si c'est une version à publ
 
 - `python3 tools/ticket.py list`. Fichiers touchés par cette procédure : `buildozer.spec`,
   `README.md`, `docs/presentation/index.html`, `docs/presentation/*.png`, éventuellement
-  `assets/examples/` et `docs/demo/`.
+  `docs/confidentialite/` et `docs/demo/`.
 - Si une autre session a pris l'un de ces fichiers, ou a des modifications non committées
   dans le dépôt : **prévenir l'utilisateur** et lui demander s'il faut attendre. Ne jamais
   committer les modifications d'une autre session (committer seulement ses propres fichiers,
@@ -64,16 +64,11 @@ Les captures du README et de la présentation sont dans `docs/presentation/ecran
 - Toutes les captures viennent de `--demo`. Ne remplacer que celles dont l'écran a changé.
 - Numéroter les nouvelles à la suite (`ls docs/presentation`).
 
-## 5. Partitions d'exemple (`assets/examples/`)
+## 5. Confidentialité (`docs/confidentialite/`)
 
-Un dossier par exemple, décrit par `example.json` (`title`, `score_file`, `tempo`,
-`measures`), installé au premier lancement par `Library.install_examples`.
-- Si le format d'un fichier de partition, l'audio ou `example.json` a changé dans cette
-  version, vérifier que l'exemple s'ouvre et se lit (`tools/screenshots.py ... =score:1`).
-- Un nouvel exemple doit avoir son entrée dans le README (section Partitions) et dans la
-  licence des ressources s'il vient d'ailleurs.
-- `buildozer.spec` : vérifier que `source.include_exts` / `source.include_patterns`
-  embarquent bien tous les types de fichiers des exemples.
+Google Play compare cette page à ce que fait l'appli. Si la version ajoute une permission, un envoi
+de données ou un service extérieur, la mettre à jour (en français et en anglais), avec sa date, et
+le dire à l'utilisateur : le formulaire « Sécurité des données » de la Play Console change aussi.
 
 ## 6. README.md
 

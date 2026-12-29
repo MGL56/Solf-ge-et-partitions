@@ -200,9 +200,6 @@ premières notes.
   en noir sur blanc, même en mode sombre, par la fenêtre d'impression d'Android (imprimantes
   Wi-Fi ou « Enregistrer en PDF »). Sur ordinateur, dans le navigateur.
 
-  Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
-  déjà rendus) est installée au premier lancement, dans le catalogue : elle s'écoute
-  sans serveur.
 - **Catalogue** (en bas de « Morceaux ») : 29 morceaux libres de droits, livrés
   avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ils
   ne se mélangent pas avec les partitions importées. Un morceau du catalogue que l'on apprend
@@ -295,7 +292,6 @@ solfege/platform/phone_render.py fabrication du son d'une partition en tâche de
 solfege/platform/page_reading.py lecture des photos sur Android : pages d'un PDF, écran allumé
 solfege/platform/onnx_android.py calculs de homr sur Android (ONNX Runtime en Java)
 solfege/platform/media.py     lecture d'un fichier audio à vitesse réglable (Android, SDL)
-assets/examples/              partitions d'exemple installées au 1er lancement (un dossier + example.json chacune)
 assets/catalogue/             morceaux libres livrés avec l'appli (MusicXML) et leur description
 assets/sounds/                sons des exercices (piano MuseScore, effets synthétisés), embarqués dans l'APK
 assets/piano/                 notes de piano longues (une touche sur trois), pour le son des partitions
@@ -322,7 +318,8 @@ recipes/                      recettes Kivy et OpenCV allégées pour python-for
 build_apk.sh                  compilation de l'APK
 .github/                      compilation de l'APK par GitHub (bouton, image)
 buildozer.spec                configuration de compilation Android
-docs/                         site GitHub Pages : présentation (docs/presentation/) et démo web (docs/demo/)
+docs/                         site GitHub Pages : présentation (docs/presentation/), démo web (docs/demo/) et
+                              politique de confidentialité (docs/confidentialite/)
 tests/                        tests unitaires (pytest)
 ```
 
@@ -380,6 +377,12 @@ bas de la page de la compilation (30 jours, connecté à GitHub), après 3 à 4 
 Android sont déjà compilés dans une image (`.github/android/Dockerfile`, gardée sur ghcr.io),
 refaite automatiquement quand `buildozer.spec` (hors version, icônes et `source.*`), `build_apk.sh`,
 `p4a_hook.py`, `recipes/` ou l'image changent (15 à 30 minutes de plus cette fois-là).
+
+Le menu **Version à compiler** propose aussi **Play Store** : le fichier `.aab` signé, à envoyer
+dans la Play Console, et un `-essai.apk` au contenu identique pour l'essayer. C'est une appli à
+part (`org.solfege.pianauta`), sans le mode test, que Google interdit. Android n'accepte pas
+l'appli du Play Store par-dessus cet essai : le désinstaller avant. La clé d'envoi est
+faite à partir de `ANDROID_DEBUG_KEYSTORE_B64` (`.github/android/play-key.sh`).
 
 À faire une fois, sur le PC : donner à GitHub la clé de signature, pour que l'APK s'installe
 par-dessus l'appli existante. `base64 -w0 ~/.android/debug.keystore | xclip -selection clipboard`
@@ -440,7 +443,7 @@ permission spéciale) : ils peuvent arriver avec quelques minutes de décalage.
 ## Licence des ressources
 
 Police Bravura © Steinberg Media Technologies GmbH, SIL Open Font License 1.1
-(`assets/fonts/OFL.txt`). Exemple de partition rendu avec la banque de sons
+(`assets/fonts/OFL.txt`). Sons de piano faits avec la banque
 MuseScore_General © S. Christian Collins, licence MIT.
 
 Catalogue de morceaux (`assets/catalogue/`) : 24 pièces du projet

@@ -17,7 +17,6 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ly2xml  # noqa: E402
 
 CATALOGUE = Catalogue(os.path.join(ROOT, "assets", "catalogue"))
-EXAMPLES = os.path.join(ROOT, "assets", "examples")
 
 
 def test_catalogue_is_complete():
@@ -61,13 +60,20 @@ def test_open_adds_to_library_once(tmp_path):
     assert lib.get(CATALOGUE.open(lib, piece))
 
 
+def _example(library):
+    """Partition d'exemple livrée jusqu'à la version 0.6.0 : elle reste chez ceux qui l'ont."""
+    score_id = library.import_musicxml(CATALOGUE.path(CATALOGUE.pieces[5]), "Exemple")
+    library.update(score_id, origin="example:partition_piano")
+    return score_id
+
+
 def _titles(library):
     return tuple(sorted(r["title"] for r in rows) for rows in library.split_scores())
 
 
 def test_provided_scores_stay_apart(tmp_path):
     lib = Library(Storage(), str(tmp_path / "scores"))
-    example, = lib.install_examples(EXAMPLES)
+    example = _example(lib)
     piece = CATALOGUE.pieces[0]
     opened = CATALOGUE.open(lib, piece)
     lib.import_musicxml(CATALOGUE.path(CATALOGUE.pieces[1]), "Importée")
@@ -88,7 +94,7 @@ def test_scores_opened_before_origin_are_sorted_once(tmp_path):
     path = str(tmp_path / "solfege.db")
     storage = Storage(path)
     lib = Library(storage, str(tmp_path / "scores"))
-    example, = lib.install_examples(EXAMPLES)
+    example = _example(lib)
     first, second, third = CATALOGUE.pieces[:3]
     kept, edited = CATALOGUE.open(lib, first), CATALOGUE.open(lib, second)
     with open(CATALOGUE.path(third), "rb") as f:
@@ -103,13 +109,13 @@ def test_scores_opened_before_origin_are_sorted_once(tmp_path):
     storage.close()
 
     lib = Library(Storage(path), str(tmp_path / "scores"))
-    CATALOGUE.sort_existing(lib, EXAMPLES)
+    CATALOGUE.sort_existing(lib)
     assert CATALOGUE.in_library(lib) == {first["id"]: kept, second["id"]: edited}
-    assert {r["id"] for r in lib.split_scores()[1]} == {example, kept, edited}
+    assert {r["id"] for r in lib.split_scores()[1]} == {kept, edited}
     lib.update(example, per_line=3)
     copy = lib.duplicate(example)
     assert lib.get(copy)["per_line"] == 3
-    CATALOGUE.sort_existing(lib, EXAMPLES)  # au démarrage suivant, une copie reste à l'utilisateur
+    CATALOGUE.sort_existing(lib)  # au démarrage suivant, une copie reste à l'utilisateur
     assert copy in {r["id"] for r in lib.split_scores()[0]}
 
 

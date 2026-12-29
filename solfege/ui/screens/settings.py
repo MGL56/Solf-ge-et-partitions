@@ -5,13 +5,13 @@ from datetime import date, datetime
 
 from kivy.clock import Clock
 
-from ...core import backup, dev_code, i18n
+from ...core import backup, edition, i18n
 from ...core.i18n import decimal, note_names, short_date, tr
 from ...core.notes import letter_names
 from ...platform import files
+from ...platform.dev_mode import open_page
 from .. import theme
 from ..answer_input import InputChoice
-from ..dev_card import DevCard
 from ..widgets import FLAG, Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
 from .exercise import MANUAL, write_delay_setting
@@ -98,8 +98,11 @@ class SettingsScreen(ScrollScreen):
         card = Card()
         card.add_widget(section(tr("Données"), "data"))
         card.add_widget(label(tr("Vos statistiques et partitions restent sur ce téléphone, et dans sa sauvegarde "
-                                 "Google si elle est activée. Les PDF et photos importés ne sont envoyés à "
-                                 "votre serveur de conversion que si vous l'avez choisi."), size="13sp", color=theme.MUTED))
+                                 "Google si elle est activée. Le son du micro est analysé sur le téléphone : il "
+                                 "n'est ni enregistré, ni envoyé."), size="13sp", color=theme.MUTED))
+        if not edition.play_store():
+            card.add_widget(label(tr("Les PDF et photos importés ne sont envoyés à votre serveur de conversion que "
+                                     "si vous l'avez choisi."), size="13sp", color=theme.MUTED))
         self.backup_info = label(tr("Une sauvegarde contient vos statistiques, vos réglages et vos "
                                     "partitions. Elle sert à changer de téléphone."),
                                  size="13sp", color=theme.MUTED)
@@ -108,10 +111,13 @@ class SettingsScreen(ScrollScreen):
         card.add_widget(secondary(tr("Restaurer une sauvegarde"), self._pick_backup, icon="history"))
         card.add_widget(secondary(tr("Effacer toutes les statistiques"), self._reset, fg=theme.BAD,
                                   icon="delete"))
+        card.add_widget(secondary(tr("Politique de confidentialité"), self._open_privacy, icon="info"))
         c.add_widget(card)
 
-        dev = dev_code.current()
+        dev = edition.dev_code()
         if dev:
+            from ..dev_card import DevCard  # absent de la version Play Store
+
             c.add_widget(DevCard(dev))
 
         c.add_widget(link_card("help", tr("Aide et suggestions"),
@@ -150,6 +156,11 @@ class SettingsScreen(ScrollScreen):
                 Clock.schedule_once(lambda *_: finish(result, failure), 0)
 
         threading.Thread(target=run, daemon=True).start()
+
+    def _open_privacy(self):
+        url = edition.privacy_url(i18n.language)
+        if not open_page(url):
+            self.backup_info.text = url
 
     def _save_backup(self):
         folder = app().data_dir

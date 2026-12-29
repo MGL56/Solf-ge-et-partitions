@@ -645,22 +645,6 @@ def test_storage_migrates_old_scores_table(tmp_path):
     assert {"has_audio", "audio_status", "audio_job", "audio_error"} <= columns
 
 
-EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "assets", "examples")
-
-
-def test_bundled_examples_install_once(tmp_path):
-    lib = Library(Storage(), str(tmp_path / "scores"))
-    ids = lib.install_examples(EXAMPLES)
-    assert ids
-    for score_id in ids:
-        row = lib.get(score_id)
-        assert row["status"] == READY
-        assert lib.load(row).measure_count == row["measures"]
-        assert lib.audio_versions(row)
-    lib.delete(ids[0])
-    assert lib.install_examples(EXAMPLES) == []  # supprimé : ne revient pas
-
-
 # ------------------------------------------------------ étirement du son
 @pytest.mark.parametrize("speed", [0.5, 1.0, 1.6])
 def test_stretch_changes_duration_not_pitch(speed):

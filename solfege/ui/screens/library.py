@@ -14,6 +14,7 @@ from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 
+from ...core import edition
 from ...core import library as lib
 from ...core.i18n import Table, labelled, tr, trn, upper_first
 from ...core.musicxml import ScoreError
@@ -258,6 +259,9 @@ class LibraryScreen(ScrollScreen):
         return card
 
     def _settings(self):
+        if edition.play_store():  # pas de serveur à régler
+            ask_source()
+            return
         choose(tr("Réglages des morceaux"), [
             ("piano", tr("Écouter mon piano"), tr("Au micro ou par un câble MIDI"), ask_source),
             ("score", tr("Lecture des partitions"), tr("Conversion des photos et des PDF"),

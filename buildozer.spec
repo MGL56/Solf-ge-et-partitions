@@ -6,7 +6,7 @@ version = 0.6.0
 
 source.dir = .
 source.include_exts = py,png,otf,txt,wav,ogg,mxl,mscz,mpos,json
-source.include_patterns = assets/*,assets/fonts/*,assets/sounds/*,assets/examples/*/*,assets/catalogue/*
+source.include_patterns = assets/*,assets/fonts/*,assets/sounds/*,assets/catalogue/*
 source.exclude_dirs = tests,bin,.buildozer,.venv,android_src,recipes,docs,tools,omr_server,__pycache__
 source.exclude_patterns = p4a_hook.py
 
@@ -25,7 +25,8 @@ orientation = portrait, landscape, landscape-reverse
 fullscreen = 0
 
 # --- Android -------------------------------------------------------------
-android.api = 35
+# 36 : exigé par Google Play pour une nouvelle appli.
+android.api = 36
 android.minapi = 24
 # arm64-v8a : tous les téléphones 64 bits (quasi tous depuis 2017).
 # Ne pas ajouter armeabi-v7a : python-for-android casse alors son venv hôte

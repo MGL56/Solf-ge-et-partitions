@@ -15,8 +15,8 @@ from solfege.core.playback import Timeline, build_timeline
 from solfege.core.storage import SOLFEGE, Storage
 
 TODAY = date(2026, 12, 22)
-EXAMPLE = os.path.join(os.path.dirname(__file__), "..", "assets", "examples",
-                       "partition_piano", "score.mxl")
+EXAMPLE = os.path.join(os.path.dirname(__file__), "..", "assets", "catalogue",
+                       "bach-prelude-do-majeur.mxl")
 
 
 def test_intervals_and_timer():
