@@ -16,20 +16,20 @@ from ...core import library as lib
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
 from ...core.page_reader import DOWNLOAD_MB
-from ...core.pieces import HAND_TITLES, is_due
+from ...core.pieces import is_due
 from ...core.practice import due_text
 from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
 from ..widgets import (
-    AppButton, BusyBar, Card, GearButton, LevelBar, ModeIcon, PencilButton, app, ask_text,
-    confirm, draw_glyph, primary,
+    BusyBar, Card, GearButton, LevelBar, ModeIcon, PencilButton, app, ask_text,
+    confirm, primary,
 )
 from .base import ScrollScreen, label, section
 from .catalogue import LevelTag
 from .pieces import (
-    TapCard, ask_source, chevron, choose, choose_use, open_book, plain_passage_title,
-    progress_bars, text_column,
+    TapCard, ask_source, by_hand, chevron, choose, choose_use, hands_legend, open_book,
+    plain_passage_title, progress_bars, text_column,
 )
 
 STATUS_TEXT = {
@@ -37,9 +37,6 @@ STATUS_TEXT = {
     lib.QUEUED: "En attente sur le serveur",
     lib.CONVERTING: "Reconnaissance en cours (de 30 s à quelques minutes par page)…",
 }
-
-IMPORT_ICON = ("\ueb7c", "\ueb7d")  # note de musique et « + » (police Icons : aplat, trait)
-
 
 class ScoreCard(ButtonBehavior, Card):
     def __init__(self, row, on_open, on_rename, **kw):
@@ -101,21 +98,15 @@ class ScoreCard(ButtonBehavior, Card):
         return super().on_touch_up(touch)
 
 
-class AddButton(AppButton):
-    """« Ajouter », à droite du titre « Mes partitions »."""
+class FooterTile(TapCard):
+    """Tuile du bas de l'écran : icône, titre et court détail."""
 
-    def __init__(self, on_release, **kw):
-        super().__init__(text="Ajouter", bg=theme.ACCENT_SOFT, fg=theme.ACCENT, bold=True,
-                         font_size="14sp", size_hint=(None, None), size=(dp(112), dp(44)),
-                         padding=(dp(36), 0, dp(10), 0), **kw)
-        self.bind(on_release=lambda *_: on_release(), pos=self._draw_icon, size=self._draw_icon)
-
-    def _draw_icon(self, *_):
-        self.canvas.after.clear()
-        with self.canvas.after:
-            for char, alpha in zip(IMPORT_ICON, (0.3, 1)):
-                draw_glyph(char, self.x + dp(22), self.center_y, dp(24),
-                           theme.with_alpha(theme.ACCENT, alpha))
+    def __init__(self, icon, title, detail, on_tap, **kw):
+        super().__init__(on_tap, orientation="horizontal", padding=(dp(10), dp(12)),
+                         spacing=dp(10), **kw)
+        self.add_widget(ModeIcon(kind=icon, size=(dp(40), dp(40)), pos_hint={"center_y": 0.5}))
+        self.add_widget(text_column(label(title, size="15sp", bold=True),
+                                    label(detail, size="13sp", color=theme.MUTED)))
 
 
 class LibraryScreen(ScrollScreen):
@@ -129,21 +120,18 @@ class LibraryScreen(ScrollScreen):
         self.gear.bind(on_release=lambda *_: self._settings())
         self.topbar.add_widget(self.gear)
         self.content.padding = (dp(16), dp(4), dp(16), dp(12))
-        self.add_button = AddButton(self.import_score)
-        # Toujours visible, même avec beaucoup de partitions.
-        link = self.catalogue_link = TapCard(
-            lambda: app().go("catalogue"), orientation="horizontal", padding=(dp(14), dp(12)),
-            spacing=dp(12))
-        link.add_widget(ModeIcon(kind="score", pos_hint={"center_y": 0.5}))
-        count = len(app().catalogue.pieces)
-        link.add_widget(text_column(
-            label("Catalogue", size="16sp", bold=True),
-            label(f"{count} morceaux fournis, classés par niveau", size="13sp",
-                  color=theme.MUTED)))
-        link.add_widget(chevron())
+        # Toujours visibles, même avec beaucoup de partitions.
+        self.catalogue_link = FooterTile("score", "Catalogue",
+                                         f"{len(app().catalogue.pieces)} morceaux",
+                                         lambda: app().go("catalogue"))
+        self.add_button = FooterTile("import", "Ajouter", "Photo, PDF…", self.import_score)
+        row = BoxLayout(size_hint_y=None, spacing=dp(8))
+        row.bind(minimum_height=row.setter("height"))
+        row.add_widget(self.catalogue_link)
+        row.add_widget(self.add_button)
         self.footer.padding = (dp(16), dp(8), dp(16), dp(12))
-        self.footer.add_widget(link)
-        link.bind(height=lambda _w, h: setattr(self.footer, "height", h + dp(20)))
+        self.footer.add_widget(row)
+        row.bind(height=lambda _w, h: setattr(self.footer, "height", h + dp(20)))
         self._tour = {}
 
     def on_pre_enter(self, *_):
@@ -160,14 +148,7 @@ class LibraryScreen(ScrollScreen):
         if pieces:
             self._fill_current(book, pieces)
 
-        head = BoxLayout(size_hint_y=None, height=dp(44))
-        title = section("Mes partitions")
-        title.height, title.valign = dp(44), "middle"
-        head.add_widget(title)
-        if self.add_button.parent:
-            self.add_button.parent.remove_widget(self.add_button)
-        head.add_widget(self.add_button)
-        c.add_widget(head)
+        c.add_widget(section("Mes partitions"))
         mine = a.library.split_scores()[0]
         learning = {p["score_id"] for p in pieces}
         rows = [r for r in mine if r["id"] not in learning]
@@ -196,9 +177,12 @@ class LibraryScreen(ScrollScreen):
         if chosen:
             pieces = sorted(pieces, key=lambda p: p["score_id"] != chosen["score_id"])
         self.content.add_widget(section("En cours"))
+        tracks = {p["score_id"]: book.tracks(p["score_id"]) for p in pieces}
+        if any(len(by_hand(rows)) > 1 for rows in tracks.values()):
+            self.content.add_widget(hands_legend())
         for piece in pieces:
             now = chosen if chosen and chosen["score_id"] == piece["score_id"] else None
-            card = self._piece_card(piece, book.tracks(piece["score_id"]), now, today)
+            card = self._piece_card(piece, tracks[piece["score_id"]], now, today)
             self._tour.setdefault("piece", card)
             self.content.add_widget(card)
 
@@ -210,8 +194,8 @@ class LibraryScreen(ScrollScreen):
         texts = [label(piece["title"], size="16sp", bold=True)]
         due = sum(1 for t in tracks if is_due(t, today))
         if now:
-            texts.append(label(f"{HAND_TITLES[now['hand']]} · {due_text(now['due'], today)}",
-                               size="13sp", bold=True, color=theme.ACCENT))
+            texts.append(label(due_text(now["due"], today).capitalize(), size="13sp",
+                               bold=True, color=theme.ACCENT))
         elif due:
             texts.append(label(f"{due} à revoir", size="13sp", bold=True, color=theme.ACCENT))
         head = BoxLayout(size_hint_y=None, spacing=dp(8))

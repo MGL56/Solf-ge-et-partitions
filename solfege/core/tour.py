@@ -75,7 +75,7 @@ TOURS = {
     "library": (
         Step("piece", "Reprendre un morceau",
              "« Continuer » lance le passage à travailler maintenant. Les barres montrent où vous "
-             "en êtes : une par main, puis une pour les deux ensemble."),
+             "en êtes : main gauche, main droite, puis mains ensemble."),
         Step("import", "Ajouter vos partitions",
              "Prenez une photo, ou choisissez un fichier : PDF, photo ou MusicXML. Pour une "
              "photo, prenez une partition imprimée, bien à plat et bien éclairée."),

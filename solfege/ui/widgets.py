@@ -258,75 +258,22 @@ class TopBar(BoxLayout):
         return super().on_touch_up(touch)
 
 
-HANDS = ("left", "right", "both")
-HAND_GLYPH = "\uf700"  # main droite vue de dessus, ajoutée à la police Icons
-
-
-def draw_glyph(char, cx, cy, size, color, mirror=False):
-    """Dessine un signe de la police Icons, centré ; ``mirror`` le retourne."""
+def draw_glyph(char, cx, cy, size, color):
+    """Dessine un signe de la police Icons, centré."""
     from kivy.core.text import Label as CoreLabel
 
     text = CoreLabel(text=char, font_name="Icons", font_size=size)
     text.refresh()
     tex = text.texture
-    coords = list(tex.tex_coords)
-    if mirror:
-        coords = coords[2:4] + coords[:2] + coords[6:] + coords[4:6]
     Color(*color)
-    Rectangle(texture=tex, size=tex.size, tex_coords=coords,
+    Rectangle(texture=tex, size=tex.size,
               pos=(round(cx - tex.width / 2), round(cy - tex.height / 2)))
-
-
-def draw_hands(hand, cx, cy, size, color, idle):
-    """Les deux mains vues de dos, comme au clavier : celle qui joue en couleur (``color``),
-    l'autre estompée (``idle``). ``hand`` : ``left``, ``right`` ou ``both``."""
-    for side, dx in (("left", -0.52), ("right", 0.52)):
-        draw_glyph(HAND_GLYPH, cx + dx * size, cy, size,
-                   color if hand in (side, "both") else idle, mirror=side == "left")
-
-
-class HandsIcon(Widget):
-    """Deux mains, celle à travailler en couleur."""
-
-    hand = StringProperty("both")
-
-    def __init__(self, size_dp=28, **kw):
-        kw.setdefault("size_hint", (None, None))
-        kw.setdefault("size", (dp(size_dp) * 2, dp(size_dp)))
-        super().__init__(**kw)
-        self.bind(pos=self._draw, size=self._draw, hand=self._draw)
-        self._draw()
-
-    def _draw(self, *_):
-        self.canvas.clear()
-        with self.canvas:
-            draw_hands(self.hand, *self.center, self.height, theme.ACCENT, theme.HAND_IDLE)
-
-
-class HandsButton(AppButton):
-    """Bouton dont le libellé est remplacé par les deux mains."""
-
-    hand = StringProperty("both")
-
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        self.bind(pos=self._draw_icon, size=self._draw_icon, fg=self._draw_icon,
-                  hand=self._draw_icon)
-        self._draw_icon()
-
-    def _draw_icon(self, *_):
-        self.canvas.after.clear()
-        with self.canvas.after:
-            on = tuple(self.fg) == theme.WHITE  # bouton choisi, sur fond bleu
-            draw_hands(self.hand, *self.center, dp(32), theme.WHITE if on else theme.ACCENT,
-                       theme.with_alpha(theme.WHITE, 0.4) if on else theme.HAND_IDLE)
 
 
 class Segmented(BoxLayout):
     """Sélecteur à choix unique (ou multiple avec ``multi=True``).
 
-    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône ; ``left``,
-    ``right`` et ``both`` sans libellé deviennent deux mains dessinées.
+    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône.
     """
 
     options = ListProperty([])  # [(valeur, libellé), …]
@@ -372,8 +319,6 @@ class Segmented(BoxLayout):
             kw = dict(text=label, font_size="14sp", radius=dp(10), height=self.height)
             if val in TaskButton.ICONS:
                 b = TaskButton(icon=val, **kw)
-            elif val in HANDS and not label:
-                b = HandsButton(hand=val, **kw)
             else:
                 b = AppButton(**kw)
             b.bind(on_release=lambda _b, v=val: self._select(v))
@@ -916,6 +861,7 @@ MODE_ICONS = {
     "idea": ("\ue2dc", "\ue2dd", theme.OCHRE, theme.OCHRE_SOFT),  # ampoule
     "problem": ("\ue4e2", "\ue4e3", theme.PLUM, theme.PLUM_SOFT),  # point d'exclamation
     "photo": ("\ue10e", "\ue10f", theme.ACCENT, theme.ACCENT_SOFT),  # appareil photo
+    "import": ("\ueb7c", "\ueb7d", theme.TEAL, theme.TEAL_SOFT),  # note de musique et « + »
     "file": ("\ue61e", "\ue61f", theme.TEAL, theme.TEAL_SOFT),  # fichier à importer
     "question": ("\ue3e8", "\ue3eb", theme.TEAL, theme.TEAL_SOFT),  # point d'interrogation
 }
