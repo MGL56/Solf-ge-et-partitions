@@ -289,12 +289,12 @@ class HomeScreen(Screen):
 
     def _weak_card(self, mastery):
         if not mastery:  # un morceau commencé, mais encore aucune note lue
-            return suggestion_card(lambda: app().open_path(READ), "Vos premières notes", theme.TEAL,
+            return suggestion_card(lambda: app().open_path(READ), "Vos premières notes", theme.BLUE,
                                    note_staff(self._landmarks(), dp(84), 9), action="Commencer")
         notes = weak_group(mastery)
         if not notes:
             return None
-        return suggestion_card(lambda: self._practise(notes), "À renforcer", theme.TEAL,
+        return suggestion_card(lambda: self._practise(notes), "À renforcer", theme.BLUE,
                                note_staff(notes, dp(84), 9), action="S'entraîner 2 min")
 
     def _practise(self, notes):

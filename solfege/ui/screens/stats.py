@@ -29,7 +29,7 @@ GENERAL = "general"
 TABS = [(GENERAL, "Général"), (SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
 KIND_TITLES = {SOLFEGE: "Exercices de solfège", PIECE: "Morceaux",
                SCALE: "Gammes et arpèges"}
-KIND_COLORS = {SOLFEGE: theme.TEAL, PIECE: theme.BLUE, SCALE: theme.OCHRE}
+KIND_COLORS = {SOLFEGE: theme.BLUE, PIECE: theme.PLUM, SCALE: theme.OCHRE}
 EXERCISES = {READ: "Lecture de notes", WRITE: "Écriture de notes", INTERVALS: CONTENT_TITLES[INTERVALS],
              CHORDS: CONTENT_TITLES[CHORDS], EAR: "À l'oreille", "rhythm": TASK_TITLES["rhythm"]}
 MAX_DIFFICULT = 4

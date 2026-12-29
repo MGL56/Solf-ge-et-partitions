@@ -17,8 +17,8 @@ from .base import ScrollScreen, label, section
 from .pieces import choose_use, open_book
 
 
-LEVEL_COLORS = {1: (theme.GOOD, theme.GOOD_SOFT), 2: (theme.BLUE, theme.BLUE_SOFT),
-                3: (theme.OCHRE, theme.OCHRE_SOFT), 4: (theme.BAD, theme.BAD_SOFT)}
+LEVEL_COLORS = {1: (theme.GREY, theme.GREY_SOFT), 2: (theme.BLUE, theme.BLUE_SOFT),
+                3: (theme.OCHRE, theme.OCHRE_SOFT), 4: (theme.PLUM, theme.PLUM_SOFT)}
 
 
 class LevelTag(Label):
