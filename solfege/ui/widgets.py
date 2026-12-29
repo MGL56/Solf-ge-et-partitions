@@ -242,21 +242,31 @@ class DoneMark(Widget):
 
 class IconButton(AppButton):
     """Bouton avec une icône à gauche du texte (``icon`` : une clé de ``MODE_ICONS``, dans la
-    couleur du texte) et une coche à droite quand ``checked`` est vrai."""
+    couleur du texte) et une coche à droite quand ``checked`` est vrai. ``above`` place l'icône
+    au-dessus du texte."""
 
     icon = StringProperty("")
+    above = BooleanProperty(False)
     checked = BooleanProperty(False)
 
     def __init__(self, **kw):
         super().__init__(**kw)
         self.bind(**dict.fromkeys(("pos", "size", "bg", "fg", "text", "font_size", "icon",
-                                   "checked"), self._draw_marks))
+                                   "checked", "above"), self._draw_marks))
         self._draw_marks()
 
     def _draw_marks(self, *_):
         from kivy.core.text import Label as CoreLabel
 
         self.canvas.after.clear()
+        if self.icon and self.above:  # 24 dp de haut, 3 dp au-dessus du texte
+            self.padding = (0, dp(27), 0, 0)
+            text_h = CoreLabel(font_size=self.font_size, bold=self.bold,
+                               font_name=self.font_name).get_extents(self.text)[1]
+            with self.canvas.after:
+                draw_mode_icon(self.icon, self.center_x, self.center_y + (text_h + dp(3)) / 2,
+                               dp(26), self.fg)
+            return
         # Les marges décalent le texte pour que l'ensemble icône + texte + coche soit centré.
         left, right = dp(28) if self.icon else 0, dp(26) if self.checked else 0
         self.padding = (left, 0, right, 0)
@@ -376,7 +386,8 @@ class Segmented(BoxLayout):
     """Sélecteur à choix unique (ou multiple avec ``multi=True``).
 
     Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône. ``icons`` en
-    donne une aux autres : ``{valeur: clé de MODE_ICONS}``.
+    donne une aux autres : ``{valeur: clé de MODE_ICONS}``, au-dessus du texte avec
+    ``above=True`` (boutons plus hauts).
     """
 
     options = ListProperty([])  # [(valeur, libellé), …]
@@ -384,11 +395,12 @@ class Segmented(BoxLayout):
     values = ListProperty([])  # mode multiple
     multi = BooleanProperty(False)
     icons = DictProperty({})
+    above = BooleanProperty(False)
 
     def __init__(self, **kw):
         kw.setdefault("spacing", dp(6))
         kw.setdefault("size_hint_y", None)
-        kw.setdefault("height", dp(42))
+        kw.setdefault("height", dp(62) if kw.get("above") else dp(42))
         super().__init__(**kw)
         self._trigger_fit = Clock.create_trigger(self._fit_text, -1)
         self.bind(options=self._build, value=self._refresh, values=self._refresh)
@@ -424,7 +436,7 @@ class Segmented(BoxLayout):
             if val in TaskButton.ICONS:
                 b = TaskButton(icon=val, **kw)
             elif val in self.icons:
-                b = IconButton(icon=self.icons[val], **kw)
+                b = IconButton(icon=self.icons[val], above=self.above, **kw)
             else:
                 b = AppButton(**kw)
             b.bind(on_release=lambda _b, v=val: self._select(v))
@@ -1427,6 +1439,13 @@ MODE_ICONS = {
     "photo": ("\ue10e", "\ue10f", "PLUM"),  # appareil photo
     "import": ("\ueb7c", "\ueb7d", "PLUM"),  # note de musique et « + »
     "file": ("\ue61e", "\ue61f", "PLUM"),  # fichier à importer
+    "phone": ("\ue1e0", "\ue1e1", "BLUE"),  # répondre à l'écran
+    "mic": ("\ue326", "\ue327", "BLUE"),  # répondre au micro
+    "cable": ("\ue956", "\ue957", "BLUE"),  # signe USB : clavier MIDI
+    "dice": ("\ue1ee", "\ue1ef", "BLUE"),  # au hasard
+    "note": ("\uf702", "\uf703", "BLUE"),  # une note
+    "interval": ("\uf704", "\uf705", "BLUE"),  # deux notes superposées
+    "chord": ("\uf706", "\uf707", "BLUE"),  # trois notes superposées
     "write": ("", "", "PLUM"),  # crayon, dessiné (absent de la police)
     "print": ("", "", "PLUM"),  # imprimante, dessinée elle aussi
     "question": ("\ue3e8", "\ue3eb", "BLUE"),  # point d'interrogation

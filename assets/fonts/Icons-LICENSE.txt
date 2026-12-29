@@ -1,5 +1,5 @@
 Icons.otf : sous-ensemble de la police Phosphor Icons (Duotone), https://phosphoricons.com
-La main (U+F700) est un dessin propre à l'appli.
+La main (U+F700) et les notes (U+F702 à U+F707) sont des dessins propres à l'appli.
 
 MIT License
 
