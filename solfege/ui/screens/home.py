@@ -11,6 +11,7 @@ from kivy.uix.widget import Widget
 
 from ...core import daily, planning
 from ...core.exercise import READ, TIMED, ExerciseConfig
+from ...core.i18n import N_, tr, trn
 from ...core.levels import SOLFEGE, SUBJECT_TITLES
 from ...core.mastery import note_mastery, weak_group
 from ...core.notes import TREBLE, Note, note_range, staff_position
@@ -19,7 +20,8 @@ from ...core.practice import PIECE
 from .. import theme
 from ..staff import NoteColumns, StaffItem, StaffView
 from ..widgets import (
-    MODE_ICONS, SUBJECT_ICONS, Card, DotRow, IconButton, LevelBar, ModeIcon, app, primary,
+    MODE_ICONS, SUBJECT_ICONS, Card, DotRow, IconButton, LevelBar, ModeIcon, app,
+    fit_words, primary,
 )
 from .daily import part_done, todays_session
 from .journey import announce, open_journey
@@ -41,15 +43,16 @@ def _status_style():
 
 # Rubriques de l'accueil : icône, titre, écran. La première prend toute la largeur.
 RUBRICS = (
-    ("piano", "Morceaux", "library"),
-    ("notes", "Exercices de solfège", "exercises"),
-    ("book", "Théorie", "theory"),
+    ("piano", N_("Morceaux"), "library"),
+    ("notes", N_("Exercices de solfège"), "exercises"),
+    ("book", N_("Théorie"), "theory"),
 )
 
 
 def week_dots(statuses):
     style = _status_style()
-    return [(*style[s], planning.DAY_LETTERS[i]) for i, s in enumerate(statuses)]
+    letters = planning.day_letters()
+    return [(*style[s], letters[i]) for i, s in enumerate(statuses)]
 
 
 class NavTile(ButtonBehavior, Card):
@@ -61,7 +64,7 @@ class NavTile(ButtonBehavior, Card):
         super().__init__(**kw)
         self.screen = screen
         self.add_widget(ModeIcon(kind=icon, pos_hint={"center_x": 0.5}))
-        self.add_widget(label(text, size="13sp", halign="center", height=dp(20)))
+        self.add_widget(fit_words(label(text, size="13sp", halign="center", height=dp(20))))
         self.bind(state=self._update_bg)
 
     def _update_bg(self, *_):
@@ -83,7 +86,7 @@ class RubricTile(TapCard):
         super().__init__(lambda: app().go(screen), orientation="horizontal",
                          padding=(dp(10), dp(8)), spacing=dp(10), size_hint_y=1, **kw)
         self.add_widget(ModeIcon(kind=icon, size=(dp(40), dp(40)), pos_hint={"center_y": 0.5}))
-        texts = [label(title, size="16sp" if wide else "14sp", bold=True)]
+        texts = [fit_words(label(title, size="16sp" if wide else "14sp", bold=True))]
         if wide:
             self.detail = label("", size="13sp", color=theme.MUTED)
             texts.append(self.detail)
@@ -151,7 +154,7 @@ class HomeScreen(Screen):
         # Objectif du jour et semaine
         goal_card = self.goal_card = Card(padding=(dp(16), dp(12)), spacing=dp(8))
         head = BoxLayout(size_hint_y=None, height=dp(26))
-        head.add_widget(label("Aujourd'hui", size="16sp", bold=True, height=dp(26)))
+        head.add_widget(label(tr("Aujourd'hui"), size="16sp", bold=True, height=dp(26)))
         self.goal_value = label("", size="15sp", color=theme.MUTED, halign="right", height=dp(26))
         head.add_widget(self.goal_value)
         goal_card.add_widget(head)
@@ -167,7 +170,7 @@ class HomeScreen(Screen):
         self.week = DotRow()
         goal_card.add_widget(self.week)
         # La séance du jour, en deux parties qui se lancent l'une sans l'autre.
-        goal_card.add_widget(label("Séance du jour", size="14sp", bold=True))
+        goal_card.add_widget(label(tr("Séance du jour"), size="14sp", bold=True))
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         self.daily_buttons = {}
         for part in daily.PARTS:
@@ -182,16 +185,16 @@ class HomeScreen(Screen):
         self.rubric_tiles = {}
         row = BoxLayout(spacing=dp(8))
         for i, (icon, title, screen) in enumerate(RUBRICS):
-            tile = self.rubric_tiles[screen] = RubricTile(icon, title, screen, wide=i == 0)
+            tile = self.rubric_tiles[screen] = RubricTile(icon, tr(title), screen, wide=i == 0)
             (row if i else self.rubrics).add_widget(tile)
         self.rubrics.add_widget(row)
 
         self.nav = GridLayout(cols=4, spacing=dp(8), size_hint_y=None)
         self.nav.bind(minimum_height=self.nav.setter("height"))
-        self.nav.add_widget(NavTile("stats", "Progrès", "stats"))
-        self.nav.add_widget(NavTile("plan", "Planning", "plan"))
-        self.nav.add_widget(NavTile("settings", "Réglages", "settings"))
-        self.nav.add_widget(NavTile("help", "Aide", "support"))
+        self.nav.add_widget(NavTile("stats", tr("Progrès"), "stats"))
+        self.nav.add_widget(NavTile("plan", tr("Planning"), "plan"))
+        self.nav.add_widget(NavTile("settings", tr("Réglages"), "settings"))
+        self.nav.add_widget(NavTile("help", tr("Aide"), "support"))
 
         self._fit = Clock.create_trigger(self._spread, -1)
         self.scroll.bind(height=self._fit)
@@ -248,10 +251,10 @@ class HomeScreen(Screen):
     @staticmethod
     def _pieces_detail(learning):
         mine = len(app().library.split_scores()[0])
-        parts = [f"{learning} en cours"] if learning else []
+        parts = [tr("{n} en cours", n=learning)] if learning else []
         if mine:
-            parts.append("1 partition importée" if mine == 1 else f"{mine} partitions importées")
-        return " · ".join(parts) or "À écouter, à apprendre, ou à importer"
+            parts.append(trn("{n} partition importée", "{n} partitions importées", mine))
+        return " · ".join(parts) or tr("À écouter, à apprendre, ou à importer")
 
     def tour_targets(self):
         *tools, support = reversed(self.nav.children)
@@ -264,9 +267,10 @@ class HomeScreen(Screen):
         states = self.path.states
         subject = next((s for s in states if not states[s].completed), SOLFEGE)
         action = self.path.next(subject)
-        detail = " · ".join(f"{SUBJECT_TITLES[s]} : niveau {state.number}"
+        detail = " · ".join(tr("{subject} : niveau {n}", subject=SUBJECT_TITLES[s],
+                               n=state.number)
                             for s, state in states.items())
-        return resume_link("path", "Mon parcours", action.title if action else "Terminé", detail,
+        return resume_link("path", tr("Mon parcours"), action.title if action else tr("Terminé"), detail,
                            lambda: app().open_journey(subject))
 
     @staticmethod
@@ -276,12 +280,12 @@ class HomeScreen(Screen):
     def _first_notes(self):
         """Tout premier lancement : les notes repères, avant toute autre chose."""
         card = Card(padding=(dp(16), dp(12)), spacing=dp(6))
-        card.add_widget(_tile_label("Pour commencer", theme.ACCENT))
-        card.add_widget(label("Vos premières notes", size="19sp", bold=True))
-        card.add_widget(label("Des repères pour retrouver toutes les autres.", size="14sp",
+        card.add_widget(_tile_label(tr("Pour commencer"), theme.ACCENT))
+        card.add_widget(label(tr("Vos premières notes"), size="19sp", bold=True))
+        card.add_widget(label(tr("Des repères pour retrouver toutes les autres."), size="14sp",
                               color=theme.MUTED))
         card.add_widget(note_staff(self._landmarks(), dp(104), 12))
-        card.add_widget(primary("Commencer", lambda: app().open_journey(SOLFEGE), height=dp(48),
+        card.add_widget(primary(tr("Commencer"), lambda: app().open_journey(SOLFEGE), height=dp(48),
                                 icon="play"))
         return card
 
@@ -297,13 +301,13 @@ class HomeScreen(Screen):
 
     def _weak_card(self, mastery):
         if not mastery:  # un morceau commencé, mais encore aucune note lue
-            return suggestion_card(lambda: app().open_path(READ), "Vos premières notes", theme.BLUE,
-                                   NoteColumns(self._landmarks(), app().naming), action="Commencer")
+            return suggestion_card(lambda: app().open_path(READ), tr("Vos premières notes"), theme.BLUE,
+                                   NoteColumns(self._landmarks(), app().naming), action=tr("Commencer"))
         notes = weak_group(mastery)
         if not notes:
             return None
-        return suggestion_card(lambda: self._practise(notes), "À renforcer", theme.BLUE,
-                               NoteColumns(notes, app().naming), action="S'entraîner 2 min")
+        return suggestion_card(lambda: self._practise(notes), tr("À renforcer"), theme.BLUE,
+                               NoteColumns(notes, app().naming), action=tr("S'entraîner 2 min"))
 
     def _practise(self, notes):
         steps = {step for _, step in notes}
@@ -319,10 +323,10 @@ class HomeScreen(Screen):
         lesson = a.lesson_of_the_day()
         if lesson is None:
             return None
-        return suggestion_card(lambda: a.open_lesson(lesson["id"]), "La notion du jour",
+        return suggestion_card(lambda: a.open_lesson(lesson["id"]), tr("La notion du jour"),
                                theme.OCHRE, label(lesson["title"], size="15sp", bold=True),
                                label(lesson["summary"], size="13sp", color=theme.MUTED),
-                               action="Lire")
+                               action=tr("Lire"))
 
     # -------------------------------------------------------------- aujourd'hui
     def _refresh_today(self, beginner):
@@ -351,9 +355,10 @@ class HomeScreen(Screen):
         if pieces.since:
             worked = a.storage.minutes_by_day(PIECE)
             spent = worked.get(today.isoformat(), 0.0)
-            self.goal_value.text = f"Solfège : {self.goal_value.text}"
+            self.goal_value.text = tr("Solfège : {progress}", progress=self.goal_value.text)
             if pieces.is_planned(today) or spent:
-                self.piece_value.text = f"Morceaux : {spent:.0f} / {pieces.goal_minutes} min"
+                self.piece_value.text = tr("Morceaux : {progress}",
+                                           progress=f"{spent:.0f} / {pieces.goal_minutes} min")
                 self.piece_bar.value = spent / pieces.goal_minutes
                 self.piece_bar.color = (theme.GOOD if spent >= pieces.goal_minutes
                                         else theme.ACCENT)

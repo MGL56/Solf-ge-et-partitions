@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Optional
 
+from .i18n import tr
+
 LETTERS = "CDEFGAB"
 SEMITONES = (0, 2, 4, 5, 7, 9, 11)
 
@@ -172,7 +174,7 @@ def read_bytes(data: bytes) -> ET.Element:
         try:
             zf = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile as exc:
-            raise ScoreError("Archive .mxl illisible") from exc
+            raise ScoreError(tr("Archive .mxl illisible")) from exc
         with zf:
             name = None
             if "META-INF/container.xml" in zf.namelist():
@@ -185,18 +187,18 @@ def read_bytes(data: bytes) -> ET.Element:
                 candidates = [n for n in zf.namelist()
                               if n.endswith((".xml", ".musicxml")) and not n.startswith("META-INF")]
                 if not candidates:
-                    raise ScoreError("Aucune partition dans l'archive .mxl")
+                    raise ScoreError(tr("Aucune partition dans l'archive .mxl"))
                 name = candidates[0]
             data = zf.read(name)
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
-        raise ScoreError("Fichier MusicXML invalide") from exc
+        raise ScoreError(tr("Fichier MusicXML invalide")) from exc
     _strip_namespaces(root)
     if root.tag == "score-timewise":
-        raise ScoreError("Format MusicXML « timewise » non pris en charge")
+        raise ScoreError(tr("Format MusicXML « timewise » non pris en charge"))
     if root.tag != "score-partwise":
-        raise ScoreError("Ce fichier n'est pas une partition MusicXML")
+        raise ScoreError(tr("Ce fichier n'est pas une partition MusicXML"))
     return root
 
 
@@ -242,7 +244,7 @@ def build(root: ET.Element) -> Score:
         _parse_part(part_el, part, counter)
         score.parts.append(part)
     if not score.parts or score.measure_count == 0:
-        raise ScoreError("La partition ne contient aucune mesure")
+        raise ScoreError(tr("La partition ne contient aucune mesure"))
     return score
 
 

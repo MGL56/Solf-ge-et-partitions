@@ -8,8 +8,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Optional
 
+from .i18n import Table, tr, trn
+
 HARD, GOOD, EASY = 0, 1, 2
-RATING_TITLES = {HARD: "Difficile", GOOD: "Réussi", EASY: "Facile"}
+RATING_TITLES = Table({HARD: "Difficile", GOOD: "Réussi", EASY: "Facile"})
 MAX_INTERVAL = 60  # jours
 
 # Séances enregistrées pour le temps de pratique (objectif du jour, statistiques).
@@ -32,15 +34,15 @@ def due_date(today: date, interval: int) -> str:
 
 def due_text(due: Optional[str], today: date) -> str:
     if not due:
-        return "jamais travaillé"
+        return tr("jamais travaillé")
     days = (date.fromisoformat(due) - today).days
     if days < 0:
-        return f"à revoir depuis {-days} jour{'s' if days < -1 else ''}"
+        return trn("à revoir depuis {n} jour", "à revoir depuis {n} jours", -days)
     if days == 0:
-        return "à revoir aujourd'hui"
+        return tr("à revoir aujourd'hui")
     if days == 1:
-        return "à revoir demain"
-    return f"à revoir dans {days} jours"
+        return tr("à revoir demain")
+    return tr("à revoir dans {n} jours", n=days)
 
 
 class PracticeTimer:

@@ -16,6 +16,8 @@ from kivy.clock import Clock
 from kivy.logger import Logger
 from kivy.utils import platform
 
+from ..core.i18n import tr
+
 IS_ANDROID = platform == "android"
 LOAD_CHECK = 0.2  # s entre deux vérifications du chargement
 LOAD_CHECKS = 150
@@ -43,7 +45,7 @@ def print_html(build: Callable[[], str], name: str, ready_title: str,
                 done()
         except Exception as exc:
             Logger.exception("Impression: préparation impossible")
-            done(f"La partition n'a pas pu être préparée ({exc}).")
+            done(tr("La partition n'a pas pu être préparée ({exc}).", exc=exc))
 
     threading.Thread(target=work, daemon=True).start()
 
@@ -53,7 +55,7 @@ def _android_print(html, name, ready_title, done):
         _open_print_window(html, name, ready_title, done)
     except Exception as exc:
         Logger.warning(f"Impression: indisponible ({exc})")
-        done(f"L'impression n'a pas pu démarrer sur cet appareil ({exc}).")
+        done(tr("L'impression n'a pas pu démarrer sur cet appareil ({exc}).", exc=exc))
 
 
 def _open_print_window(html, name, ready_title, done):
@@ -72,7 +74,7 @@ def _open_print_window(html, name, ready_title, done):
         _web_view = None
         checks["over"] = True
         Logger.warning(f"Impression: impossible ({exc})")
-        done(f"L'impression n'a pas pu démarrer sur cet appareil ({exc}).")
+        done(tr("L'impression n'a pas pu démarrer sur cet appareil ({exc}).", exc=exc))
 
     @run_on_ui_thread
     def load():
@@ -92,12 +94,12 @@ def _open_print_window(html, name, ready_title, done):
             if _web_view.getTitle() != ready_title or _web_view.getProgress() < 100:
                 checks["left"] -= 1
                 if checks["left"] <= 0:
-                    fail("la page ne se charge pas")
+                    fail(tr("la page ne se charge pas"))
                 return
             checks["over"] = True
             service = activity.getSystemService("print")
             if service is None:
-                fail("aucun service d'impression")
+                fail(tr("aucun service d'impression"))
                 return
             paper = Builder().setMediaSize(MediaSize.ISO_A4).build()
             cast("android.print.PrintManager", service).print(
@@ -123,4 +125,4 @@ def _desktop_print(html):
     with open(path, "w", encoding="utf-8") as f:
         f.write(html.replace("</body>", "<script>window.print()</script></body>"))
     if not webbrowser.open("file://" + path):
-        raise OSError(f"ouvrez {path} dans un navigateur")
+        raise OSError(tr("ouvrez {path} dans un navigateur", path=path))

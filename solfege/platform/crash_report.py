@@ -6,6 +6,7 @@ import sys
 from kivy.logger import Logger
 from kivy.utils import platform
 
+from ..core.i18n import tr
 from ..core import support
 
 IS_ANDROID = platform == "android"
@@ -44,7 +45,7 @@ def share(subject: str, text: str) -> bool:
                 return True
             except Exception as exc:  # aucune appli d'e-mail
                 Logger.warning(f"Rapport : pas d'e-mail ({exc})")
-                text = f"À envoyer à {support.CONTACT_EMAIL}\n\n{text}"
+                text = tr("À envoyer à {email}", email=support.CONTACT_EMAIL) + "\n\n" + text
         intent = Intent(Intent.ACTION_SEND)
         intent.setType("text/plain")
         intent.putExtra(Intent.EXTRA_SUBJECT, subject)

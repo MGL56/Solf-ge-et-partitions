@@ -10,6 +10,9 @@ assets/examples/ sont présents. Chaque argument NOM=ECRAN[:ARG] produit NOM.png
 ECRAN est le nom d'un écran du ScreenManager (home, library, stats, plan, help...).
 ``score:N`` ouvre la partition d'identifiant N de la bibliothèque (1 = premier exemple).
 
+``language`` est le choix de la langue du premier lancement ; ``--lang de`` met l'appli dans une
+autre langue.
+
 Avec ``--demo``, la base contient un suivi d'exemple (``tools/demo_data.py``), et des écrans
 en situation sont disponibles : ``exercise:chrono`` (defile, survie, ecriture, accords),
 ``setup:timed``, ``results``, ``stats:solfege:0.5`` (onglet, défilé à moitié), ``plan:piece``,
@@ -37,6 +40,7 @@ def _parse():
     p.add_argument("--delay", type=float, default=2.5, help="attente avant chaque capture (s)")
     p.add_argument("--demo", action="store_true", help="suivi d'exemple et écrans en situation")
     p.add_argument("--dark", action="store_true", help="mode sombre")
+    p.add_argument("--lang", default="fr", help="langue de l'appli : fr, en, de, it, es")
     p.add_argument("--list", action="store_true", help="liste les écrans disponibles")
     return p.parse_args()
 
@@ -73,11 +77,14 @@ def main():
     sys.path.insert(0, ROOT)
     os.chdir(ROOT)
     import runpy
-    if args.dark:  # lu par main.py au démarrage
-        from solfege.core.storage import Storage
-        storage = Storage(os.path.join(os.environ["SOLFEGE_DATA_DIR"], "solfege.db"))
-        storage.set("setting_dark", True)
-        storage.close()
+    # Réglages lus par main.py au démarrage
+    from solfege.core.storage import Storage
+    storage = Storage(os.path.join(os.environ["SOLFEGE_DATA_DIR"], "solfege.db"))
+    storage.set("setting_dark", args.dark)
+    if not any(screen == "language" for _, screen, _ in shots):  # sinon, premier lancement
+        storage.set("setting_language", args.lang)
+    storage.close()
+    os.environ["LC_ALL"] = args.lang
     app_cls = runpy.run_path(os.path.join(ROOT, "main.py"), run_name="screenshots")["PianoNotesApp"]
     import demo_data
     from kivy.clock import Clock

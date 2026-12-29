@@ -30,8 +30,13 @@ solfège** et **Théorie** (un cours pas à pas, depuis zéro).
 Au-dessus : **Mon parcours** (la prochaine étape en solfège et au piano), l'objectif et la séance
 du jour, les notes à renforcer (exercice ciblé de 2 minutes) et la notion du jour (prochaine leçon
 de théorie). En bas : les progrès,
-le planning, les réglages et l'aide. Au premier lancement, l'accueil propose les premières notes.
+le planning, les réglages et l'aide. Au premier lancement, on choisit sa langue, puis l'accueil propose les
+premières notes.
 
+- **Langues** : français, anglais, allemand, italien et espagnol, au choix au premier lancement puis
+  dans Réglages. Les noms des notes suivent la langue (C D … H en allemand). Les textes sont écrits
+  en français dans le code et traduits dans `solfege/lang/` ; `python3 tools/translations.py` liste
+  ceux qui manquent.
 - **Clés** : sol, fa, ou les deux (système de piano avec accolade).
 - **Étendue** : 1 octave (la portée seule), 2 octaves (jusqu'à 2 lignes supplémentaires) ou
   3 octaves (jusqu'à 4).
@@ -253,6 +258,7 @@ solfege/core/                 logique sans interface, testée
   pieces.py                   apprendre une partition : passages, avancement, extrait de partition
   listening.py                jeu au piano comparé à la partition (juste, en rythme)
   daily.py                    composition de la séance du jour
+  i18n.py                     langue de l'appli : tr(), pluriels, noms des notes, dates
   storage.py                  SQLite : séances, réponses, réglages
   planning.py                 planning, statuts de la semaine, série, assiduité
   synth.py                    génération des sons (WAV) en Python pur

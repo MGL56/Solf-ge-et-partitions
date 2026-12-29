@@ -29,8 +29,9 @@ from ...core.exercise import (
     SCROLL_MIN_NPM, SCROLL_NPM_STEP, TASK_TITLES, TEMPO, TIMED, WRITE, WRONG,
     READ, CHORDS, CONTENT_TITLES, EAR, REFERENCE_MIDI, INTERVAL_NAMES, INTERVAL_SHORT, INTERVALS, NOTES, Exercise, spell,
 )
+from ...core.i18n import labelled, lower_first, tr, trn, upper_first
 from ...core.notes import (
-    NAMINGS, Note, NoteGenerator, note_at, position_range, staff_position,
+    Note, NoteGenerator, letter_names, note_at, position_range, staff_position,
 )
 from ...core.keys import displayed_accidentals
 from ...core.mastery import focus_weights, mastery_weights, note_mastery
@@ -133,7 +134,7 @@ class ExerciseScreen(Screen):
         # Défilement : tempo réglable en jouant (voir ``_place_tempo``).
         self.tempo = Stepper(minimum=SCROLL_MIN_NPM, maximum=SCROLL_MAX_NPM, step=SCROLL_NPM_STEP, value=30,
                              size_hint_x=None, width=dp(232), height=dp(44), pos_hint={"center_x": 0.5, "center_y": 0.5},
-                             fmt=lambda v: f"{int(v)} notes / min")
+                             fmt=lambda v: tr("{n} notes / min", n=int(v)))
         self.tempo.bind(value=self._on_tempo)
         self.tempo_row = AnchorLayout(size_hint_y=None, height=dp(48))
 
@@ -161,7 +162,7 @@ class ExerciseScreen(Screen):
         self.feedback.bind(size=lambda w, s: setattr(w, "text_size", s))
         area.add_widget(self.feedback)
         # Oreille : réécouter la note à trouver.
-        self.replay_btn = AppButton(text="Réécouter", font_size="15sp", bold=True,
+        self.replay_btn = AppButton(text=tr("Réécouter"), font_size="15sp", bold=True,
                                     size_hint=(None, None), size=(dp(128), dp(42)),
                                     pos_hint={"right": 0.97, "top": 0.97},
                                     bg=theme.ACCENT_SOFT, fg=theme.ACCENT)
@@ -187,7 +188,7 @@ class ExerciseScreen(Screen):
         down = AppButton(text="\u25BC", font_size="22sp", size_hint_x=None, width=dp(72),
                          bg=theme.ACCENT_SOFT, fg=theme.ACCENT)
         down.bind(on_release=lambda *_: self.nudge(-1))
-        self.validate_btn = AppButton(text="Valider", font_size="18sp", bold=True)
+        self.validate_btn = AppButton(text=tr("Valider"), font_size="18sp", bold=True)
         self.validate_btn.bind(on_release=lambda *_: self.validate())
         up = AppButton(text="\u25B2", font_size="22sp", size_hint_x=None, width=dp(72),
                        bg=theme.ACCENT_SOFT, fg=theme.ACCENT)
@@ -330,7 +331,7 @@ class ExerciseScreen(Screen):
         self.staff.highlight = None
         self.staff.show_labels = True
         self.staff.items = []
-        self.keyboard.labels = list(NAMINGS[a.naming])
+        self.keyboard.labels = list(letter_names(a.naming))
         self.keyboard.chromatic = chromatic  # touches noires actives (dièses et bémols)
         # Intervalles : boutons à la place du clavier.
         answer_widget = self.interval_bar if config.content == INTERVALS else self.keyboard
@@ -354,15 +355,15 @@ class ExerciseScreen(Screen):
         self.sub_label.text = f"{TASK_TITLES[config.task]} · {MODE_TITLES[config.mode]}"
         if config.score_id:
             row = a.library.get(config.score_id) or {}
-            how = {0: "au hasard", 1: "main droite", 2: "main gauche"}[config.score_order]
-            self.sub_label.text = f"{row.get('title', 'Partition')} · {how}"
+            how = {0: tr("au hasard"), 1: tr("main droite"), 2: tr("main gauche")}[config.score_order]
+            self.sub_label.text = f"{row.get('title', tr('Partition'))} · {how}"
         elif config.content != NOTES or config.melodic:
-            what = CONTENT_TITLES[config.content] if config.content != NOTES else "Groupes de notes"
+            what = CONTENT_TITLES[config.content] if config.content != NOTES else tr("Groupes de notes")
             self.sub_label.text = f"{what} · {MODE_TITLES[config.mode]}"
         if config.path:
             track = track_for(config.path, config.octaves)
-            prefix = "Écriture · " if self.writing else ""
-            self.sub_label.text = f"{prefix}Parcours {track.title.lower()} · étape {config.level + 1}"
+            prefix = tr("Écriture") + " · " if self.writing else ""
+            self.sub_label.text = prefix + tr("Parcours {name} · étape {level}", name=lower_first(track.title), level=config.level + 1)
         self.lives.dots = []
         self.bar.color = theme.ACCENT
         self._update_header()
@@ -373,7 +374,7 @@ class ExerciseScreen(Screen):
             source = SCREEN
         elif source == MIC and config.content == EAR:
             source = SCREEN
-            self._say("Pas de micro à l'oreille : répondez à l'écran.")
+            self._say(tr("Pas de micro à l'oreille : répondez à l'écran."))
         self._wanted = None  # accord ou intervalle guetté au micro
         Window.allow_screensaver = source == SCREEN  # mains sur le piano, pas sur l'écran
         a.note_input.start(source, on_status=self._input_status)
@@ -396,7 +397,7 @@ class ExerciseScreen(Screen):
 
     def _input_status(self, message):
         if app().note_input.source == MIC and self.config.content in (INTERVALS, CHORDS):
-            message = "Micro : jouez les notes ensemble ou une par une."
+            message = tr("Micro : jouez les notes ensemble ou une par une.")
         self._say(message)
 
     def _listen_for_chord(self):
@@ -459,8 +460,8 @@ class ExerciseScreen(Screen):
                 self._sound(external, target.midi)
             self.feedback.text = ""
             if interval:  # joué au piano : on dit lequel c'était
-                self._say(f"{INTERVAL_NAMES[interval].capitalize()} : "
-                          + "-".join(n.name(naming) for n in ev.question.notes), theme.GOOD)
+                self._say(labelled(upper_first(INTERVAL_NAMES[interval]),
+                                   "-".join(n.name(naming) for n in ev.question.notes)), theme.GOOD)
         else:
             self.keyboard.flash(key, theme.BAD)
             # Comme sur un vrai piano : on entend la touche appuyée ; l'erreur se voit en rouge.
@@ -472,17 +473,18 @@ class ExerciseScreen(Screen):
             expected = target.label(naming) if exact else target.name(naming)
             detail = ""
             if pressed.letter == target.letter:
-                detail = (" (bonne note, mauvaise octave)" if pressed.alter == target.alter
-                          else " (attention à l'altération)")
+                detail = " " + (tr("(bonne note, mauvaise octave)") if pressed.alter == target.alter
+                          else tr("(attention à l'altération)"))
             if ev.question.others:  # accord
                 expected = "-".join(n.name(naming) for n in ev.question.notes)
-                what = "l'intervalle" if interval else "l'accord"
-                self._say(f"{given} n'est pas dans {what}" + (
+                self._say((tr("{note} n'est pas dans l'intervalle", note=given) if interval
+                           else tr("{note} n'est pas dans l'accord", note=given)) + (
                     f" ({expected})" if self.config.mode == TEMPO else ""), theme.BAD)
             elif self.config.mode == TEMPO:
-                self._say(f"C'était un {expected}, pas un {given}{detail}", theme.BAD)
+                self._say(tr("C'était un {expected}, pas un {given}", expected=expected,
+                             given=given) + detail, theme.BAD)
             else:
-                self._say(f"Ce n'est pas un {given}{detail}" + self._hint(ev.question, pressed),
+                self._say(tr("Ce n'est pas un {note}", note=given) + detail + self._hint(ev.question, pressed),
                           theme.BAD)
         self.render()
         self._check_end()
@@ -508,11 +510,12 @@ class ExerciseScreen(Screen):
         else:
             a.play_error()
             if self.config.mode == TEMPO:
-                self._say(f"C'était une {INTERVAL_NAMES[q.interval]}, pas une "
-                          f"{INTERVAL_NAMES[size]}", theme.BAD)
+                self._say(tr("C'était une {interval}, pas une "
+                             "{given}", interval=INTERVAL_NAMES[q.interval],
+                             given=INTERVAL_NAMES[size]), theme.BAD)
             else:
-                self._say(f"Ce n'est pas une {INTERVAL_NAMES[size]}\nComptez lignes et "
-                          "interlignes, les deux notes comprises", theme.BAD)
+                self._say(tr("Ce n'est pas une {interval}", interval=INTERVAL_NAMES[size]) + "\n"
+                          + tr("Comptez lignes et interlignes, les deux notes comprises"), theme.BAD)
         self.render()
         self._check_end()
 
@@ -681,9 +684,9 @@ class ExerciseScreen(Screen):
             a.play_error()
             written = note.label(naming) if self.config.exact_octave else note.name(naming)
             if self.config.mode == TEMPO:
-                self._say(f"Vous avez écrit un {written} : il fallait un {self._target(q)}", theme.BAD)
+                self._say(tr("Vous avez écrit un {written} : il fallait un {target}", written=written, target=self._target(q)), theme.BAD)
             else:
-                self._say(f"Ceci est un {written}, pas un {self._target(q)}" + self._hint(q), theme.BAD)
+                self._say(tr("Ceci est un {written}, pas un {target}", written=written, target=self._target(q)) + self._hint(q), theme.BAD)
         self.render(force=True)
         self._check_end()
 
@@ -694,12 +697,10 @@ class ExerciseScreen(Screen):
         if self.config.content == EAR:  # la note est cachée : pas d'indice sur la portée
             if pressed is None:
                 return ""
-            way = "haute" if q.note.midi > pressed.midi else "basse"
-            return f"\nLa note à trouver est plus {way}."
-        hint = landmark_hint(q.clef, q.note, app().naming, self.config.octaves)
-        if self.writing:  # en écriture, on sait quelle note placer : on dit où chercher
-            return "\n" + hint.replace("Repère : ", "Partez du ")
-        return "\n" + hint
+            return "\n" + (tr("La note à trouver est plus haute.") if q.note.midi > pressed.midi
+                           else tr("La note à trouver est plus basse."))
+        return "\n" + landmark_hint(q.clef, q.note, app().naming, self.config.octaves,
+                                    writing=self.writing)
 
     def _target(self, q):
         naming = app().naming
@@ -721,7 +722,7 @@ class ExerciseScreen(Screen):
         for ev in ex.update():
             app().play_error()
             name = ev.question.note.name(app().naming)
-            self._say(("Trop tard" if ev.kind == "timeout" else "Note manquée") + f" : c'était un {name}",
+            self._say((tr("Trop tard") if ev.kind == "timeout" else tr("Note manquée")) + " : " + tr("c'était un {note}", note=name),
                       theme.BAD)
         if self.config.mode == TEMPO and not ex.finished:
             self._metronome()
@@ -770,19 +771,19 @@ class ExerciseScreen(Screen):
             remaining = ex.remaining_time()
             self.main_label.text = fmt_clock(remaining)
             if ex.finishing():
-                self.sub_label.text = "Finissez la portée"
+                self.sub_label.text = tr("Finissez la portée")
             self.bar.value = remaining / cfg.duration_s
             self.side_label.text = self._score_text(found, errors)
         elif cfg.mode == COUNT:
             self.main_label.text = f"{found} / {cfg.note_count}"
             self.bar.value = found / cfg.note_count
-            self.side_label.text = f"{fmt_clock(ex.t())}\n{errors} erreur{'s' if errors > 1 else ''}"
+            self.side_label.text = fmt_clock(ex.t()) + "\n" + trn("{n} erreur", "{n} erreurs", errors)
         else:
-            self.main_label.text = f"{found} note{'s' if found > 1 else ''}"
+            self.main_label.text = trn("{n} note", "{n} notes", found)
             left = ex.note_time_left()
             self.bar.value = left if left is not None else 0
             self.bar.color = theme.BAD if (left or 0) < 0.3 else theme.ACCENT
-            self.side_label.text = f"{ex.bpm} bpm\n{cfg.beats_per_note} temps / note"
+            self.side_label.text = f"{ex.bpm} bpm\n" + tr("{n} temps / note", n=cfg.beats_per_note)
             self.lives.dots = [
                 ((theme.BAD if i < ex.lives else theme.PAPER), theme.BAD, "")
                 for i in range(cfg.max_errors)
@@ -790,8 +791,8 @@ class ExerciseScreen(Screen):
 
     @staticmethod
     def _score_text(found, errors):
-        good = f"[color={theme.markup(theme.GOOD)}]" + str(found) + " juste" + ("s" if found > 1 else "") + "[/color]"
-        bad = f"[color={theme.markup(theme.BAD)}]" + str(errors) + " erreur" + ("s" if errors > 1 else "") + "[/color]"
+        good = f"[color={theme.markup(theme.GOOD)}]" + trn("{n} juste", "{n} justes", found) + "[/color]"
+        bad = f"[color={theme.markup(theme.BAD)}]" + trn("{n} erreur", "{n} erreurs", errors) + "[/color]"
         return f"{good}\n{bad}"
 
     def _item(self, q, x, alpha=1.0, accidental=None):
@@ -927,10 +928,10 @@ class ExerciseScreen(Screen):
             self._abandon()
             return
         ex.pause()
-        confirm("Pause", "L'exercice est en pause.", [
-            ("Reprendre", self._resume, True, "play"),
-            ("Terminer et enregistrer", self._end_now, False, "check"),
-            ("Abandonner sans enregistrer", self._abandon, False, "leave"),
+        confirm(tr("Pause"), tr("L'exercice est en pause."), [
+            (tr("Reprendre"), self._resume, True, "play"),
+            (tr("Terminer et enregistrer"), self._end_now, False, "check"),
+            (tr("Abandonner sans enregistrer"), self._abandon, False, "leave"),
         ])
 
     def _resume(self):

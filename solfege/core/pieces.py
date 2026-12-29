@@ -11,15 +11,17 @@ from datetime import date
 from fractions import Fraction
 from typing import Optional
 
+from .i18n import Table
+from .library import with_title
 from .musicxml import Part, Score
 from .playback import Timeline
 from .practice import GOOD, HARD, due_date, next_interval
 
 LEFT, RIGHT, BOTH = "left", "right", "both"
-HAND_TITLES = {LEFT: "Main gauche", RIGHT: "Main droite", BOTH: "Mains ensemble"}
-HAND_SHORT = {LEFT: "Gauche", RIGHT: "Droite", BOTH: "Ensemble"}  # onglets
+HAND_TITLES = Table({LEFT: "Main gauche", RIGHT: "Main droite", BOTH: "Mains ensemble"})
+HAND_SHORT = Table({LEFT: "Gauche", RIGHT: "Droite", BOTH: "Ensemble"})  # onglets
 NEW, LEARNING, AT_TEMPO = 0, 1, 2
-STATUS_TITLES = {NEW: "À commencer", LEARNING: "En cours", AT_TEMPO: "Au tempo"}
+STATUS_TITLES = Table({NEW: "À commencer", LEARNING: "En cours", AT_TEMPO: "Au tempo"})
 DEFAULT_TEMPO = 90
 START_RATIO = 0.6  # tempo proposé au début : 60 % du tempo visé
 
@@ -224,15 +226,15 @@ class Notebook:
     # ------------------------------------------------------------- morceaux
     def pieces(self) -> list[dict]:
         rows = self.db.execute(
-            "SELECT p.*, s.title FROM pieces p JOIN scores s ON s.id = p.score_id "
+            "SELECT p.*, s.title, s.origin FROM pieces p JOIN scores s ON s.id = p.score_id "
             "ORDER BY p.created_at DESC, p.score_id DESC")
-        return [dict(r) for r in rows]
+        return [with_title(r) for r in rows]
 
     def piece(self, score_id: int) -> Optional[dict]:
         row = self.db.execute(
-            "SELECT p.*, s.title FROM pieces p JOIN scores s ON s.id = p.score_id "
+            "SELECT p.*, s.title, s.origin FROM pieces p JOIN scores s ON s.id = p.score_id "
             "WHERE p.score_id = ?", (score_id,)).fetchone()
-        return dict(row) if row else None
+        return with_title(row) if row else None
 
     def create(self, score_id: int, measures: int, size: int, target: int):
         """Crée le carnet, ou refait le découpage (l'avancement repart alors de zéro)."""

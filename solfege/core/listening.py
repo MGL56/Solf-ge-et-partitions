@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from statistics import median
 from typing import Optional
 
+from .i18n import tr, trn
 from .musicxml import Score
 
 GOOD, EARLY, LATE, MISSED = "good", "early", "late", "missed"
@@ -109,13 +110,17 @@ class PlayJudge:
     def summary(self) -> str:
         """Bilan en une phrase."""
         good = self.count(GOOD)
-        parts = [f"{good} / {len(self.notes)} note{'s' if good > 1 else ''} "
-                 f"juste{'s' if good > 1 else ''}"]
-        for n, text in ((self.count(EARLY), "en avance"), (self.count(LATE), "en retard"),
-                        (self.count(MISSED), "non entendue"), (self.extra, "en trop")):
-            if n:
-                plural = "s" if n > 1 and text == "non entendue" else ""
-                parts.append(f"{n} {text}{plural}")
+        early, late, missed = (self.count(r) for r in (EARLY, LATE, MISSED))
+        parts = [trn("{n} / {total} note juste", "{n} / {total} notes justes", good,
+                     total=len(self.notes))]
+        if early:
+            parts.append(tr("{n} en avance", n=early))
+        if late:
+            parts.append(tr("{n} en retard", n=late))
+        if missed:
+            parts.append(trn("{n} non entendue", "{n} non entendues", missed))
+        if self.extra:
+            parts.append(tr("{n} en trop", n=self.extra))
         return " · ".join(parts)
 
     def next_delay(self, delay: float) -> float:

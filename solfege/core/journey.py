@@ -19,6 +19,7 @@ from typing import Iterable, Optional
 
 from . import levels, theory
 from .exercise import READ, SCROLL, TIMED
+from .i18n import tr
 from .levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE, SPEED, GoalState
 from .mastery import SPEED_TARGETS
 from .notes import BASS, TREBLE
@@ -171,13 +172,13 @@ class Journey:
         redo = data["redo"].get(goal.id)
         if redo and not test:
             params.update(focus=redo, count=REDO_NOTES)
-            detail = "Un exercice court sur les notes ratées la dernière fois."
+            detail = tr("Un exercice court sur les notes ratées la dernière fois.")
         elif test:
-            detail = "Toutes les notes de l'objectif, en une fois."
+            detail = tr("Toutes les notes de l'objectif, en une fois.")
         elif last == 0:
             detail = goal.hint
         else:
-            detail = f"Étape {level + 1} sur {last + 1} : {track.levels[level].title}"
+            detail = tr("Étape {level} sur {last} : {title}", level=level + 1, last=last + 1, title=track.levels[level].title)
         return Action(NOTES, goal.id, goal.title, detail, params)
 
     def _level(self, goal, track, unlocked: dict, data: dict) -> int:
@@ -202,12 +203,12 @@ class Journey:
         params = {"mode": goal.mode, "clefs": list(goal.clefs), "octaves": goal.octaves,
                   "landmarks": goal.landmarks}
         if goal.mode == TIMED:
-            detail = f"Chrono · objectif {goal.total} notes par minute"
+            detail = tr("Chrono · objectif {total} notes par minute", total=goal.total)
         elif goal.mode == SCROLL:
             params["npm"] = npm = self._scroll_speed(goal)
-            detail = f"{npm} notes par minute · objectif {goal.total}"
+            detail = tr("{npm} notes par minute · objectif {total}", npm=npm, total=goal.total)
         else:
-            detail = f"Trois vies · objectif {goal.total} notes"
+            detail = tr("Trois vies · objectif {total} notes", total=goal.total)
         if goal.mode in SPEED_S:
             params["seconds"] = SPEED_S[goal.mode]
         return Action(SPEED, goal.id, goal.title, detail, params)
@@ -231,14 +232,14 @@ class Journey:
     def _speed_outcome(self, goal) -> Outcome:
         state = self._goals[goal.id]
         if state.done:
-            return Outcome(goal.id, FAST, f"{state.text}. Vous passez à la suite.",
-                           title="Objectif atteint")
+            return Outcome(goal.id, FAST, tr("{result}. Vous passez à la suite.", result=state.text),
+                           title=tr("Objectif atteint"))
         if goal.mode == SCROLL:
-            text = f"Prochaine vitesse : {self._scroll_speed(goal)} notes par minute."
+            text = tr("Prochaine vitesse : {npm} notes par minute.", npm=self._scroll_speed(goal))
         else:
-            text = "Recommencez pour vous rapprocher de l'objectif."
+            text = tr("Recommencez pour vous rapprocher de l'objectif.")
         return Outcome(goal.id, STEADY if state.share >= 0.6 else SHAKY,
-                       f"Votre meilleur résultat : {state.text}. {text}", title="Pas encore")
+                       tr("Votre meilleur résultat : {result}.", result=state.text) + f" {text}", title=tr("Pas encore"))
 
     # ---------------------------------------------------------------- piano
     def _piece(self, state: GoalState) -> Action:
@@ -251,7 +252,7 @@ class Journey:
             track = next_track([t for t in tracks
                                 if t["status"] != AT_TEMPO or is_due(t, self.today)], self.today)
         if track is None:
-            return Action(CHOOSE, goal.id, goal.title, "Choisissez d'abord un morceau à apprendre.",
+            return Action(CHOOSE, goal.id, goal.title, tr("Choisissez d'abord un morceau à apprendre."),
                           {"level": goal.level})
         return self.passage(track, goal.id)
 
@@ -295,10 +296,10 @@ class Journey:
     @staticmethod
     def _after_redo(goal, verdict: str, data: dict) -> Outcome:
         if verdict == SHAKY:
-            return Outcome(goal.id, verdict, "Encore un petit exercice sur ces notes avant de "
-                                             "continuer.")
+            return Outcome(goal.id, verdict, tr("Encore un petit exercice sur ces notes avant de "
+                                                "continuer."))
         data["redo"].pop(goal.id, None)
-        return Outcome(goal.id, verdict, "Ces notes reviennent : vous reprenez le parcours.")
+        return Outcome(goal.id, verdict, tr("Ces notes reviennent : vous reprenez le parcours."))
 
     def _after_step(self, goal, config: dict, task: str, verdict: str, summary, data: dict) -> Outcome:
         name, octaves, level = config["path"], config["octaves"], config["level"]
@@ -312,22 +313,23 @@ class Journey:
                 unlocked[name] = level + 1
                 self.storage.set(progress_key(task, octaves), unlocked)
             if level > expected:
-                return Outcome(goal.id, verdict, "Test réussi : vous passez directement à la suite.")
+                return Outcome(goal.id, verdict, tr("Test réussi : vous passez directement à la suite."))
             # La dernière étape réunit toutes les notes : elle n'est jamais sautée.
             if not goal.id.startswith("landmarks") and level + 2 < len(track.levels):
                 data["ahead"][key] = level + 2
                 data["skips"] = [*data["skips"], self.today.isoformat()][-50:]
-                return Outcome(goal.id, verdict, f"Vous sautez une étape : les notes de « "
-                               f"{track.levels[level + 1].title} » arriveront avec les suivantes.",
+                return Outcome(goal.id, verdict, tr(
+                    "Vous sautez une étape : les notes de « {title} » arriveront avec les "
+                    "suivantes.", title=track.levels[level + 1].title),
                                skipped=True)
-            return Outcome(goal.id, verdict, "Étape acquise en une seule fois.")
+            return Outcome(goal.id, verdict, tr("Étape acquise en une seule fois."))
         if level > expected:
-            return Outcome(goal.id, verdict, "Pas encore : le parcours reprend étape par étape.")
+            return Outcome(goal.id, verdict, tr("Pas encore : le parcours reprend étape par étape."))
         if verdict == STEADY:
             if unlocked.get(name, 0) > level:
-                return Outcome(goal.id, verdict, "Étape acquise.")
-            return Outcome(goal.id, verdict, "C'est juste. Refaites l'étape pour répondre sans "
-                                             "hésiter.")
+                return Outcome(goal.id, verdict, tr("Étape acquise."))
+            return Outcome(goal.id, verdict, tr("C'est juste. Refaites l'étape pour répondre sans "
+                                                "hésiter."))
         data["ahead"].pop(key, None)  # trop vite : on revient à l'étape sautée
         if task == READ:
             missed: dict[tuple, int] = {}
@@ -336,8 +338,8 @@ class Journey:
                     note = q.clef, q.note.step
                     missed[note] = missed.get(note, 0) + 1
             data["redo"][goal.id] = [list(n) for n in sorted(missed, key=lambda n: -missed[n])[:MAX_REDO]]
-            return Outcome(goal.id, verdict, "Un exercice court sur les notes ratées vient d'abord.")
-        return Outcome(goal.id, verdict, "Refaites l'étape à votre rythme, la justesse d'abord.")
+            return Outcome(goal.id, verdict, tr("Un exercice court sur les notes ratées vient d'abord."))
+        return Outcome(goal.id, verdict, tr("Refaites l'étape à votre rythme, la justesse d'abord."))
 
     # ------------------------------------------------------- séance du jour
     def session(self, subject: str, count: int) -> list[Action]:

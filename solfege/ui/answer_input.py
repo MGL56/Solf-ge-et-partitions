@@ -7,31 +7,32 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
 from ..core.exercise import CHORDS, EAR, INTERVALS, NOTES
+from ..core.i18n import Table, tr
 from ..platform.note_input import MIC, MIDI, SCREEN
 from . import theme
 from .practice import modal
 from .screens.base import label
 from .widgets import Segmented, app, primary, secondary
 
-TITLES = {SCREEN: "Écran", MIC: "Micro", MIDI: "Câble MIDI"}
+TITLES = Table({SCREEN: "Écran", MIC: "Micro", MIDI: "Câble MIDI"})
 ICONS = {SCREEN: "phone", MIC: "mic", MIDI: "cable"}
-SUMMARY = {SCREEN: "Pour l'instant, vous répondez sur le clavier de l'écran.",
+SUMMARY = Table({SCREEN: "Pour l'instant, vous répondez sur le clavier de l'écran.",
            MIC: "Le micro écoute votre piano.",
-           MIDI: "Votre piano répond par le câble MIDI."}
-HELP = {
+           MIDI: "Votre piano répond par le câble MIDI."})
+HELP = Table({
     SCREEN: "On répond sur le clavier de l'écran.",
     MIDI: "Branchez un clavier MIDI (câble USB-OTG) : les notes jouées répondent, y compris "
           "en lecture rythmique. Le son de l'appli est coupé, votre clavier sonne déjà.",
     MIC: "Posez le téléphone près du piano, dans un endroit calme : la note jouée est reconnue "
          "au son. Pas pour l'oreille ni le rythme.",
-}
-MIC_HELP = {
+})
+MIC_HELP = Table({
     EAR: "Pas de micro à l'oreille : il entendrait la note jouée par l'appli. Répondez à l'écran.",
     INTERVALS: "Jouez les deux notes à la hauteur écrite, ensemble ou l'une après l'autre. Le "
                "micro ne signale pas les fausses notes.",
     CHORDS: "Jouez les notes à la hauteur écrite, ensemble ou l'une après l'autre. Le micro ne "
             "signale pas les fausses notes.",
-}
+})
 
 
 def source_help(source, content=NOTES):
@@ -67,14 +68,14 @@ class InputChoice(BoxLayout):
 
 def ask_input(on_close=None):
     """Fenêtre « Répondre avec », avec l'essai du micro ou du clavier."""
-    view, card = modal("Répondre avec")
+    view, card = modal(tr("Répondre avec"))
 
     def test():
         view.dismiss()
         app().go("input_test")
 
     card.add_widget(InputChoice())
-    card.add_widget(secondary("Tester le micro ou le clavier MIDI", test, icon="connect"))
+    card.add_widget(secondary(tr("Tester le micro ou le clavier MIDI"), test, icon="connect"))
     card.add_widget(primary("OK", view.dismiss))
     if on_close:
         view.bind(on_dismiss=lambda *_: on_close())

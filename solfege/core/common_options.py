@@ -6,6 +6,7 @@ Ils se règlent une fois, depuis la liste des exercices, et valent pour tous. Le
 from __future__ import annotations
 
 from .exercise import EAR, MODES, NOTES, READ, SCROLL, WRITE, CONTENT_TITLES, ExerciseConfig
+from .i18n import tr
 from .keys import key_short_name
 
 KEY = "config_common"
@@ -74,20 +75,20 @@ def changed(cfg: ExerciseConfig) -> list[str]:
     base = ExerciseConfig()
     out = []
     if cfg.task == READ and cfg.score_id:  # partition : ses notes et son armure à elle
-        out.append("D'une partition")
+        out.append(tr("D'une partition"))
     elif cfg.task == READ:
         if cfg.content != base.content:
             out.append(CONTENT_TITLES[cfg.content])
         if cfg.content == EAR and cfg.reference:
-            out.append("Note de référence")
+            out.append(tr("Note de référence"))
         if cfg.content == NOTES and cfg.melodic:
-            out.append("Groupes de notes")
+            out.append(tr("Groupes de notes"))
         if cfg.key:
             out.append(key_short_name(cfg.key).split(" · ")[0])
         if cfg.content in (NOTES, EAR) and cfg.accidentals:
-            out.append("Altérations")
+            out.append(tr("Altérations"))
     if cfg.mode != SCROLL and cfg.page_size != base.page_size:
-        out.append(f"{cfg.page_size} notes par page")
+        out.append(tr("{page_size} notes par page", page_size=cfg.page_size))
     if cfg.adaptive and not cfg.score_id:
-        out.append("Points faibles")
+        out.append(tr("Points faibles"))
     return out

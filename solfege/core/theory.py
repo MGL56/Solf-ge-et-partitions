@@ -14,7 +14,8 @@ from fractions import Fraction
 from typing import Callable, Optional
 
 from .exercise import CHORDS, COUNT, INTERVAL_NAMES, INTERVALS
-from .keys import FLAT_ORDER, SHARP_ORDER, displayed_accidentals, key_alters
+from .i18n import N_, Table, note_names, ordinal, tr, translated, trn, upper_first
+from .keys import FLAT_ORDER, SHARP_ORDER, displayed_accidentals, key_alters, signs_text
 from .notes import BASS, LETTERS, TREBLE, Note, note_at
 from .rhythm import Figure
 from .scales import key_of
@@ -24,8 +25,6 @@ PASS_MARK = 4  # bonnes réponses pour que la leçon soit acquise
 PROGRESS_KEY = "theory"
 THEORY = "theory"  # mode des séances enregistrées
 
-_TOKEN = re.compile(r"\{([A-G][#b]?\d?)\}")
-
 
 def _note(text: str) -> Note:
     return Note.parse(text if text[-1].isdigit() else text + "4")
@@ -34,13 +33,8 @@ def _note(text: str) -> Note:
 def fill(text: str, naming: str = "latin") -> str:
     """Remplace ``{F#}`` par le nom de la note, ``{F#4}`` par le nom et l'octave. Les signes
     doubles (« : », « ? », guillemets) restent sur la ligne du mot voisin."""
-    def name(match):
-        token = match.group(1)
-        note = _note(token)
-        return note.label(naming) if token[-1].isdigit() else note.name(naming)
-
     text = re.sub(r" (?=[:?!;»])|(?<=«) ", "\u00A0", text)
-    return _TOKEN.sub(name, text)
+    return note_names(text, naming)
 
 
 def token(note: Note, octave: bool = False) -> str:
@@ -50,17 +44,20 @@ def token(note: Note, octave: bool = False) -> str:
 
 
 # ------------------------------------------------------------------ figures
+@translated("text")
 @dataclass(frozen=True)
 class Text:
     text: str
 
 
+@translated("text")
 @dataclass(frozen=True)
 class Tip:
     """Astuce ou remarque, mise en retrait."""
     text: str
 
 
+@translated("labels")
 @dataclass(frozen=True)
 class Staff:
     """Portée. ``notes`` : une chaîne par colonne, ``"C4"`` ou ``"C4 E4 G4"`` (superposées).
@@ -150,22 +147,25 @@ class Rhythm:
             for b in range(self.beats):
                 out.append((Fraction(m * self.beats + b), str(b + 1)))
                 if half:
-                    out.append((m * self.beats + b + Fraction(1, 2), "et"))
+                    out.append((m * self.beats + b + Fraction(1, 2), tr("et")))
         return out
 
 
+@translated("rows")
 @dataclass(frozen=True)
 class Signs:
     """Tableau de signes : (caractères Bravura, nom, explication)."""
     rows: tuple[tuple[str, str, str], ...]
 
 
+@translated("title")
 @dataclass(frozen=True)
 class Part:
     title: str
     blocks: tuple
 
 
+@translated("title")
 @dataclass(frozen=True)
 class Practice:
     """Exercice de l'appli conseillé après la leçon."""
@@ -193,6 +193,7 @@ class Question:
         return token(self.key) if self.key else self.choices[self.answer]
 
 
+@translated("title", "summary")
 @dataclass(frozen=True)
 class Lesson:
     id: str
@@ -214,6 +215,7 @@ class Lesson:
         return picked
 
 
+@translated("title")
 @dataclass(frozen=True)
 class Chapter:
     title: str
@@ -222,17 +224,19 @@ class Chapter:
 
 # ---------------------------------------------------------------- questions
 def ask(rng, prompt, right, wrong, explain="", figure=None, sounds=(), count=4) -> Question:
-    """Question à choix : la bonne réponse et des mauvaises tirées dans ``wrong``."""
-    others = [w for w in dict.fromkeys(wrong) if w != right]
+    """Question à choix : la bonne réponse et des mauvaises tirées dans ``wrong``. Les textes fixes
+    sont traduits ici."""
+    right = tr(right)
+    others = [w for w in dict.fromkeys(map(tr, wrong)) if w != right]
     choices = [right, *rng.sample(others, min(count - 1, len(others)))]
     rng.shuffle(choices)
-    return Question(prompt, tuple(choices), choices.index(right), figure=figure,
-                    sounds=tuple(sounds), explain=explain)
+    return Question(tr(prompt), tuple(choices), choices.index(right), figure=figure,
+                    sounds=tuple(sounds), explain=tr(explain))
 
 
-def press(name, explain="", prompt="Touchez le {} sur le clavier.") -> Question:
+def press(name, explain="", prompt=N_("Touchez le {note} sur le clavier.")) -> Question:
     note = _note(name)
-    return Question(prompt.format(token(note)), key=note, explain=explain)
+    return Question(tr(prompt, note=token(note)), key=note, explain=tr(explain))
 
 
 ALL_NAMES = ["{" + letter + "}" for letter in LETTERS]
@@ -241,12 +245,14 @@ ALL_NAMES = ["{" + letter + "}" for letter in LETTERS]
 def _name_note(rng, clef, position, octave=False) -> Question:
     note = note_at(clef, position)
     near = [Note(note.step + d) for d in (-3, -2, -1, 1, 2, 3)]
-    where = ("sur la {} ligne", "dans l'interligne au-dessus de la {} ligne")[position % 2]
-    rank = ("1re", "2e", "3e", "4e", "5e")
-    if 0 <= position <= 8:
-        explain = f"C'est un {token(note, octave)}, {where.format(rank[position // 2])} en partant du bas."
+    values = dict(note=token(note, octave), nth=ordinal(position // 2 + 1, feminine=True))
+    if not 0 <= position <= 8:
+        explain = tr("C'est un {note} : comptez les notes depuis la ligne la plus proche.", **values)
+    elif position % 2:
+        explain = tr("C'est un {note}, dans l'interligne au-dessus de la {nth} ligne en partant du "
+                     "bas.", **values)
     else:
-        explain = f"C'est un {token(note, octave)} : comptez les notes depuis la ligne la plus proche."
+        explain = tr("C'est un {note}, sur la {nth} ligne en partant du bas.", **values)
     return ask(rng, "Quelle est cette note ?", token(note, octave),
                [token(n, octave) for n in near], explain,
                Staff((f"{clef}:{LETTERS[note.letter]}{note.octave}",), clef, ("",)))
@@ -254,17 +260,17 @@ def _name_note(rng, clef, position, octave=False) -> Question:
 
 # --------------------------------------------- chapitre 1 : le clavier et la portée
 def _q_keyboard(rng):
-    where = {"C": "juste à gauche d'un groupe de deux touches noires",
+    where = Table({"C": "juste à gauche d'un groupe de deux touches noires",
              "D": "entre les deux touches noires du groupe de deux",
              "E": "juste à droite d'un groupe de deux touches noires",
              "F": "juste à gauche d'un groupe de trois touches noires",
              "G": "entre la 1re et la 2e touche noire du groupe de trois",
              "A": "entre la 2e et la 3e touche noire du groupe de trois",
-             "B": "juste à droite d'un groupe de trois touches noires"}
-    out = [press(n, f"Le {{{n}}} est {where[n]}.") for n in rng.sample(LETTERS, 4)]
+             "B": "juste à droite d'un groupe de trois touches noires"})
+    out = [press(n, tr("Le {note} est {where}.", note=f"{{{n}}}", where=where[n])) for n in rng.sample(LETTERS, 4)]
     for n in rng.sample(LETTERS, 3):
         out.append(ask(rng, "Quel est le nom de la touche marquée ?", f"{{{n}}}", ALL_NAMES,
-                       f"C'est un {{{n}}} : il est {where[n]}.",
+                       tr("C'est un {note} : il est {where}.", note=f"{{{n}}}", where=where[n]),
                        Keys("C4", "B4", ((n + "4", "?"),), listen=False)))
     out.append(ask(rng, "Écoutez les deux notes. La seconde est…", "plus aiguë", ["plus grave"],
                    "Vers la droite du clavier, les sons deviennent plus aigus.",
@@ -413,8 +419,9 @@ LENGTHS = ["4 temps", "3 temps", "2 temps", "1 temps", "un demi-temps"]
 
 
 def _q_pulse(rng):
-    out = [ask(rng, f"Dans une mesure à {n}/4, combien de noires peut-on placer ?", str(n),
-               ["2", "3", "4", "6"], f"Le chiffre du haut donne le nombre de temps : {n}.")
+    out = [ask(rng, tr("Dans une mesure à {n}/4, combien de noires peut-on placer ?", n=n), str(n),
+               ["2", "3", "4", "6"], 
+                   tr("Le chiffre du haut donne le nombre de temps : {n}.", n=n))
            for n in (2, 3, 4)]
     out += [ask(rng, "Dans le chiffrage, que dit le chiffre du haut ?",
                 "Le nombre de temps par mesure",
@@ -440,7 +447,7 @@ def _q_values(rng):
     out = []
     for char, name, length in FIGURES:
         out.append(ask(rng, "Combien de temps dure cette note, à 4/4 ?", length, LENGTHS,
-                       f"{name} dure {length}.", Signs(((char, "", ""),))))
+                       tr("{name} dure {length}.", name=tr(name), length=tr(length)), Signs(((char, "", ""),))))
     for text, right in rng.sample(_MISSING, 2):
         out.append(ask(rng, "Il manque une note à la fin de cette mesure à 4 temps. Laquelle ?",
                        right, [f[1] for f in FIGURES],
@@ -455,7 +462,7 @@ def _q_rests(rng):
     out = []
     for char, name, length in RESTS:
         out.append(ask(rng, "Combien de temps dure ce silence, à 4/4 ?", length, LENGTHS,
-                       f"{name} dure {length}.", Signs(((char, "", ""),))))
+                       tr("{name} dure {length}.", name=tr(name), length=tr(length)), Signs(((char, "", ""),))))
     out.append(ask(rng, "Quel silence dure autant qu'une noire ?", "Le soupir",
                    ["La pause", "La demi-pause", "Le demi-soupir"],
                    "Noire et soupir durent 1 temps."))
@@ -491,7 +498,7 @@ def _q_dots(rng):
 
 def _q_meters(rng):
     out = [ask(rng, "Quel est le chiffrage de cette mesure ?", f"{beats}/4", ["2/4", "3/4", "4/4"],
-               f"Il y a {beats} temps dans la mesure.",
+               tr("Il y a {n} temps dans la mesure.", n=beats),
                Rhythm(text, beats, signature=False, counts=False))
            for text, beats in rng.sample([("1 1 1", 3), ("2 1", 3), ("1 .5 .5", 2), ("2 1 1", 4),
                                           ("1 1", 2), ("1 .5 .5 1", 3), ("2 2", 4)], 3)]
@@ -614,13 +621,14 @@ def _q_accidentals(rng):
     for low, high, half in rng.sample([("E", "F", True), ("C", "D", False), ("B", "C", True),
                                        ("F", "G", False), ("A", "B", False)], 2):
         top = Note(_note(low).step + 1)
-        out.append(ask(rng, f"Quelle distance y a-t-il entre {{{low}}} et le {{{high}}} qui suit ?",
+        out.append(ask(rng, tr("Quelle distance y a-t-il entre {low} et le {high} qui suit ?",
+                               low=f"{{{low}}}", high=f"{{{high}}}"),
                        "Un demi-ton" if half else "Un ton", ["Un demi-ton", "Un ton"],
                        "Aucune touche noire entre les deux : c'est un demi-ton." if half
                        else "Il y a une touche noire entre les deux : c'est un ton.",
                        Keys("C4", "C5", ((low + "4", None), (f"{high}{top.octave}", None)))))
     sharp, flat = rng.choice([("{F#}", "{Gb}"), ("{C#}", "{Db}"), ("{G#}", "{Ab}"), ("{A#}", "{Bb}")])
-    out.append(ask(rng, f"Quel autre nom porte la touche {sharp} ?", flat,
+    out.append(ask(rng, tr("Quel autre nom porte la touche {note} ?", note=sharp), flat,
                    ["{Gb}", "{Db}", "{Ab}", "{Bb}"],
                    "Une touche noire est le dièse de la blanche de gauche et le bémol de celle de "
                    "droite."))
@@ -651,9 +659,11 @@ def _q_major(rng):
         names = [token(n) for n in scale]
         shown = " ".join("?" if k == i else n for k, n in enumerate(names))
         near = [token(Note(scale[i].step + d, a)) for d, a in ((0, 0), (1, 0), (-1, 0))]
-        rule = ("un demi-ton" if i in (2, 6) else "un ton")
-        out.append(ask(rng, f"Quelle note manque dans la gamme de {names[0]} majeur ?\n{shown}",
-                       names[i], near, f"Du {names[i]} au {names[i + 1]}, il y a {rule}."))
+        prompt = tr("Quelle note manque dans la gamme de {note} majeur ?", note=names[0])
+        ends = dict(low=names[i], high=names[i + 1])
+        out.append(ask(rng, f"{prompt}\n{shown}", names[i], near,
+                       tr("Du {low} au {high}, il y a un demi-ton.", **ends) if i in (2, 6)
+                       else tr("Du {low} au {high}, il y a un ton.", **ends)))
     out.append(ask(rng, "Où se trouvent les demi-tons de la gamme majeure ?",
                    "Entre 3 et 4, et entre 7 et 8",
                    ["Entre 1 et 2, et entre 5 et 6", "Entre 2 et 3, et entre 6 et 7"],
@@ -662,15 +672,20 @@ def _q_major(rng):
                    "{C} majeur", ["{G} majeur", "{F} majeur", "{A} majeur"],
                    "Les demi-tons {E}-{F} et {B}-{C} tombent juste aux bons endroits."))
     out.append(press("F#", "Il faut un ton entre la 6e et la 7e note : {E} puis {F#}.",
-                     "Touchez la 7e note de la gamme de {{G}} majeur."))
+                     "Touchez la 7e note de la gamme de {G} majeur."))
     return out
 
 
 def _count(fifths: int) -> str:
-    n = abs(fifths)
-    if not n:
-        return "Aucun signe"
-    return f"{n} {'dièse' if fifths > 0 else 'bémol'}{'s' if n > 1 else ''}"
+    return signs_text(fifths) if fifths else tr("Aucun signe")
+
+
+def _major(note: str) -> str:
+    return tr("{note} majeur", note=f"{{{note}}}")
+
+
+def _minor(note: str) -> str:
+    return tr("{note} mineur", note=f"{{{note}}}")
 
 
 def _q_signature(rng):
@@ -681,12 +696,13 @@ def _q_signature(rng):
                "Un seul bémol : c'est {F} majeur, à retenir." if fifths == -1 else
                "C'est le nom de l'avant-dernier bémol.")
         out.append(ask(rng, "Quelle tonalité majeure a cette armure ?",
-                       f"{{{MAJOR_TONICS[fifths]}}} majeur",
-                       [f"{{{MAJOR_TONICS[k]}}} majeur" for k in MAJOR_TONICS],
-                       f"{_count(fifths)}. {why}", Staff((), TREBLE, (), fifths)))
+                       _major(MAJOR_TONICS[fifths]),
+                       [_major(MAJOR_TONICS[k]) for k in MAJOR_TONICS],
+                       f"{_count(fifths)}. {tr(why)}", Staff((), TREBLE, (), fifths)))
     n = rng.choice([1, 2, 3])
     order = [token(Note(28 + s)) for s in SHARP_ORDER]
-    out.append(ask(rng, f"Avec {_count(n)} à la clé, {'lequel est-ce' if n == 1 else 'lesquels'} ?", " ".join(order[:n]),
+    out.append(ask(rng, trn("Avec {n} dièse à la clé, lequel est-ce ?",
+                             "Avec {n} dièses à la clé, lesquels ?", n), " ".join(order[:n]),
                    [" ".join(order[1:n + 1]), " ".join(order[2:n + 2]),
                     " ".join([order[0], *order[2:n + 1]])],
                    "Les dièses arrivent toujours dans le même ordre, en commençant par {F}."))
@@ -709,9 +725,10 @@ def natural_minor(fifths: int) -> list[Note]:
 def _q_minor(rng):
     out = []
     for fifths in rng.sample([0, 1, -1, 2, -2], 3):
-        out.append(ask(rng, f"Quelle est la relative mineure de {{{MAJOR_TONICS[fifths]}}} majeur ?",
-                       f"{{{MINOR_TONICS[fifths]}}} mineur",
-                       [f"{{{MINOR_TONICS[k]}}} mineur" for k in MINOR_TONICS],
+        out.append(ask(rng, tr("Quelle est la relative mineure de {note} majeur ?",
+                               note=f"{{{MAJOR_TONICS[fifths]}}}"),
+                       _minor(MINOR_TONICS[fifths]),
+                       [_minor(MINOR_TONICS[k]) for k in MINOR_TONICS],
                        "Descendez de trois demi-tons depuis la tonique majeure."))
     major = tuple((n.midi,) for n in major_scale(0))
     # Même tonique : seule la couleur change.
@@ -828,15 +845,16 @@ def _q_intervals(rng):
     for size in rng.sample(range(2, 9), 4):
         low = Note(28 + rng.randrange(0, 5))
         high = Note(low.step + size - 1)
-        out.append(ask(rng, "Quel est cet intervalle ?", INTERVAL_NAMES[size].capitalize(),
-                       [INTERVAL_NAMES[s].capitalize() for s in range(max(2, size - 2), size + 3)
+        out.append(ask(rng, "Quel est cet intervalle ?", upper_first(INTERVAL_NAMES[size]),
+                       [upper_first(INTERVAL_NAMES[s]) for s in range(max(2, size - 2), size + 3)
                         if s in INTERVAL_NAMES],
-                       f"De {token(low)} à {token(high)}, on compte {size} notes, départ compris.",
+                       tr("De {low} à {high}, on compte {n} notes, départ compris.",
+                          low=token(low), high=token(high), n=size),
                        Staff((f"{LETTERS[low.letter]}{low.octave} {LETTERS[high.letter]}{high.octave}",),
                              TREBLE, ("",))))
     name = rng.choice(["C", "D", "F", "G"])
     fifth = Note(_note(name).step + 4)
-    out.append(ask(rng, f"Quelle note est une quinte au-dessus de {{{name}}} ?", token(fifth),
+    out.append(ask(rng, tr("Quelle note est une quinte au-dessus de {note} ?", note=f"{{{name}}}"), token(fifth),
                    ALL_NAMES, "Comptez cinq notes, celle de départ comprise."))
     for sounds, right in ((((60,), (62,)), "Une seconde"), (((60,), (72,)), "Une octave")):
         out.append(ask(rng, "Écoutez. Quel est cet intervalle ?", right,
@@ -861,12 +879,13 @@ def _names(text: str) -> str:
 def _q_triads(rng):
     out = []
     for root in rng.sample("CDEFGA", 2):
-        kind = "majeur" if root in MAJOR_TRIADS else "mineur"
+        why = (tr("Les notes sont empilées de ligne en ligne : la plus basse donne son nom.") + " "
+               + (tr("C'est un accord de {note} majeur.", note=f"{{{root}}}") if root in MAJOR_TRIADS
+                  else tr("C'est un accord de {note} mineur.", note=f"{{{root}}}")))
         out.append(ask(rng, "Quelle est la fondamentale de cet accord ?", f"{{{root}}}", ALL_NAMES,
-                       f"Les notes sont empilées de ligne en ligne : la plus basse donne son nom. "
-                       f"C'est un accord de {{{root}}} {kind}.", Staff((_triad(root),), TREBLE, ("",))))
+                       why, Staff((_triad(root),), TREBLE, ("",))))
     root = rng.choice(MAJOR_TRIADS)
-    out.append(ask(rng, f"Quelles notes forment l'accord de {{{root}}} majeur ?",
+    out.append(ask(rng, tr("Quelles notes forment l'accord de {note} majeur ?", note=f"{{{root}}}"),
                    _names(_triad(root)), [_names(_triad(r)) for r in "CDEFGA"],
                    "Une note sur deux à partir de la fondamentale."))
     for sounds, right in ((((60, 64, 67),), "Majeur"), (((60, 63, 67),), "Mineur"),
@@ -877,16 +896,17 @@ def _q_triads(rng):
     out.append(ask(rng, "Combien de demi-tons entre la fondamentale et la tierce d'un accord majeur ?",
                    "4", ["2", "3", "5"], "4 demi-tons en majeur, 3 en mineur."))
     out.append(press("E", "{C}, {E}, {G} : la note du milieu est {E}.",
-                     "Touchez la note du milieu de l'accord de {{C}} majeur."))
+                     "Touchez la note du milieu de l'accord de {C} majeur."))
     return out
 
 
 def _q_harmony(rng):
     inversions = [("E4 G4 C5", "C"), ("G4 C5 E5", "C"), ("A4 C5 F5", "F"), ("C4 F4 A4", "F"),
                   ("D4 G4 B4", "G"), ("B3 D4 G4", "G")]
-    out = [ask(rng, "Quel est cet accord renversé ?", f"{{{root}}} majeur",
+    out = [ask(rng, "Quel est cet accord renversé ?", _major(root),
                ["{C} majeur", "{F} majeur", "{G} majeur"],
-               f"Les notes sont {_names(text)} : remises une sur deux, elles partent de {{{root}}}.",
+               tr("Les notes sont {names} : remises une sur deux, elles partent de {note}.",
+                  names=_names(text), note=f"{{{root}}}"),
                Staff((text,), TREBLE, ("",)))
            for text, root in rng.sample(inversions, 3)]
     out += [ask(rng, "Quels sont les trois accords principaux de {C} majeur ?",
@@ -976,19 +996,20 @@ HARMONY = Lesson(
 
 
 # -------------------------------------------------- chapitre 5 : lire une partition
-DYNAMICS = (("\uE52B", "pp", "pianissimo : très doux"), ("\uE520", "p", "piano : doux"),
-            ("\uE52C", "mp", "mezzo piano : assez doux"),
-            ("\uE52D", "mf", "mezzo forte : assez fort"), ("\uE522", "f", "forte : fort"),
-            ("\uE52F", "ff", "fortissimo : très fort"))
+LOUDNESS = {"pianissimo": "très doux", "piano": "doux", "mezzo piano": "assez doux",
+            "mezzo forte": "assez fort", "forte": "fort", "fortissimo": "très fort"}
+DYNAMICS = tuple((char, short, f"{name} : {LOUDNESS[name]}") for char, short, name in (
+    ("\uE52B", "pp", "pianissimo"), ("\uE520", "p", "piano"), ("\uE52C", "mp", "mezzo piano"),
+    ("\uE52D", "mf", "mezzo forte"), ("\uE522", "f", "forte"), ("\uE52F", "ff", "fortissimo")))
 STACCATO, TENUTO, ACCENT, FERMATA = "\uE4A2", "\uE4A4", "\uE4A0", "\uE4C0"
 REPEAT_LEFT, REPEAT_RIGHT, PEDAL, PEDAL_UP = "\uE040", "\uE041", "\uE650", "\uE655"
 
 
 def _q_expression(rng):
-    means = [m.split(" : ")[1].capitalize() for _, _, m in DYNAMICS]
-    out = [ask(rng, "Que veut dire cette nuance ?", m.split(" : ")[1].capitalize(), means,
-               f"C'est l'abréviation de {m.split(' : ')[0]}.", Signs(((char, "", ""),)))
-           for char, _, m in rng.sample(DYNAMICS, 3)]
+    means = [upper_first(tr(m)) for m in LOUDNESS.values()]
+    out = [ask(rng, "Que veut dire cette nuance ?", upper_first(tr(LOUDNESS[name])), means,
+               tr("C'est l'abréviation de {name}.", name=name), Signs(((char, "", ""),)))
+           for char, name in rng.sample(tuple(zip((d[0] for d in DYNAMICS), LOUDNESS)), 3)]
     out += [ask(rng, "Un point placé au-dessus ou au-dessous d'une note demande de la jouer…",
                 "courte et détachée", ["plus longue", "plus fort", "deux fois"],
                 "C'est le staccato. À droite de la note, le point l'allonge."),

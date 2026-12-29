@@ -9,10 +9,11 @@ from ...core import theory
 from ...core.exercise import (
     CHORDS, CONTENT_TITLES, EAR, INTERVALS, MODE_TITLES, READ, TASK_TITLES, WRITE,
 )
+from ...core.i18n import Options, Table, labelled, short_date, tr, trn
 from ...core.practice import PIECE, PRACTICE_MODES
 from ...core.theory import THEORY
 from ...core.mastery import CLEF_NAMES, confusions, diagnose
-from ...core.notes import BASS, NAMINGS, TREBLE, note_range, position_range, staff_position
+from ...core.notes import BASS, TREBLE, letter_names, note_range, position_range, staff_position
 from ...core.pieces import AT_TEMPO, HAND_TITLES, progress
 from ...core.storage import SOLFEGE
 from .. import theme
@@ -26,10 +27,10 @@ from .pieces import (
     TapCard, by_hand, chevron, hands_legend, open_book, passage_title, progress_bars, text_column,
 )
 
-PERIODS = [(7, "7 j"), (30, "30 j"), (90, "90 j"), (0, "Tout")]
-TABS = [(SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
-EXERCISES = {READ: "Lecture de notes", WRITE: "Écriture de notes", INTERVALS: CONTENT_TITLES[INTERVALS],
-             CHORDS: CONTENT_TITLES[CHORDS], EAR: "À l'oreille", "rhythm": TASK_TITLES["rhythm"]}
+PERIODS = Options([(7, "7 j"), (30, "30 j"), (90, "90 j"), (0, "Tout")])
+TABS = Options([(SOLFEGE, "Solfège"), (PIECE, "Morceaux")])
+EXERCISES = Table({READ: "Lecture de notes", WRITE: "Écriture de notes", INTERVALS: "Intervalles",
+                   CHORDS: "Accords", EAR: "À l'oreille", "rhythm": "Lecture rythmique"})
 MAX_DIFFICULT = 4
 MAX_HISTORY = 15
 
@@ -52,10 +53,6 @@ def percent(value):
 def minutes_text(minutes):
     """Durée arrondie à la minute."""
     return fmt_duration(round(minutes) * 60) if minutes >= 0.5 else "0 min"
-
-
-def count_text(n, word):
-    return f"{n} {word}{'s' if n > 1 else ''}"
 
 
 def bar_row(title, detail, value, color):
@@ -84,7 +81,7 @@ class StatsScreen(ScrollScreen):
         self.period.bind(value=lambda *_: self.refresh())
         self.content.add_widget(self.period)
         self.panel = None
-        self.history = FoldPanel("Historique des séances", self.scroll, self._fill_history,
+        self.history = FoldPanel(tr("Historique des séances"), self.scroll, self._fill_history,
                                  self._last_session, icon="history")  # sous l'onglet affiché
         self.sessions = []
         self.panels = {SOLFEGE: self._build_solfege(), PIECE: self._build_pieces()}
@@ -110,23 +107,23 @@ class StatsScreen(ScrollScreen):
     def _build_solfege(self):
         box = self._column()
         self.t_s_time, self.t_s_sessions, self.t_acc, self.t_speed = self._tiles(
-            box, ("temps d'exercice", "clock"), ("séances", "days_done"),
-            ("précision (1er coup)", "count"), ("temps de réponse moyen", "timed"))
+            box, (tr("temps d'exercice"), "clock"), (tr("séances"), "days_done"),
+            (tr("précision (1er coup)"), "count"), (tr("temps de réponse moyen"), "timed"))
         self.acc_chart = LineChart(fmt=lambda v: f"{v:.0f} %", y_min=0, y_max=100)
-        box.add_widget(self._card("Précision par jour", self.acc_chart, "stats"))
+        box.add_widget(self._card(tr("Précision par jour"), self.acc_chart, "stats"))
         self.exercise_card = Card()
         box.add_widget(self.exercise_card)
         self.speed_chart = LineChart(fmt=lambda v: f"{v:.1f} s", color=list(theme.INK), y_min=0)
-        box.add_widget(self._card("Temps de réponse moyen par jour", self.speed_chart, "timed"))
+        box.add_widget(self._card(tr("Temps de réponse moyen par jour"), self.speed_chart, "timed"))
         self.theory_card = TapCard(lambda: app().go("theory"))
         box.add_widget(self.theory_card)
 
         card = Card()
-        card.add_widget(section("Maîtrise par note", "note"))
-        self.task_choice = Segmented(options=[(READ, "Lecture"), (WRITE, "Écriture")], value=READ)
+        card.add_widget(section(tr("Maîtrise par note"), "note"))
+        self.task_choice = Segmented(options=[(READ, tr("Lecture")), (WRITE, tr("Écriture"))], value=READ)
         self.task_choice.bind(value=lambda *_: self._refresh_mastery())
         card.add_widget(self.task_choice)
-        self.clef_choice = Segmented(options=[(TREBLE, "Clé de sol"), (BASS, "Clé de fa")], value=TREBLE,
+        self.clef_choice = Segmented(options=[(TREBLE, tr("Clé de sol")), (BASS, tr("Clé de fa"))], value=TREBLE,
                                      icons={TREBLE: "treble", BASS: "bass"})
         self.clef_choice.bind(value=lambda *_: self._refresh_mastery())
         card.add_widget(self.clef_choice)
@@ -137,11 +134,11 @@ class StatsScreen(ScrollScreen):
         card.add_widget(hs)
         legend = DotRow(height=dp(34), dot_size=dp(14), dots=[
             (theme.GOOD, theme.GOOD, "≥ 90 %"), (theme.WARN, theme.WARN, "70–89 %"),
-            (theme.BAD, theme.BAD, "< 70 %"), (theme.FAINT, theme.FAINT, "pas de données"),
+            (theme.BAD, theme.BAD, "< 70 %"), (theme.FAINT, theme.FAINT, tr("pas de données")),
         ])
         card.add_widget(legend)
-        card.add_widget(label("Chiffre sous chaque note : % de réponses justes du premier coup. "
-                              "Faites défiler la portée horizontalement.", size="12sp", color=theme.MUTED))
+        card.add_widget(label(tr("Chiffre sous chaque note : % de réponses justes du premier coup. "
+                                 "Faites défiler la portée horizontalement."), size="12sp", color=theme.MUTED))
         box.add_widget(card)
 
         self.confusion_card = Card()
@@ -194,8 +191,8 @@ class StatsScreen(ScrollScreen):
         for i in range(span):
             d = today - timedelta(days=span - 1 - i)
             v = values.get(d.isoformat(), empty)
-            short = f"{d.day}/{d.month}"
-            out.append((short, v, f"{short} : {fmt(v)}" if v is not None else ""))
+            short = short_date(d)
+            out.append((short, v, labelled(short, fmt(v)) if v is not None else ""))
         return out
 
     # ------------------------------------------------------------- solfège
@@ -215,26 +212,26 @@ class StatsScreen(ScrollScreen):
 
         card = self.exercise_card
         card.clear_widgets()
-        card.add_widget(section("Précision par exercice", "count"))
+        card.add_widget(section(tr("Précision par exercice"), "count"))
         stats = st.exercise_stats(self.days)
         for key, title in EXERCISES.items():
             if key in stats:
                 n, acc = stats[key]
-                card.add_widget(bar_row(title, f"{percent(acc)} · {count_text(n, 'réponse')}", acc,
+                card.add_widget(bar_row(title, f"{percent(acc)} · {trn("{n} réponse", "{n} réponses", n)}", acc,
                                         mastery_color(acc)))
         if not stats:
-            card.add_widget(label("Aucun exercice sur la période.", size="13sp", color=theme.MUTED))
+            card.add_widget(label(tr("Aucun exercice sur la période."), size="13sp", color=theme.MUTED))
 
         card = self.theory_card
         card.clear_widgets()
-        card.add_widget(section("Théorie", "book"))
+        card.add_widget(section(tr("Théorie"), "book"))
         course = theory.Progress(st)
         done, count = course.done_count(), len(theory.LESSONS)
-        card.add_widget(bar_row("Leçons acquises", f"{done} sur {count}", done / count,
+        card.add_widget(bar_row(tr("Leçons acquises"), tr("{n} sur {total}", n=done, total=count), done / count,
                                 theme.GOOD if done == count else theme.OCHRE))
         lesson = course.next_lesson()
         if lesson:
-            card.add_widget(label(f"Prochaine leçon : {lesson.title}", size="13sp", color=theme.MUTED))
+            card.add_widget(label(tr("Prochaine leçon : {title}", title=lesson.title), size="13sp", color=theme.MUTED))
         self._refresh_mastery()
 
     # ------------------------------------------------------------ morceaux
@@ -247,11 +244,11 @@ class StatsScreen(ScrollScreen):
         tot = a.storage.totals(self.days, kind=PIECE)
         if not pieces and not tot["sessions"]:
             card = Card()
-            card.add_widget(label("Pas encore de morceau", size="17sp", bold=True))
-            card.add_widget(label("Choisissez une partition à apprendre : son avancement, le temps "
-                                  "passé et les passages difficiles s'afficheront ici.", size="14sp",
+            card.add_widget(label(tr("Pas encore de morceau"), size="17sp", bold=True))
+            card.add_widget(label(tr("Choisissez une partition à apprendre : son avancement, le temps "
+                                     "passé et les passages difficiles s'afficheront ici."), size="14sp",
                                   color=theme.MUTED))
-            card.add_widget(primary("Choisir un morceau", lambda: a.go("library"), icon="piano"))
+            card.add_widget(primary(tr("Choisir un morceau"), lambda: a.go("library"), icon="piano"))
             box.add_widget(card)
             return
         since = (date.today() - timedelta(days=self.days - 1)).isoformat() if self.days else ""
@@ -259,33 +256,33 @@ class StatsScreen(ScrollScreen):
         played = [t for rows in tracks.values() for t in rows if not t["silent"]]
         ready = sum(1 for t in played if t["status"] == AT_TEMPO)
         for tile, value in zip(
-                self._tiles(box, ("temps sur les morceaux", "clock"), ("séances", "days_done"),
-                            ("passages au tempo", "speed"), ("notes justes", "count")),
-                (minutes_text(tot["minutes"]), str(tot["sessions"]), f"{ready} sur {len(played)}",
+                self._tiles(box, (tr("temps sur les morceaux"), "clock"), (tr("séances"), "days_done"),
+                            (tr("passages au tempo"), "speed"), (tr("notes justes"), "count")),
+                (minutes_text(tot["minutes"]), str(tot["sessions"]), tr("{n} sur {total}", n=ready, total=len(played)),
                  percent(book.stats(since=since)["accuracy"]))):
             tile.set(value)
         plan = a.piece_plan
-        chart = BarChart(fmt=lambda v: f"{v:.0f}", goal_label="obj.",
+        chart = BarChart(fmt=lambda v: f"{v:.0f}", goal_label=tr("obj."),
                          goal=plan.goal_minutes if plan.since else None)
         chart.data = self._chart_data(
             {d["day"]: d["minutes"] for d in a.storage.daily_series(self.days, kind=PIECE)},
             lambda v: f"{v:.0f} min", 0)
-        box.add_widget(self._card("Minutes sur les morceaux par jour", chart, "clock"))
+        box.add_widget(self._card(tr("Minutes sur les morceaux par jour"), chart, "clock"))
 
         difficult = book.difficult()[:MAX_DIFFICULT]
         if difficult:
-            box.add_widget(section("À retravailler", "again"))
+            box.add_widget(section(tr("À retravailler"), "again"))
         titles = {p["score_id"]: p["title"] for p in pieces}
         for t in difficult:
             box.add_widget(self._difficult_row(t, titles[t["score_id"]]))
         if pieces:
-            box.add_widget(section("Mes morceaux", "piano"))
+            box.add_widget(section(tr("Mes morceaux"), "piano"))
             if any(len(by_hand(rows)) > 1 for rows in tracks.values()):
                 box.add_widget(hands_legend())
         for piece in pieces:
             box.add_widget(self._piece_card(book, piece, tracks[piece["score_id"]], since))
-        box.add_widget(label("Un passage compte une fois par main, puis mains ensemble. Les notes "
-                             "justes sont comptées quand l'appli écoute votre piano.",
+        box.add_widget(label(tr("Un passage compte une fois par main, puis mains ensemble. Les notes "
+                                "justes sont comptées quand l'appli écoute votre piano."),
                              size="12sp", color=theme.MUTED))
 
     def _difficult_row(self, t, piece_title):
@@ -294,7 +291,7 @@ class StatsScreen(ScrollScreen):
                        padding=(dp(14), dp(10)), spacing=dp(12))
         card.add_widget(text_column(
             label(passage_title(t, app().load_score(t["score_id"])), size="15sp", bold=True),
-            label(f"{HAND_TITLES[t['hand']]} · difficile {t['hard']} fois", size="13sp",
+            label(f"{HAND_TITLES[t['hand']]} · " + trn("difficile {n} fois", "difficile {n} fois", t["hard"]), size="13sp",
                   color=theme.ACCENT),
             label(piece_title, size="13sp", color=theme.MUTED)))
         card.add_widget(chevron())
@@ -312,25 +309,25 @@ class StatsScreen(ScrollScreen):
         card.add_widget(head)
         card.add_widget(progress_bars(tracks, target))
         if not stats["sessions"]:
-            card.add_widget(label("Pas travaillé sur la période." if since else "Pas encore travaillé.",
+            card.add_widget(label(tr("Pas travaillé sur la période.") if since else tr("Pas encore travaillé."),
                                   size="13sp", color=theme.MUTED))
             return card
         last = date.fromisoformat(stats["last_day"])
-        facts = [minutes_text(stats["seconds"] / 60), count_text(stats["sessions"], "séance"),
-                 f"dernière le {last.day}/{last.month}"]
+        facts = [minutes_text(stats["seconds"] / 60), trn("{n} séance", "{n} séances", stats["sessions"]),
+                 tr("dernière le {date}", date=short_date(last))]
         card.add_widget(label(" · ".join(facts), size="13sp", color=theme.MUTED))
         facts = []
         if stats["best_bpm"]:
-            facts.append(f"Tempo réussi : {stats['best_bpm']} sur {target} bpm")
+            facts.append(tr("Tempo réussi : {n} sur {total} bpm", n=stats['best_bpm'], total=target))
         if stats["accuracy"] is not None:
-            facts.append(f"{percent(stats['accuracy'])} de notes justes")
+            facts.append(tr("{share} de notes justes", share=percent(stats['accuracy'])))
         if facts:
             card.add_widget(label(" · ".join(facts), size="13sp", color=theme.MUTED))
         history = {d: v * 100 for d, v in book.progress_by_day(score_id).items() if d >= since}
         if len(history) > 1:
             chart = LineChart(fmt=lambda v: f"{v:.0f} %", y_min=0, y_max=100, height=dp(130))
             chart.data = self._chart_data(history, lambda v: f"{v:.0f} %")
-            card.add_widget(label("Avancement jour par jour", size="13sp", bold=True))
+            card.add_widget(label(tr("Avancement jour par jour"), size="13sp", bold=True))
             card.add_widget(chart)
         return card
 
@@ -361,24 +358,24 @@ class StatsScreen(ScrollScreen):
         rows = a.storage.answer_rows(task=task, days=self.period.value or None)
         card = self.confusion_card
         card.clear_widgets()
-        card.add_widget(section(f"Confusions fréquentes · {'écriture' if task == WRITE else 'lecture'}",
+        card.add_widget(section(tr("Confusions fréquentes") + " · " + TASK_TITLES[task],
                                 "error"))
         tips = diagnose(rows)
         for tip in tips:
             card.add_widget(label(tip.message, size="13sp", color=theme.WARN))
         found = confusions(rows)
         if not found and not tips:
-            card.add_widget(label("Aucune confusion récurrente sur la période.", size="13sp",
+            card.add_widget(label(tr("Aucune confusion récurrente sur la période."), size="13sp",
                                   color=theme.MUTED))
             return
         naming = a.naming
         for cf in found:
             row = BoxLayout(size_hint_y=None, height=dp(26))
-            given = ("mauvaise octave" if cf.given == cf.note.letter
-                     else NAMINGS[naming][cf.given])
+            given = (tr("mauvaise octave") if cf.given == cf.note.letter
+                     else letter_names(naming)[cf.given])
             row.add_widget(label(f"{cf.note.label(naming)} ({CLEF_NAMES[cf.clef]}) → {given}",
                                  size="14sp", height=dp(26)))
-            row.add_widget(label(f"{cf.count} fois sur {cf.attempts}", size="13sp", color=theme.MUTED,
+            row.add_widget(label(tr("{n} fois sur {total}", n=cf.count, total=cf.attempts), size="13sp", color=theme.MUTED,
                                  halign="right", height=dp(26), size_hint_x=None, width=dp(110)))
             card.add_widget(row)
 
@@ -404,7 +401,7 @@ class StatsScreen(ScrollScreen):
         if not self.sessions:
             return ""
         last = datetime.fromisoformat(self.sessions[0]["started_at"])
-        return f"Dernière séance le {last.day}/{last.month} à {last:%H:%M}"
+        return tr("Dernière séance le {date} à {time}", date=short_date(last), time=f"{last:%H:%M}")
 
     def _fill_history(self, body):
         card = Card()
@@ -419,14 +416,14 @@ class StatsScreen(ScrollScreen):
             if content != "notes":
                 title = f"{CONTENT_TITLES[content]} · {title}"
             elif s["config"].get("melodic"):
-                title = f"Groupes · {title}"
+                title = tr("Groupes · {title}", title=title)
             if s["config"].get("path"):
-                title = f"Parcours · étape {s['config'].get('level', 0) + 1}"
+                title = tr("Parcours · étape {n}", n=s['config'].get('level', 0) + 1)
             if s["config"].get("task") == WRITE:
-                title = f"Écriture · {title}"
+                title = tr("Écriture · {title}", title=title)
             left.add_widget(label(title, size="14sp", bold=True, height=dp(20)))
             if s["mode"] in (*PRACTICE_MODES, THEORY):  # piano ou leçon : pas de notes comptées
-                left.add_widget(label(f"{when.day}/{when.month} {when:%H:%M} · "
+                left.add_widget(label(f"{short_date(when)} {when:%H:%M} · "
                                       f"{s['config'].get('title', '')}", size="12sp",
                                       color=theme.MUTED, height=dp(20), shorten=True))
                 row.add_widget(left)
@@ -434,11 +431,13 @@ class StatsScreen(ScrollScreen):
                                      height=dp(44), size_hint_x=None, width=dp(90)))
                 card.add_widget(row)
                 continue
-            clefs = "+".join("Sol" if c == TREBLE else "Fa" for c in s["config"].get("clefs", []))
-            left.add_widget(label(f"{when.day}/{when.month} {when:%H:%M} · {clefs} · "
-                                  f"{s['config'].get('octaves', 1)} oct. · {fmt_duration(s['duration_s'])}",
+            clefs = "+".join(tr("Sol") if c == TREBLE else tr("Fa") for c in s["config"].get("clefs", []))
+            left.add_widget(label(f"{short_date(when)} {when:%H:%M} · {clefs} · {s['config'].get('octaves', 1)} "
+                                  + tr("oct.") + " · "
+                                  + fmt_duration(s["duration_s"]),
                                   size="12sp", color=theme.MUTED, height=dp(20), shorten=True))
             row.add_widget(left)
-            row.add_widget(label(f"{acc:.0f} %\n{s['score']} notes", size="13sp", halign="right",
+            row.add_widget(label(tr("{n} %", n=f"{acc:.0f}") + "\n"
+                                 + trn("{n} note", "{n} notes", s["score"]), size="13sp", halign="right",
                                  height=dp(44), size_hint_x=None, width=dp(76)))
             card.add_widget(row)

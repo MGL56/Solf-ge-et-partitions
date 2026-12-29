@@ -20,6 +20,7 @@ from typing import Callable, NamedTuple, Optional
 from urllib import error, request
 
 from . import hairpins
+from .i18n import tr
 from .omr_client import _ssl_context
 
 log = logging.getLogger(__name__)
@@ -123,16 +124,16 @@ class Models:
                         have += len(chunk)
                         on_bytes(have)
             if have < model.size:
-                raise OSError("connexion coupée")
+                raise OSError(tr("connexion coupée"))
         except error.HTTPError as exc:
             if exc.code == 416:
                 os.remove(archive)
-            raise ReaderError(f"Téléchargement du lecteur refusé ({exc.code}). Réessayez plus "
-                              "tard.") from exc
+            raise ReaderError(tr("Téléchargement du lecteur refusé ({code}). Réessayez plus "
+                                 "tard.", code=exc.code)) from exc
         except OSError as exc:
             reason = getattr(exc, "reason", exc)
-            raise ReaderError("Téléchargement du lecteur interrompu : vérifiez la connexion et la "
-                              f"place libre, puis réessayez, il reprendra ({reason}).") from exc
+            raise ReaderError(tr("Téléchargement du lecteur interrompu : vérifiez la connexion et la "
+                                 "place libre, puis réessayez, il reprendra ({reason}).", reason=reason)) from exc
 
     def _unpack(self, model: Model, archive: str):
         target = self.path(model)
@@ -145,13 +146,13 @@ class Models:
                     out.write(chunk)
         except (zipfile.BadZipFile, KeyError) as exc:
             os.remove(archive)
-            raise ReaderError("Téléchargement du lecteur abîmé : réessayez.") from exc
+            raise ReaderError(tr("Téléchargement du lecteur abîmé : réessayez.")) from exc
         except OSError as exc:
-            raise ReaderError(f"Place insuffisante sur le téléphone ({exc}).") from exc
+            raise ReaderError(tr("Place insuffisante sur le téléphone ({exc}).", exc=exc)) from exc
         if digest.hexdigest() != model.sha256:
             os.remove(archive)
             os.remove(tmp)
-            raise ReaderError("Téléchargement du lecteur abîmé : réessayez.")
+            raise ReaderError(tr("Téléchargement du lecteur abîmé : réessayez."))
         os.replace(tmp, target)
         os.remove(archive)
 
@@ -286,11 +287,11 @@ class PageReader:
         La première fois, les modèles sont d'abord téléchargés. Lève ``Stopped`` si
         ``should_stop`` devient vrai."""
         if self._lock.locked():
-            on_step("En attente de la lecture précédente…", None)
+            on_step(tr("En attente de la lecture précédente…"), None)
         with self._lock:
             if not self.models.ready():
                 self.models.download(
-                    lambda part: on_step("Téléchargement du lecteur de notes…", part), should_stop)
+                    lambda part: on_step(tr("Téléchargement du lecteur de notes…"), part), should_stop)
             self._should_stop = should_stop
             homr = self._load()
             previous = sys.modules.get("onnxruntime")
@@ -316,8 +317,8 @@ class PageReader:
         written, times = [], None
 
         for number, page in enumerate(pages):
-            name = f"page {number + 1} sur {len(pages)}" if len(pages) > 1 else ""
-            on_step(f"Analyse de la {name}…" if name else "Analyse de la page…",
+            name = tr("page {page} sur {pages}", page=number + 1, pages=len(pages)) if len(pages) > 1 else ""
+            on_step(tr("Analyse de la {page}…", page=name) if name else tr("Analyse de la page…"),
                     number / len(pages) if len(pages) > 1 else None)
             staffs = {"done": 0, "total": 1}
             marks = []  # soufflets de la page, que homr ne lit pas
@@ -333,7 +334,7 @@ class PageReader:
 
             def counting_staff(*args, **kwargs):
                 part = staffs["done"] / max(1, staffs["total"])
-                on_step("Lecture des notes" + (f", {name}…" if name else "…"),
+                on_step(tr("Lecture des notes, {page}…", page=name) if name else tr("Lecture des notes…"),
                         (number + 0.3 + 0.7 * part) / len(pages))
                 staffs["done"] += 1
                 return parse_staff(*args, **kwargs)
@@ -359,8 +360,8 @@ class PageReader:
                     if os.path.exists(path):
                         os.remove(path)
         if not written:
-            raise ReaderError("Aucune partition reconnue. Cadrez toute la page, bien à plat et "
-                              "bien éclairée ; les partitions manuscrites ne sont pas lues.")
+            raise ReaderError(tr("Aucune partition reconnue. Cadrez toute la page, bien à plat et "
+                                 "bien éclairée ; les partitions manuscrites ne sont pas lues."))
         if len(written) == 1:
             os.replace(written[0], target)
             return

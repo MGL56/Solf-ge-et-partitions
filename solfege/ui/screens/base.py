@@ -4,6 +4,7 @@ from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 
+from ...core.i18n import tr
 from .. import theme
 from ..widgets import TopBar, draw_mode_icon
 
@@ -58,12 +59,12 @@ def section(text, icon=""):
 class ScrollScreen(Screen):
     """Écran avec barre de titre et contenu défilant."""
 
-    title = ""
+    title = ""  # en français : traduit à la création de l'écran
 
     def __init__(self, **kw):
         super().__init__(**kw)
         root = BoxLayout(orientation="vertical")
-        self.topbar = TopBar(title=self.title)
+        self.topbar = TopBar(title=tr(self.title))
         root.add_widget(self.topbar)
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         self.content = BoxLayout(orientation="vertical", size_hint_y=None,

@@ -11,6 +11,7 @@ from kivy.metrics import dp
 from kivy.properties import BooleanProperty, DictProperty, ListProperty, NumericProperty
 from kivy.uix.widget import Widget
 
+from ..core.notes import NAMINGS
 from . import theme
 
 BLACK_AFTER = (0, 1, 3, 4, 5)  # do#, ré#, fa#, sol#, la#
@@ -18,7 +19,7 @@ MIDDLE_C = 28  # Do4
 
 
 class PianoKeyboard(Widget):
-    labels = ListProperty(["Do", "Ré", "Mi", "Fa", "Sol", "La", "Si"])
+    labels = ListProperty(list(NAMINGS["latin"]))  # l'écran met celles de la notation choisie
     show_labels = BooleanProperty(True)
     enabled = BooleanProperty(True)
     chromatic = BooleanProperty(False)  # touches noires actives (sinon : la blanche dessous)

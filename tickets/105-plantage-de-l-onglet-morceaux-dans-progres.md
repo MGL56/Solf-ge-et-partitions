@@ -25,4 +25,4 @@ Ouvrir Progrès > Morceaux arrête l'appli dès qu'un morceau est en cours.
 L'onglet Morceaux de Progrès s'ouvre de nouveau.
 
 - **Fait** : une icône donnée à chacun des quatre chiffres, comme l'attend _tiles
-- **Tests** : 545 passés, dont un nouveau qui refuse un chiffre sans icône ; onglet ouvert avec un morceau en cours
+- **Tests** : 674 passés, dont un nouveau qui refuse un chiffre sans icône ; onglet ouvert avec un morceau en cours

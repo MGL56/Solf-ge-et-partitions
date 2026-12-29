@@ -19,6 +19,7 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
+from ..core.i18n import N_, Table, tr
 from ..platform import display
 from . import theme
 
@@ -139,8 +140,18 @@ class AppButton(ButtonBehavior, Label):
         kw.setdefault("bg", theme.ACCENT)
         kw.setdefault("fg", theme.ON_ACCENT)
         super().__init__(**kw)
+        if self.text and self.size_hint_x is None and ("width" in kw or "size" in kw):
+            self._widen()
         self.bind(bg=self._update_shade, state=self._update_shade)
         self._update_shade()
+
+    def _widen(self):
+        """Largeur fixe, choisie pour le texte français : s'élargit si une traduction est plus longue."""
+        from kivy.core.text import Label as CoreLabel
+
+        text = CoreLabel(font_size=self.font_size, bold=self.bold, font_name=self.font_name)
+        icon = dp(28) if getattr(self, "icon", "") else 0
+        self.width = max(self.width, text.get_extents(self.text)[0] + dp(16) + icon)
 
     def _update_shade(self, *_):
         r, g, b, a = self.bg
@@ -149,6 +160,26 @@ class AppButton(ButtonBehavior, Label):
             self._shade = (min(1, r * k), min(1, g * k), min(1, b * k), a if a else 0.08)
         else:
             self._shade = (r, g, b, a)
+
+
+def fit_words(lbl, margin=0):
+    """Réduit le texte de ``lbl`` quand un mot est plus large que lui, plutôt que de le couper."""
+    from kivy.core.text import Label as CoreLabel
+
+    largest = lbl.font_size
+
+    def fit(*_):
+        room, size = lbl.width - lbl.padding[0] - lbl.padding[2] - margin, largest
+        if room <= dp(16):  # pas encore placé
+            return
+        while size > sp(10) and any(
+                CoreLabel(font_size=size, bold=lbl.bold, font_name=lbl.font_name)
+                .get_extents(word)[0] > room for word in lbl.text.split()):
+            size -= sp(1)
+        lbl.font_size = size
+
+    lbl.bind(width=fit)
+    return lbl
 
 
 def primary(text, on_release=None, icon="", **kw):
@@ -291,7 +322,7 @@ class RunButton(IconButton):
     """Lance ou arrête un passage. ``mode`` : ``start`` (« Commencer »), ``stop``
     (« Arrêter ») ou ``replay`` (flèche en boucle, passage déjà joué)."""
 
-    TITLES = {"start": "Commencer", "stop": "Arrêter", "replay": ""}
+    TITLES = Table({"start": "Commencer", "stop": "Arrêter", "replay": ""})
     ICONS = {"start": "play", "stop": "stop", "replay": ""}
     mode = StringProperty("start")
 
@@ -648,8 +679,8 @@ def pick_time(title, hour, minute, on_ok, step=5):
         on_ok(hours.index, minutes.index * step)
 
     buttons = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(10))
-    buttons.add_widget(secondary("Annuler", view.dismiss))
-    buttons.add_widget(primary("Valider", ok, icon="check"))
+    buttons.add_widget(secondary(tr("Annuler"), view.dismiss))
+    buttons.add_widget(primary(tr("Valider"), ok, icon="check"))
     card.add_widget(buttons)
     card.bind(minimum_height=lambda _w, h: setattr(view, "height", h))
     view.height = card.minimum_height
@@ -1000,7 +1031,7 @@ def confirm(title, message, actions):
     return view
 
 
-NAME_HINT = "Exemple : Petite valse"  # en filigrane tant que le nom est vide
+NAME_HINT = N_("Exemple : Petite valse")  # en filigrane tant que le nom est vide
 
 
 def required_star():
@@ -1031,12 +1062,15 @@ class RequiredNote(Label):
         return text
 
 
-def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="Annuler",
-             on_cancel=None, hint="", missing="Ce champ est obligatoire."):
+def ask_text(title, message, initial, on_ok, ok_label=None, cancel_label=None,
+             on_cancel=None, hint="", missing=None):
     """Fenêtre de saisie d'un texte obligatoire (nom d'une partition…). ``on_ok(texte)`` reçoit
     le texte sans espaces superflus ; tant qu'il est vide, la fenêtre reste ouverte et affiche
     ``missing``. ``hint`` : exemple montré en filigrane.
     ``on_cancel`` est appelé si l'on annule."""
+    ok_label = ok_label or tr("Valider")
+    cancel_label = cancel_label or tr("Annuler")
+    missing = missing or tr("Ce champ est obligatoire.")
     view = ModalView(size_hint=(0.9, None), auto_dismiss=False, overlay_color=(0, 0, 0, 0.45),
                      background_color=(0, 0, 0, 0), pos_hint={"top": 0.92})
     card = Card()

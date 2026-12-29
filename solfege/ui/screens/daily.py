@@ -8,7 +8,8 @@ from kivy.uix.widget import Widget
 
 from ...core import common_options, daily, theory
 from ...core.exercise import NOTES, READ, TIMED, ExerciseConfig
-from ...core.levels import PASSAGE, PIANO, SOLFEGE, SPEED, SUBJECT_TITLES
+from ...core.i18n import Table, tr
+from ...core.levels import PASSAGE, PIANO, SOLFEGE, SPEED
 from ...core.levels import NOTES as NOTES_GOAL
 from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
@@ -21,7 +22,7 @@ from .pieces import open_book, passage_title, text_column
 from .theory import LessonRow
 
 KEY = "daily_session"
-TITLES = {SOLFEGE: "Séance de solfège", PIANO: "Séance de piano"}
+TITLES = Table({SOLFEGE: "Séance de solfège", PIANO: "Séance de piano"})
 STEP_ICONS = {daily.NOTES: "count", daily.SPEED: "timed", daily.PASSAGE: "piano"}
 STEP_KINDS = {NOTES_GOAL: daily.NOTES, SPEED: daily.SPEED, PASSAGE: daily.PASSAGE}
 
@@ -57,7 +58,7 @@ def _review():
     allowed = {(clef, n.step) for clef in cfg.clefs for n in note_range(clef, cfg.octaves)}
     mastery = note_mastery(a.storage.answer_rows(task=READ))
     names = ", ".join(Note(step).label(a.naming) for _, step in weakest(mastery, 3, allowed))
-    return daily.NOTES, {"detail": f"À revoir : {names}" if names else "Lecture de notes",
+    return daily.NOTES, {"detail": tr("À revoir : {names}", names=names) if names else tr("Lecture de notes"),
                          "params": {}}
 
 
@@ -181,11 +182,11 @@ class DailyScreen(ScrollScreen):
             card = Card(bg=theme.GOOD_SOFT, orientation="horizontal", spacing=dp(12))
             card.add_widget(DoneMark(size_hint=(None, None), size=(dp(24), dp(24)),
                                      pos_hint={"center_y": 0.5}))
-            card.add_widget(label("Séance terminée, bravo !", size="18sp", bold=True,
+            card.add_widget(label(tr("Séance terminée, bravo !"), size="18sp", bold=True,
                                   color=theme.GOOD, pos_hint={"center_y": 0.5}))
             c.add_widget(card)
         elif current is not None:
-            c.add_widget(label(f"Aujourd'hui · {daily.part_minutes(session, self.part)} min",
+            c.add_widget(label(tr("Aujourd'hui · {n} min", n=daily.part_minutes(session, self.part)),
                                size="15sp", bold=True, color=theme.MUTED))
         steps = daily.part_steps(session, self.part)
         if steps and all("piece" in s for _, s in steps):
@@ -196,29 +197,32 @@ class DailyScreen(ScrollScreen):
                 c.add_widget(self._card(i, step, i == current))
         if self.part == PIANO and not any(s["kind"] == daily.PASSAGE for _, s in steps):
             card = Card()
-            card.add_widget(label("Choisissez un morceau à apprendre : la séance comprendra "
-                                  "ses passages.", size="14sp", color=theme.MUTED))
-            card.add_widget(secondary("Choisir un morceau", lambda: a.go("library"), height=dp(48),
+            card.add_widget(label(tr("Choisissez un morceau à apprendre : la séance comprendra "
+                                     "ses passages."), size="14sp", color=theme.MUTED))
+            card.add_widget(secondary(tr("Choisir un morceau"), lambda: a.go("library"), height=dp(48),
                                       icon="piano"))
             c.add_widget(card)
         elif not steps:
             card = Card()
-            card.add_widget(label("Vos premiers exercices s'ouvriront après la leçon sur la "
-                                  "clé de sol ou la clé de fa.", size="14sp", color=theme.MUTED))
+            card.add_widget(label(tr("Vos premiers exercices s'ouvriront après la leçon sur la "
+                                     "clé de sol ou la clé de fa."), size="14sp", color=theme.MUTED))
             c.add_widget(card)
         if lessons:
             self._add_lessons(lessons)
-        name = SUBJECT_TITLES[self.part].lower()
         if current is not None:
-            verb = "Continuer" if any(s["done"] for _, s in steps) else "Commencer"
-            self.set_footer(primary(f"{verb} le {name}", lambda: start_step(current), height=dp(54),
+            begun = any(s["done"] for _, s in steps)
+            if self.part == PIANO:
+                text = tr("Continuer le piano") if begun else tr("Commencer le piano")
+            else:
+                text = tr("Continuer le solfège") if begun else tr("Commencer le solfège")
+            self.set_footer(primary(text, lambda: start_step(current), height=dp(54),
                                     icon="play"))
         elif not steps and lessons:
             first = lessons[0].params["lesson"]
-            self.set_footer(primary("Commencer la leçon", lambda: open_lesson_beside(first),
+            self.set_footer(primary(tr("Commencer la leçon"), lambda: open_lesson_beside(first),
                                     height=dp(54), icon="play"))
         else:
-            self.set_footer(primary("Accueil", lambda: a.go("home", history=False), height=dp(54),
+            self.set_footer(primary(tr("Accueil"), lambda: a.go("home", history=False), height=dp(54),
                                     icon="home"))
 
     def _add_lessons(self, lessons):
@@ -227,9 +231,9 @@ class DailyScreen(ScrollScreen):
         c.add_widget(separator(dp(17)))
         head = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
         head.bind(minimum_height=head.setter("height"))
-        head.add_widget(section("Leçons à côté de la séance", "book"))
-        head.add_widget(label("Pour comprendre ce que vous lisez. Leur durée ne compte pas dans "
-                              "votre objectif.", size="13sp", color=theme.MUTED))
+        head.add_widget(section(tr("Leçons à côté de la séance"), "book"))
+        head.add_widget(label(tr("Pour comprendre ce que vous lisez. Leur durée ne compte pas dans "
+                                 "votre objectif."), size="13sp", color=theme.MUTED))
         c.add_widget(head)
         best = theory.Progress(app().storage).best()
         numbers = {lesson.id: i for i, lesson in enumerate(theory.LESSONS, 1)}
@@ -274,11 +278,11 @@ class DailyScreen(ScrollScreen):
             row.add_widget(DoneMark(size_hint=(None, None), size=(dp(84), dp(36)),
                                     pos_hint={"center_y": 0.5}))
         elif current:
-            row.add_widget(label("À suivre", size="14sp", bold=True, color=theme.ACCENT,
+            row.add_widget(label(tr("À suivre"), size="14sp", bold=True, color=theme.ACCENT,
                                  halign="center", height=dp(36), size_hint_x=None, width=dp(84),
                                  pos_hint={"center_y": 0.5}))
         else:
-            row.add_widget(secondary("Lancer", lambda: start_step(index), height=dp(36),
+            row.add_widget(secondary(tr("Lancer"), lambda: start_step(index), height=dp(36),
                                      font_size="13sp", size_hint_x=None, width=dp(84),
                                      pos_hint={"center_y": 0.5}))
         return row
@@ -301,7 +305,7 @@ class DailyScreen(ScrollScreen):
                         label(f"{step['minutes']} min", size="14sp", bold=True, halign="center",
                               height=dp(24)))
         if not done and not current:
-            side.add_widget(secondary("Lancer", lambda: start_step(index), height=dp(34),
+            side.add_widget(secondary(tr("Lancer"), lambda: start_step(index), height=dp(34),
                                       font_size="12sp"))
         card.add_widget(side)
         return card

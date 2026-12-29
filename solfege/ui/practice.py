@@ -11,6 +11,7 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 
+from ..core.i18n import tr
 from ..core.pieces import COUNT_IN
 from ..core.practice import PracticeTimer
 from . import theme
@@ -73,7 +74,7 @@ class PracticeScreen(Screen):
         self.tempo_row = row
         footer.add_widget(row)
         actions = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-        actions.add_widget(secondary("J'ai terminé", self.ask_finish, size_hint_x=0.75,
+        actions.add_widget(secondary(tr("J'ai terminé"), self.ask_finish, size_hint_x=0.75,
                                      icon="check"))
         self.start_button = RunButton(self.toggle_run)
         actions.add_widget(self.start_button)
@@ -170,8 +171,8 @@ class PracticeScreen(Screen):
         self.stop_run()
         if self.elapsed < MIN_SAVED:
             return False
-        confirm("Quitter ?", f"Vous avez travaillé {fmt_duration(self.elapsed)}.", [
-            ("Noter ma séance", self.ask_finish, True, "save"),
-            ("Quitter sans enregistrer", lambda: app().leave_practice(), False, "leave"),
-            ("Continuer", None, False, "play")])
+        confirm(tr("Quitter ?"), tr("Vous avez travaillé {duration}.", duration=fmt_duration(self.elapsed)), [
+            (tr("Noter ma séance"), self.ask_finish, True, "save"),
+            (tr("Quitter sans enregistrer"), lambda: app().leave_practice(), False, "leave"),
+            (tr("Continuer"), None, False, "play")])
         return True

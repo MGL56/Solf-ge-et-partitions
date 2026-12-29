@@ -5,6 +5,7 @@ from kivy.uix.boxlayout import BoxLayout
 
 from ...core import levels
 from ...core.exercise import COUNT, READ, TEMPO, TIMED, ExerciseConfig
+from ...core.i18n import Table, lower_first, tr, trn
 from ...core.journey import CHOOSE, Journey
 from ...core.levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE, SPEED
 from ...core.pieces import HAND_TITLES
@@ -18,9 +19,8 @@ from .pieces import TapCard, chevron, open_book, passage_title, text_column
 from .theory import LessonBadge
 
 ICONS = {LESSON: "book", NOTES: "notes", PASSAGE: "piano", CHOOSE: "score"}
-SUBJECTS = list(levels.SUBJECT_TITLES.items())
-PACE = {SOLFEGE: "Plus vous répondez vite et juste, plus vous avancez vite.",
-        PIANO: "Le tempo suit votre réponse : «\u00a0Facile\u00a0», «\u00a0Réussi\u00a0» ou «\u00a0Difficile\u00a0»."}
+PACE = Table({SOLFEGE: "Plus vous répondez vite et juste, plus vous avancez vite.",
+        PIANO: "Le tempo suit votre réponse : «\u00a0Facile\u00a0», «\u00a0Réussi\u00a0» ou «\u00a0Difficile\u00a0»."})
 
 
 def open_journey():
@@ -36,7 +36,7 @@ def describe(action):
         return action.detail
     p = open_book().track(action.params["passage"], action.params["hand"])
     score = app().load_score(p["score_id"])
-    text = f"{passage_title(p, score)} · {HAND_TITLES[p['hand']].lower()}"
+    text = f"{passage_title(p, score)} · {lower_first(HAND_TITLES[p['hand']])}"
     bpm = action.params.get("bpm")
     return f"{text} · {bpm} bpm" if bpm else text
 
@@ -104,16 +104,16 @@ def announce(states):
     for state in levels.take_news(a.storage, states):
         subject = levels.SUBJECT_TITLES[state.subject]
         if state.completed:
-            title, text = f"{subject} : parcours terminé !", "Vous avez atteint tous les objectifs."
+            title, text = tr("{subject} : parcours terminé !", subject=subject), tr("Vous avez atteint tous les objectifs.")
         else:
-            title = f"{subject} : niveau {state.number} !"
-            text = f"« {state.title} » : de nouvelles étapes vous attendent."
+            title = tr("{subject} : niveau {number} !", subject=subject, number=state.number)
+            text = tr("« {title} » : de nouvelles étapes vous attendent.", title=state.title)
 
         def show(subject=state.subject):
             a.open_journey(subject)
 
-        confirm(title, text, [("Voir mon parcours", show, True, "path"),
-                              ("Continuer", None, False, "play")])
+        confirm(title, text, [(tr("Voir mon parcours"), show, True, "path"),
+                              (tr("Continuer"), None, False, "play")])
 
 
 class PendingBadge(LessonBadge):
@@ -135,7 +135,7 @@ class JourneyScreen(ScrollScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.subject = SOLFEGE
-        self.tab = Segmented(options=SUBJECTS, icons=SUBJECT_ICONS, value=SOLFEGE)
+        self.tab = Segmented(options=list(levels.SUBJECT_TITLES.items()), icons=SUBJECT_ICONS, value=SOLFEGE)
         self.tab.bind(value=self._tab_changed)
 
     def open(self, subject):
@@ -170,12 +170,12 @@ class JourneyScreen(ScrollScreen):
         action = path.next(self.subject)
         if action:
             c.add_widget(self._next_card(action))
-        c.add_widget(section("Étapes du niveau", "path"))
+        c.add_widget(section(tr("Étapes du niveau"), "path"))
         for i, goal in enumerate(state.goals, 1):
             c.add_widget(self._goal_row(i, goal, action))
         self._level_buttons(c, state)
         for index in range(state.index + 1, len(state.levels)):
-            c.add_widget(section(f"Niveau {index + 1} · {levels.TITLES[index]}"))
+            c.add_widget(section(tr("Niveau {number} · {title}", number=index + 1, title=levels.TITLES[index])))
             card = Card(spacing=dp(6))
             for goal in state.levels[index]:
                 card.add_widget(label(goal.goal.title, size="14sp",
@@ -185,11 +185,11 @@ class JourneyScreen(ScrollScreen):
     def _level_buttons(self, c, state):
         """Passer un niveau trop simple, ou revenir à un niveau passé trop vite."""
         if state.number < len(state.levels):
-            c.add_widget(secondary(f"Trop simple ? Passer au niveau {state.number + 1}",
+            c.add_widget(secondary(tr("Trop simple ? Passer au niveau {number}", number=state.number + 1),
                                    lambda: self._change(levels.skip_level, state), height=dp(48),
                                    icon="next"))
         if state.last_skipped is not None:
-            c.add_widget(secondary(f"Trop difficile ? Revenir au niveau {state.last_skipped + 1}",
+            c.add_widget(secondary(tr("Trop difficile ? Revenir au niveau {number}", number=state.last_skipped + 1),
                                    lambda: self._change(levels.go_back, state), height=dp(48),
                                    icon="back"))
 
@@ -203,19 +203,19 @@ class JourneyScreen(ScrollScreen):
     def _level_card(self, state):
         card = Card(spacing=dp(8))
         head = BoxLayout(size_hint_y=None, height=dp(26))
-        head.add_widget(label(f"Niveau {state.number} · {state.title}", size="18sp", bold=True,
+        head.add_widget(label(tr("Niveau {number} · {title}", number=state.number, title=state.title), size="18sp", bold=True,
                               height=dp(26)))
-        head.add_widget(label(f"{state.number} sur {len(state.levels)}", size="13sp",
+        head.add_widget(label(tr("{n} sur {total}", n=state.number, total=len(state.levels)), size="13sp",
                               color=theme.MUTED, halign="right", height=dp(26), size_hint_x=None,
                               width=dp(60)))
         card.add_widget(head)
         card.add_widget(LevelBar(value=state.share, color=theme.GOOD))
         skips = self.path.skips() if self.subject == SOLFEGE else 0
         if state.completed:
-            text = "Tous les objectifs sont atteints. La séance du jour continue avec des révisions."
+            text = tr("Tous les objectifs sont atteints. La séance du jour continue avec des révisions.")
         elif skips:
-            text = (f"Vous avancez vite : {skips} étape{'s' if skips > 1 else ''} "
-                    f"sautée{'s' if skips > 1 else ''} en 7 jours.")
+            text = trn("Vous avancez vite : {n} étape sautée en 7 jours.",
+                       "Vous avancez vite : {n} étapes sautées en 7 jours.", skips)
         else:
             text = PACE[self.subject]
         card.add_widget(label(text, size="13sp",
@@ -224,18 +224,18 @@ class JourneyScreen(ScrollScreen):
 
     def _next_card(self, action):
         card = Card(spacing=dp(10))
-        card.add_widget(label("Prochaine étape", size="13sp", bold=True, color=theme.ACCENT))
+        card.add_widget(label(tr("Prochaine étape"), size="13sp", bold=True, color=theme.ACCENT))
         row = BoxLayout(size_hint_y=None, spacing=dp(12))
         row.bind(minimum_height=row.setter("height"))
         row.add_widget(ModeIcon(kind=icon(action), pos_hint={"center_y": 0.5}))
         row.add_widget(text_column(label(action.title, size="17sp", bold=True),
                                    label(describe(action), size="13sp", color=theme.MUTED)))
         card.add_widget(row)
-        card.add_widget(primary("Choisir un morceau" if action.kind == CHOOSE else "Commencer",
+        card.add_widget(primary(tr("Choisir un morceau") if action.kind == CHOOSE else tr("Commencer"),
                                 lambda: self._launch(action), height=dp(50),
                                 icon="piano" if action.kind == CHOOSE else "play"))
         if self.path.can_test(action):
-            card.add_widget(secondary("Je sais déjà faire : passer le test",
+            card.add_widget(secondary(tr("Je sais déjà faire : passer le test"),
                                       lambda: self._test(action), height=dp(44), icon="quiz"))
         return card
 
@@ -259,7 +259,7 @@ class JourneyScreen(ScrollScreen):
 
     def _launch(self, action):
         if action and not launch(action.kind, action.params, action.goal):
-            confirm("Passage introuvable", "La partition a changé ou n'est plus lisible.",
+            confirm(tr("Passage introuvable"), tr("La partition a changé ou n'est plus lisible."),
                     [("OK", None, True)])
 
     def _test(self, action):
