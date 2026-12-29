@@ -304,6 +304,17 @@ def draw_pencil(Line, cx, cy):
     Line(points=[cx - dp(1), cy - dp(8), cx + dp(8), cy - dp(8)], width=lw, cap="round")
 
 
+def draw_printer(Line, cx, cy):
+    """Imprimante au trait : la feuille qui entre, le boîtier, la feuille qui sort."""
+    def line(*points, **kw):
+        Line(points=[v for x, y in points for v in (cx + dp(x), cy + dp(y))],
+             width=dp(ICON_STROKE), joint="round", cap="round", **kw)
+
+    line((-5, 4), (-5, 9), (5, 9), (5, 4))
+    line((-5, -4), (-9, -4), (-9, 4), (9, 4), (9, -4), (5, -4))
+    line((-5, -1), (5, -1), (5, -9), (-5, -9), close=True)
+
+
 class TopBar(BoxLayout):
     title = StringProperty("")
     title_size = NumericProperty("19sp")
@@ -1103,6 +1114,7 @@ MODE_ICONS = {
     "import": ("\ueb7c", "\ueb7d", theme.PLUM, theme.PLUM_SOFT),  # note de musique et « + »
     "file": ("\ue61e", "\ue61f", theme.PLUM, theme.PLUM_SOFT),  # fichier à importer
     "write": ("", "", theme.PLUM, theme.PLUM_SOFT),  # crayon, dessiné (absent de la police)
+    "print": ("", "", theme.PLUM, theme.PLUM_SOFT),  # imprimante, dessinée elle aussi
     "question": ("\ue3e8", "\ue3eb", theme.BLUE, theme.BLUE_SOFT),  # point d'interrogation
 }
 
@@ -1134,10 +1146,11 @@ class ModeIcon(Widget):
         with self.canvas:
             Color(*(self.tile or tile))
             RoundedRectangle(pos=self.pos, size=self.size, radius=[self.width * 0.27])
-            if self.kind == "write":
+            drawn = {"write": draw_pencil, "print": draw_printer}.get(self.kind)
+            if drawn:
                 from kivy.graphics import Line
                 Color(*color)
-                draw_pencil(Line, *self.center)
+                drawn(Line, *self.center)
                 return
             for char, alpha in ((fill, 0.28), (stroke, 1)):
                 draw_glyph(char, *self.center, self.width * 0.64, theme.with_alpha(color, alpha))

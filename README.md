@@ -179,6 +179,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   partition ou dans une copie ; la version d'origine est conservée. Les durées ne se
   corrigent pas dans l'appli : passer par MuseScore, puis réimporter en MusicXML.
   Export `.mscz`, MusicXML ou audio `.ogg` vers le stockage du téléphone.
+- **Impression** (« Imprimer », en touchant un morceau ou dans le menu ••• d'une partition) : pages A4
+  en noir sur blanc, même en mode sombre, par la fenêtre d'impression d'Android (imprimantes
+  Wi-Fi ou « Enregistrer en PDF »). Sur ordinateur, dans le navigateur.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
   déjà rendus) est installée au premier lancement, dans le catalogue : elle s'écoute

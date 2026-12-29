@@ -41,7 +41,7 @@ from ..widgets import (
     primary, secondary,
 )
 from .base import fmt_clock
-from .pieces import learn
+from .pieces import learn, print_score
 
 ALTERS = {-2: "bb", -1: "b", 0: "", 1: "#", 2: "##"}  # la police n'a pas les signes ♯ et ♭
 ZOOMS = (0.75, 0.9, 1.0, 1.2, 1.45, 1.75)
@@ -825,7 +825,8 @@ class ScoreScreen(Screen):
         actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True))
         if self.score is not None:
             actions.insert(1, ("Apprendre ce morceau", lambda: learn(self.row["id"]), False))
-            actions.insert(2, ("Faire une copie", self._duplicate, False))
+            actions.insert(2, ("Imprimer", lambda: print_score(self.row["id"]), False))
+            actions.insert(3, ("Faire une copie", self._duplicate, False))
             if a.library.is_edited(self.row["id"]):
                 actions.append(("Revenir à la version d'origine", self._restore, False))
         actions.append(("Renommer", self._rename, False))
