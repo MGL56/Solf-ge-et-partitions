@@ -1,4 +1,4 @@
-"""Morceaux à apprendre, livrés avec l'appli et classés par niveau, et leurs sources."""
+"""Catalogue : morceaux livrés avec l'appli, classés par niveau, et leurs sources."""
 from __future__ import annotations
 
 from kivy.graphics import Color, Ellipse, RoundedRectangle
@@ -14,6 +14,7 @@ from ...core.musicxml import ScoreError
 from .. import theme
 from ..widgets import Card, app, confirm, secondary
 from .base import ScrollScreen, label, section
+from .pieces import choose_use, open_book
 
 
 LEVEL_COLORS = {1: (theme.GOOD, theme.GOOD_SOFT), 2: (theme.ACCENT, theme.ACCENT_SOFT),
@@ -42,9 +43,9 @@ class LevelTag(Label):
 
 
 class LinkCard(ButtonBehavior, Card):
-    """Titre, ligne de détail et chevron."""
+    """Titre, ligne de détail et chevron. ``note`` : ligne en couleur, sous le détail."""
 
-    def __init__(self, title, detail, on_open, detail_color=theme.MUTED, **kw):
+    def __init__(self, title, detail, on_open, detail_color=theme.MUTED, note=None, **kw):
         super().__init__(**kw)
         self.on_open = on_open
         self.spacing = dp(4)
@@ -55,6 +56,8 @@ class LinkCard(ButtonBehavior, Card):
                               size_hint_x=None, width=dp(20)))
         self.add_widget(head)
         self.add_widget(label(detail, size="13sp", color=detail_color))
+        if note:
+            self.add_widget(label(note, size="13sp", bold=True, color=theme.ACCENT))
 
     def on_press(self):
         self.bg = theme.ACCENT_SOFT
@@ -69,7 +72,7 @@ class LinkCard(ButtonBehavior, Card):
 
 
 class CatalogueScreen(ScrollScreen):
-    title = "Morceaux à apprendre"
+    title = "Catalogue"
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -80,6 +83,7 @@ class CatalogueScreen(ScrollScreen):
         a = app()
         c = self.content
         c.clear_widgets()
+        learning = {p["score_id"] for p in open_book().pieces()}
         opened = a.catalogue.in_library(a.library)
         for level, pieces in a.catalogue.by_level():
             head = BoxLayout(size_hint_y=None, height=dp(30))
@@ -87,24 +91,30 @@ class CatalogueScreen(ScrollScreen):
             c.add_widget(head)
             for piece in pieces:
                 detail = f"{piece['composer']} · {piece['measures']} mesures"
-                if piece["id"] in opened:
+                score_id = opened.get(piece["id"])
+                if score_id is not None and score_id not in learning:
                     detail += "\nDéjà ouvert"
-                c.add_widget(LinkCard(piece["title"], detail, lambda p=piece: self._open(p)))
+                c.add_widget(LinkCard(
+                    piece["title"], detail,
+                    lambda p=piece: choose_use(p["title"], lambda: self._find(p)),
+                    note="En cours" if score_id in learning else None))
         examples = [r for r in a.library.split_scores()[1] if r["origin"].startswith(EXAMPLE)]
         if examples:
             c.add_widget(section("Exemple"))
         for row in examples:
-            c.add_widget(LinkCard(row["title"], f"{row['measures']} mesures",
-                                  lambda s=row["id"]: a.open_score(s)))
+            c.add_widget(LinkCard(
+                row["title"], f"{row['measures']} mesures",
+                lambda r=row: choose_use(r["title"], lambda: r["id"]),
+                note="En cours" if row["id"] in learning else None))
 
-    def _open(self, piece):
+    def _find(self, piece):
+        """Partition du morceau, copiée dans la bibliothèque la première fois."""
         a = app()
         try:
-            score_id = a.catalogue.open(a.library, piece)
+            return a.catalogue.open(a.library, piece)
         except (ScoreError, OSError) as exc:
             confirm("Ouverture impossible", f"{piece['title']} : {exc}", [("OK", None, True)])
-            return
-        a.open_score(score_id)
+            return None
 
 
 class CatalogueSourcesScreen(ScrollScreen):

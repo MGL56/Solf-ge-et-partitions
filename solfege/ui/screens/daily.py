@@ -181,7 +181,7 @@ class DailyScreen(ScrollScreen):
             card = Card()
             card.add_widget(label("Choisissez un morceau à apprendre : la séance comprendra "
                                   "ses passages.", size="14sp", color=theme.MUTED))
-            card.add_widget(secondary("Apprendre un morceau", lambda: a.go("pieces"), height=dp(48)))
+            card.add_widget(secondary("Choisir un morceau", lambda: a.go("library"), height=dp(48)))
             c.add_widget(card)
         elif not steps:
             card = Card()

@@ -1078,7 +1078,7 @@ READING = Lesson(
          Text("4. Jouez quelques mesures, une main à la fois, très lentement."),
          Text("5. Réunissez les deux mains, puis accélérez peu à peu.")))),
     _q_reading,
-    Practice("Apprendre un morceau passage par passage", "pieces"))
+    Practice("Apprendre un morceau passage par passage", "library"))
 
 
 CHAPTERS = (

@@ -35,10 +35,9 @@ STATUS_STYLE = {
 }
 
 
-# Rubriques de l'accueil : icône, titre, écran.
+# Rubriques de l'accueil : icône, titre, écran. La première prend toute la largeur.
 RUBRICS = (
-    ("score", "Mes partitions", "library"),
-    ("piano", "Apprendre un morceau", "pieces"),
+    ("piano", "Morceaux", "library"),
     ("notes", "Exercices de solfège", "exercises"),
     ("book", "Théorie", "theory"),
 )
@@ -72,13 +71,20 @@ def _tile_label(text, color):
 
 
 class RubricTile(TapCard):
-    """Grande rubrique : icône et titre côte à côte. La grille fixe la hauteur."""
+    """Grande rubrique : icône et titre côte à côte. La grille fixe la hauteur. ``wide`` : tuile
+    sur toute la largeur, avec une ligne de détail (``detail``) et un chevron."""
 
-    def __init__(self, icon, title, screen, **kw):
+    def __init__(self, icon, title, screen, wide=False, **kw):
         super().__init__(lambda: app().go(screen), orientation="horizontal",
                          padding=(dp(10), dp(8)), spacing=dp(10), size_hint_y=1, **kw)
         self.add_widget(ModeIcon(kind=icon, size=(dp(40), dp(40)), pos_hint={"center_y": 0.5}))
-        self.add_widget(text_column(label(title, size="14sp", bold=True)))
+        texts = [label(title, size="16sp" if wide else "14sp", bold=True)]
+        if wide:
+            self.detail = label("", size="13sp", color=theme.MUTED)
+            texts.append(self.detail)
+        self.add_widget(text_column(*texts))
+        if wide:
+            self.add_widget(chevron())
 
 
 def note_staff(notes, height, spaces):
@@ -165,11 +171,13 @@ class HomeScreen(Screen):
         goal_card.add_widget(row)
 
         # Les grandes rubriques de l'appli
-        self.rubrics = GridLayout(cols=2, spacing=dp(8), size_hint_y=None)
+        self.rubrics = BoxLayout(orientation="vertical", spacing=dp(8), size_hint_y=None)
         self.rubric_tiles = {}
-        for icon, title, screen in RUBRICS:
-            tile = self.rubric_tiles[screen] = RubricTile(icon, title, screen)
-            self.rubrics.add_widget(tile)
+        row = BoxLayout(spacing=dp(8))
+        for i, (icon, title, screen) in enumerate(RUBRICS):
+            tile = self.rubric_tiles[screen] = RubricTile(icon, title, screen, wide=i == 0)
+            (row if i else self.rubrics).add_widget(tile)
+        self.rubrics.add_widget(row)
 
         self.nav = GridLayout(cols=4, spacing=dp(8), size_hint_y=None)
         self.nav.bind(minimum_height=self.nav.setter("height"))
@@ -191,7 +199,7 @@ class HomeScreen(Screen):
             grids.append((self.suggestions, dp(150), dp(176), 1))
         flexible = [g for g, *_ in grids]
         gaps = len(c.children) - 1
-        rows_gap = self.rubrics.spacing[1]
+        rows_gap = self.rubrics.spacing
         free = (self.scroll.height - c.padding[1] - c.padding[3] - dp(10) * gaps - rows_gap
                 - sum(w.height for w in c.children if w not in flexible))
         low = sum(lo * rows for _, lo, _, rows in grids)
@@ -215,7 +223,9 @@ class HomeScreen(Screen):
         mastery = note_mastery(a.storage.answer_rows(task=READ))
         minutes = a.storage.minutes_by_day()
         beginner = not mastery and not minutes
-        beginner = beginner and not open_book().pieces()
+        learning = len(open_book().pieces())
+        self.rubric_tiles["library"].detail.text = self._pieces_detail(learning)
+        beginner = beginner and not learning
         self.path = open_journey()
         beginner = beginner and not self.path.lessons  # une leçon ne laisse pas de temps
         top = self.start_card = self._first_notes() if beginner else self._journey_card()
@@ -227,6 +237,14 @@ class HomeScreen(Screen):
                 c.add_widget(w)
         self._refresh_today(beginner)
         self._fit()
+
+    @staticmethod
+    def _pieces_detail(learning):
+        mine = len(app().library.split_scores()[0])
+        parts = [f"{learning} en cours"] if learning else []
+        if mine:
+            parts.append("1 partition importée" if mine == 1 else f"{mine} partitions importées")
+        return " · ".join(parts) or "À écouter, à apprendre, ou à importer"
 
     def tour_targets(self):
         *tools, support = reversed(self.nav.children)

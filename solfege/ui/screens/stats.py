@@ -25,7 +25,7 @@ from .pieces import TapCard, chevron, open_book, passage_title, progress_bars, t
 PERIODS = [(7, "7 j"), (30, "30 j"), (90, "90 j"), (0, "Tout")]
 GENERAL = "general"
 TABS = [(GENERAL, "Général"), (SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
-KIND_TITLES = {SOLFEGE: "Exercices de solfège", PIECE: "Apprendre un morceau",
+KIND_TITLES = {SOLFEGE: "Exercices de solfège", PIECE: "Morceaux",
                SCALE: "Gammes et arpèges"}
 KIND_COLORS = {SOLFEGE: theme.TEAL, PIECE: theme.ACCENT, SCALE: theme.OCHRE}
 EXERCISES = {READ: "Lecture de notes", WRITE: "Écriture de notes", INTERVALS: CONTENT_TITLES[INTERVALS],
@@ -282,7 +282,7 @@ class StatsScreen(ScrollScreen):
             card.add_widget(label("Choisissez une partition à apprendre : son avancement, le temps "
                                   "passé et les passages difficiles s'afficheront ici.", size="14sp",
                                   color=theme.MUTED))
-            card.add_widget(primary("Apprendre un morceau", lambda: a.go("pieces")))
+            card.add_widget(primary("Choisir un morceau", lambda: a.go("library")))
             box.add_widget(card)
             return
         since = (date.today() - timedelta(days=self.days - 1)).isoformat() if self.days else ""

@@ -1,4 +1,5 @@
-"""Apprendre un morceau : morceaux, passages d'un morceau, travail d'un passage."""
+"""Apprendre un morceau : passages d'un morceau, travail d'un passage. La liste des morceaux est
+dans library.py."""
 import threading
 import time
 from datetime import date
@@ -15,7 +16,6 @@ from kivy.uix.widget import Widget
 
 from ...core import practice
 from ...core.audio_sync import parse_mpos
-from ...core.library import READY
 from ...core.listening import DEFAULT_DELAY, PlayJudge, match_window
 from ...core.pieces import (
     AT_TEMPO, BOTH, COUNT_IN, HAND_TITLES, LEARNING, NEW, START_RATIO, STATUS_TITLES,
@@ -191,109 +191,64 @@ def ask_source():
     view.open()
 
 
-class PiecesScreen(ScrollScreen):
-    """Morceaux à apprendre. L'engrenage choisit comment le piano est écouté."""
+class ChoiceCard(ButtonBehavior, Card):
+    """Choix d'une fenêtre : icône, titre et ligne de détail."""
 
-    title = "Apprendre un morceau"
+    def __init__(self, icon, title, detail, on_choose, **kw):
+        super().__init__(orientation="horizontal", spacing=dp(12), padding=dp(12), **kw)
+        self.on_choose = on_choose
+        self.add_widget(ModeIcon(kind=icon, pos_hint={"center_y": 0.5}))
+        self.add_widget(text_column(label(title, size="16sp", bold=True),
+                                    label(detail, size="13sp", color=theme.MUTED)))
 
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        gear = GearButton()
-        gear.bind(on_release=lambda *_: ask_source())
-        self.topbar.add_widget(gear)
-        self.gear = gear
-        self._tour = {}
+    def on_press(self):
+        self.bg = theme.ACCENT_SOFT
 
-    def on_pre_enter(self, *_):
-        self.refresh()
+    def on_release(self):
+        self.on_choose()
 
-    def refresh(self):
-        a = app()
-        c = self.content
-        c.clear_widgets()
-        today = date.today()
-        book = open_book()
-        pieces = book.pieces()
-        chosen = book.next(today)
-        self._tour = {"listen": self.gear}
-        if chosen:
-            card = self._tour["resume"] = self._resume_card(
-                chosen, book.piece(chosen["score_id"]), today)
-            c.add_widget(card)
-        if pieces:
-            c.add_widget(section("Mes morceaux"))
-        else:
-            c.add_widget(self._intro())
-        for piece in pieces:
-            card = self._piece_card(piece, book.tracks(piece["score_id"]), today)
-            self._tour.setdefault("piece", card)
-            c.add_widget(card)
+    def on_touch_up(self, touch):
+        self.bg = theme.CARD
+        return super().on_touch_up(touch)
 
-        known = {p["score_id"] for p in pieces}
-        mine, provided = ([r for r in rows if r["id"] not in known and r["status"] == READY]
-                          for rows in a.library.split_scores())
-        self._choices("Commencer une de mes partitions", mine)
-        c.add_widget(secondary("Ajouter une partition", lambda: a.go("library"), height=dp(46)))
-        self._choices("Commencer un morceau fourni", provided)
 
-    def tour_targets(self):
-        return self._tour
+def choose(title, choices):
+    """Fenêtre de choix. ``choices`` : ``(icône, titre, détail, action)``."""
+    view, card = modal(title)
 
-    def _choices(self, title, rows):
-        a = app()
-        c = self.content
-        if rows:
-            c.add_widget(section(title))
-        for row in rows:
-            card = TapCard(lambda s=row["id"]: ask_split(s, lambda: a.open_notebook(s)),
-                           orientation="horizontal", padding=(dp(14), dp(10)), spacing=dp(12))
-            card.add_widget(ModeIcon(kind="score", size=(dp(36), dp(36)),
-                                     pos_hint={"center_y": 0.5}))
-            card.add_widget(text_column(label(row["title"], size="15sp", bold=True)))
-            card.add_widget(chevron())
-            c.add_widget(card)
-            self._tour.setdefault("choose", card)
+    def pick(action):
+        view.dismiss()
+        action()
 
-    def _intro(self):
-        card = Card()
-        card.add_widget(label("Un petit passage à la fois", size="17sp", bold=True))
-        card.add_widget(label("Le morceau est découpé en courts passages. Pour chacun : la main "
-                              "gauche, la main droite, puis les mains ensemble. L'appli retient "
-                              "où vous en êtes et vous dit quoi travailler.",
-                              size="14sp", color=theme.MUTED))
-        for status, title in STATUS_TITLES.items():
-            row = BoxLayout(size_hint_y=None, height=dp(30), spacing=dp(12))
-            row.add_widget(StatusDot(status, 0.6))
-            row.add_widget(label(title, size="14sp", height=dp(30)))
-            card.add_widget(row)
-        return card
+    for icon, name, detail, action in choices:
+        card.add_widget(ChoiceCard(icon, name, detail, lambda action=action: pick(action)))
+    card.add_widget(secondary("Annuler", view.dismiss))
+    view.open()
 
-    def _resume_card(self, p, piece, today):
-        a = app()
-        score = a.load_score(p["score_id"])
-        card = Card()
-        card.add_widget(label("À travailler maintenant", size="13sp", bold=True,
-                              color=theme.ACCENT))
-        card.add_widget(label(passage_title(p, score), size="20sp", bold=True))
-        card.add_widget(HandsIcon(36, hand=p["hand"]))
-        card.add_widget(label(f"{piece['title']} · {practice.due_text(p['due'], today)}",
-                              size="13sp", color=theme.MUTED))
-        card.add_widget(primary("Continuer" if p["due"] else "Commencer",
-                                lambda: a.open_passage(p["id"], p["hand"]), height=dp(52)))
-        return card
 
-    def _piece_card(self, piece, tracks, today):
-        card = TapCard(lambda: app().open_notebook(piece["score_id"]))
-        head = BoxLayout(size_hint_y=None, spacing=dp(8))
-        head.bind(minimum_height=head.setter("height"))
-        head.add_widget(text_column(label(piece["title"], size="16sp", bold=True)))
-        head.add_widget(chevron())
-        card.add_widget(head)
-        card.add_widget(progress_bars(tracks, piece["target_bpm"]))
-        due = sum(1 for t in tracks if is_due(t, today))
-        if due:
-            card.add_widget(label(f"{due} à revoir", size="13sp", bold=True, color=theme.ACCENT))
-        return card
+def learn(score_id):
+    """Ouvre les passages du morceau, après l'avoir découpé la première fois."""
+    a = app()
+    if Notebook(a.storage).piece(score_id):
+        a.open_notebook(score_id)
+    else:
+        ask_split(score_id, lambda: a.open_notebook(score_id))
+
+
+def choose_use(title, find):
+    """« Écouter » ou « Apprendre ». ``find`` donne l'identifiant de la partition, ou ``None``
+    si elle ne peut pas être ouverte."""
+    def then(action):
+        score_id = find()
+        if score_id is not None:
+            action(score_id)
+
+    choose(title, [
+        ("score", "Écouter", "La partition défile et l'appli la joue",
+         lambda: then(app().open_score)),
+        ("piano", "Apprendre", "Passage par passage, une main puis l'autre",
+         lambda: then(learn)),
+    ])
 
 
 class NotebookScreen(ScrollScreen):
