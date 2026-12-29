@@ -33,6 +33,7 @@ READY_MARK = "pret"
 SECRETS = ("setting_omr_url", "setting_omr_token")
 MAX_BYTES = 500_000_000  # une fois décompressé
 _SCORE = re.compile(r"scores/[0-9]+/(original/)?score\.(mxl|musicxml|mscz)")
+_COMPOSITION = re.compile(r"scores/[0-9]+/composition\.json")  # partition écrite dans l'appli
 
 
 class BackupError(Exception):
@@ -72,12 +73,13 @@ def create(data_dir: str, dest: str):
                 {"format": FORMAT, "date": datetime.now().isoformat(timespec="seconds")}))
             z.write(snapshot, DB)
             for score_id in ids:
-                for sub in ("", "original/"):
-                    for ext in ("mxl", "musicxml", "mscz"):
-                        name = f"scores/{score_id}/{sub}score.{ext}"
-                        path = os.path.join(data_dir, *name.split("/"))
-                        if os.path.isfile(path):
-                            z.write(path, name)
+                names = [f"{sub}score.{ext}" for sub in ("", "original/")
+                         for ext in ("mxl", "musicxml", "mscz")]
+                for name in (*names, "composition.json"):
+                    name = f"scores/{score_id}/{name}"
+                    path = os.path.join(data_dir, *name.split("/"))
+                    if os.path.isfile(path):
+                        z.write(path, name)
         os.replace(tmp, dest)
     except (OSError, sqlite3.Error, zipfile.BadZipFile) as exc:
         raise BackupError(f"Sauvegarde impossible ({exc}).") from exc
@@ -120,7 +122,7 @@ def prepare_restore(data_dir: str, archive: str) -> dict:
             if manifest["format"] > FORMAT:
                 raise BackupError("Cette sauvegarde vient d'une version plus récente : "
                                   "mettez d'abord l'appli à jour.")
-            wanted = [DB] + [n for n in names if _SCORE.fullmatch(n)]
+            wanted = [DB] + [n for n in names if _SCORE.fullmatch(n) or _COMPOSITION.fullmatch(n)]
             if sum(z.getinfo(n).file_size for n in wanted) > MAX_BYTES:
                 raise BackupError("Cette sauvegarde est trop grosse.")
             for name in wanted:

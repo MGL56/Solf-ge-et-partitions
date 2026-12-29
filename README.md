@@ -93,6 +93,14 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   morceaux fournis et « Ajouter ». Trois barres de couleur suivent la main gauche, la main droite
   et les mains ensemble ; leurs noms sont écrits une seule fois, en haut de la liste. En touchant un morceau, on choisit « Écouter » ou « Apprendre ».
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
+- **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre, une ou deux
+  portées, mesure, tonalité et tempo, puis les notes au clavier, avec leur durée (de la ronde à
+  la double croche, pointée ou non). Silences, accords, écoute et annulation ; les barres de
+  mesure se placent seules et une note trop longue est coupée et liée. Toucher une note la
+  remplace, l'efface ou permet d'insérer avant ; la suite de la main se décale. Toucher le titre
+  rouvre les réglages. La partition est enregistrée en quittant (« Continuer à écrire » pour la
+  reprendre), puis s'écoute, s'apprend et s'exporte comme les autres. Pas de triolets, de nuances,
+  de paroles ni de seconde voix dans une main.
 - **Apprendre un morceau** : une partition est découpée en passages (modifiables),
   travaillés en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,
   par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
@@ -234,6 +242,7 @@ solfege/core/                 logique sans interface, testée
   synth.py                    génération des sons (WAV) en Python pur
   musicxml.py                 lecture des partitions MusicXML (.mxl, .musicxml)
   score_edit.py               correction des notes d'une partition MusicXML
+  composer.py                 écriture d'une partition : saisie, mesures, MusicXML
   playback.py                 chronologie de lecture (reprises, tempo, nuances, pédale)
   phone_sound.py              son d'une partition fabriqué sur l'appareil, sans serveur
   audio_sync.py               correspondance audio MuseScore ↔ partition (curseur)

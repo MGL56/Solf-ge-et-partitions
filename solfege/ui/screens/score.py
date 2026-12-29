@@ -55,14 +55,16 @@ def _icon_button(text, size, on_release):
 
 
 class IconButton(AppButton):
-    """Bouton dessiné. ``icon`` : ``play``, ``pause`` ou ``restart`` (lecteur audio),
-    ``up`` ou ``down`` (note et flèche), ``flat``, ``natural`` ou ``sharp`` (signes de la
-    police de gravure)."""
+    """Bouton dessiné. ``icon`` : ``play``, ``pause``, ``stop`` ou ``restart`` (lecteur audio),
+    ``undo``, ``up`` ou ``down`` (note et flèche), ou un signe de la police de gravure :
+    altération, figure de note ou silence (``SIGNS``)."""
 
     icon = StringProperty("")
 
     # signe SMuFL, décalage vertical (en corps) pour centrer le dessin
-    SIGNS = {"flat": ("\ue260", -0.13), "natural": ("\ue261", 0), "sharp": ("\ue262", 0)}
+    SIGNS = {"flat": ("\ue260", -0.13), "natural": ("\ue261", 0), "sharp": ("\ue262", 0),
+             "whole": ("\ue1d2", 0), "half": ("\ue1d3", -0.33), "quarter": ("\ue1d5", -0.33),
+             "eighth": ("\ue1d7", -0.33), "16th": ("\ue1d9", -0.33), "rest": ("\ue4e5", 0)}
     NOTEHEAD = "\ue0a4"
 
     def __init__(self, icon, on_release, **kw):
@@ -99,6 +101,17 @@ class IconButton(AppButton):
             if self.icon == "pause":
                 for x in (cx - dp(7), cx + dp(2)):
                     Rectangle(pos=(x, cy - h), size=(dp(5), 2 * h))
+                return
+            if self.icon == "stop":
+                Rectangle(pos=(cx - dp(7), cy - dp(7)), size=(dp(14), dp(14)))
+                return
+            if self.icon == "undo":  # flèche vers la gauche qui revient sur elle-même
+                Line(points=[cx - dp(8), cy + dp(4), cx + dp(3), cy + dp(4)], width=dp(1.1))
+                Line(circle=(cx + dp(3), cy - dp(1), dp(5), 0, 180), width=dp(1.1))
+                Line(points=[cx + dp(3), cy - dp(6), cx - dp(4), cy - dp(6)], width=dp(1.1),
+                     cap="round")
+                Line(points=[cx - dp(4), cy + dp(8), cx - dp(8), cy + dp(4), cx - dp(4), cy],
+                     width=dp(1.1), cap="round", joint="round")
                 return
             if self.icon == "restart":
                 Rectangle(pos=(cx - dp(9), cy - h), size=(dp(3), 2 * h))
@@ -253,6 +266,9 @@ class ScoreScreen(Screen):
             self._start_edit()
 
     def _start_edit(self):
+        if app().library.is_composed(self.row["id"]):
+            app().continue_composition(self.row["id"])
+            return
         try:
             with open(app().library.score_path(self.row), "rb") as f:
                 self.editor = ScoreEditor(f.read())

@@ -28,7 +28,7 @@ from ..widgets import (
 from .base import ScrollScreen, label, section
 from .catalogue import LevelTag
 from .pieces import (
-    TapCard, ask_source, by_hand, chevron, choose, choose_use, hands_legend, open_book,
+    TapCard, ask_source, by_hand, chevron, choose, choose_use, count_text, hands_legend, open_book,
     plain_passage_title, progress_bars, text_column,
 )
 
@@ -55,7 +55,9 @@ class ScoreCard(ButtonBehavior, Card):
         self.add_widget(head)
         status = row["status"]
         if status == lib.READY:
-            parts = [f"{row['measures']} mesures" if row.get("measures") else "Prête"]
+            parts = [count_text(row["measures"], "mesure") if row.get("measures") else "Prête"]
+            if app().library.is_composed(row["id"]):
+                parts.insert(0, "Écrite par vous")
             if row.get("has_mscz"):
                 parts.append("fichier .mscz")
             if row.get("has_audio"):
@@ -124,7 +126,7 @@ class LibraryScreen(ScrollScreen):
         self.catalogue_link = FooterTile("score", "Catalogue",
                                          f"{len(app().catalogue.pieces)} morceaux",
                                          lambda: app().go("catalogue"))
-        self.add_button = FooterTile("import", "Ajouter", "Photo, PDF…", self.import_score)
+        self.add_button = FooterTile("import", "Ajouter", "Écrire, photo, PDF…", self.import_score)
         row = BoxLayout(size_hint_y=None, spacing=dp(8))
         row.bind(minimum_height=row.setter("height"))
         row.add_widget(self.catalogue_link)
@@ -154,8 +156,8 @@ class LibraryScreen(ScrollScreen):
         rows = [r for r in mine if r["id"] not in learning]
         if not mine:
             c.add_widget(label(
-                "Aucune partition importée pour l'instant. Photographiez une partition imprimée "
-                "(pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
+                "Aucune partition pour l'instant. Écrivez la vôtre, ou photographiez une partition "
+                "imprimée (pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
                 "que vous pouvez écouter et apprendre ici. " + (
                     "Tout se passe sur le téléphone, sans connexion après le premier scan."
                     if a.reads_on_phone() else
@@ -190,7 +192,8 @@ class LibraryScreen(ScrollScreen):
         """Avancement d'un morceau. ``now`` : passage à travailler, lancé par « Continuer »."""
         a = app()
         score_id = piece["score_id"]
-        card = TapCard(lambda: choose_use(piece["title"], lambda: score_id))
+        card = TapCard(lambda: choose_use(piece["title"], lambda: score_id,
+                                          self._composed(score_id)))
         texts = [label(piece["title"], size="16sp", bold=True)]
         due = sum(1 for t in tracks if is_due(t, today))
         if now:
@@ -222,9 +225,13 @@ class LibraryScreen(ScrollScreen):
         return self._tour
 
     # ------------------------------------------------------------ actions
+    @staticmethod
+    def _composed(score_id):
+        return score_id if app().library.is_composed(score_id) else None
+
     def _open(self, row):
         if row["status"] == lib.READY:
-            choose_use(row["title"], lambda: row["id"])
+            choose_use(row["title"], lambda: row["id"], self._composed(row["id"]))
         elif row["status"] == lib.FAILED:
             confirm(row["title"], row.get("error") or "La conversion a échoué.", [
                 ("Réessayer", lambda: self._retry(row), True),
@@ -257,15 +264,14 @@ class LibraryScreen(ScrollScreen):
         ])
 
     def import_score(self):
-        """Prendre une photo ou choisir un fichier ; sans scanner, le fichier directement."""
-        if not files.can_scan():
-            self.import_file()
-            return
-        choose("Ajouter une partition", [
-            ("photo", "Prendre une photo", "Une partition imprimée, page par page",
-             self.import_scan),
-            ("file", "Choisir un fichier", "PDF, photo ou MusicXML", self.import_file),
-        ])
+        """Écrire, prendre une photo (si l'appareil a un scanner) ou choisir un fichier."""
+        choices = [("write", "Écrire une partition", "Note par note, avec un clavier de piano",
+                    app().new_composition)]
+        if files.can_scan():
+            choices.append(("photo", "Prendre une photo", "Une partition imprimée, page par page",
+                            self.import_scan))
+        choices.append(("file", "Choisir un fichier", "PDF, photo ou MusicXML", self.import_file))
+        choose("Ajouter une partition", choices)
 
     def _when_ready(self, start, cancel=lambda: None):
         """Appelle ``start`` si une conversion est possible, sinon ``cancel``. Sur le téléphone,

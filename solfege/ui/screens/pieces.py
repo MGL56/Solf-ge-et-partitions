@@ -258,20 +258,24 @@ def learn(score_id):
         ask_split(score_id, lambda: a.open_notebook(score_id))
 
 
-def choose_use(title, find):
+def choose_use(title, find, composed=None):
     """« Écouter » ou « Apprendre ». ``find`` donne l'identifiant de la partition, ou ``None``
-    si elle ne peut pas être ouverte."""
+    si elle ne peut pas être ouverte ; ``composed`` est celui d'une partition écrite dans l'appli."""
     def then(action):
         score_id = find()
         if score_id is not None:
             action(score_id)
 
-    choose(title, [
+    choices = [
         ("score", "Écouter", "La partition défile et l'appli la joue",
          lambda: then(app().open_score)),
         ("piano", "Apprendre", "Passage par passage, une main puis l'autre",
          lambda: then(learn)),
-    ])
+    ]
+    if composed is not None:
+        choices.append(("write", "Continuer à écrire", "Ajouter ou corriger des notes",
+                        lambda: app().continue_composition(composed)))
+    choose(title, choices)
 
 
 class NotebookScreen(ScrollScreen):

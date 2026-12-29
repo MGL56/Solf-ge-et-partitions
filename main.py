@@ -75,6 +75,7 @@ DATA_DIR = _data_dir()
 _prepare_theme(DATA_DIR)
 theme.register_fonts()
 
+from solfege.ui.screens.compose import ComposeScreen, ComposeSetupScreen  # noqa: E402
 from solfege.ui.screens.daily import DailyScreen, mark_done  # noqa: E402
 from solfege.ui.screens.exercise import ExerciseScreen  # noqa: E402
 from solfege.ui.screens.exercises import ExercisesScreen  # noqa: E402
@@ -84,6 +85,7 @@ from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
 from solfege.ui.screens.catalogue import CatalogueScreen, CatalogueSourcesScreen  # noqa: E402
 from solfege.ui.screens.journey import JourneyScreen  # noqa: E402
 from solfege.ui.screens.library import LibraryScreen  # noqa: E402
+from solfege.core.composer import Composition  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
 from solfege.ui.screens.pieces import NotebookScreen, PassageScreen  # noqa: E402
@@ -153,6 +155,7 @@ class PianoNotesApp(App):
                        CatalogueScreen(name="catalogue"),
                        CatalogueSourcesScreen(name="catalogue_sources"),
                        LibraryScreen(name="library"), ScoreScreen(name="score"),
+                       ComposeSetupScreen(name="compose_setup"), ComposeScreen(name="compose"),
                        JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
                        ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
                        NotebookScreen(name="notebook"),
@@ -501,6 +504,20 @@ class PianoNotesApp(App):
     def open_score(self, score_id):
         self.sm.get_screen("score").open(score_id)
         self.go("score")
+
+    def new_composition(self):
+        """Écrire une partition : réglages, puis saisie des notes."""
+        self.sm.get_screen("compose_setup").open(Composition())
+        self.go("compose_setup")
+
+    def continue_composition(self, score_id):
+        try:
+            comp = self.library.composition(score_id)
+        except (OSError, ValueError) as exc:
+            confirm("Ouverture impossible", str(exc), [("OK", None, True)])
+            return
+        self.sm.get_screen("compose").open(comp, score_id)
+        self.go("compose")
 
     def load_score(self, score_id):
         """Partition lue depuis la bibliothèque (la dernière est gardée), ``None`` si illisible."""
