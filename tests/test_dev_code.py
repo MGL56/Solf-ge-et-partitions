@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import subprocess
 import sys
@@ -127,3 +128,19 @@ def test_apk_build_is_shown_when_known(dev):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         assert dev.apk_build() == expected
+
+
+def test_branches_are_named_and_sorted_by_pull_request_number(monkeypatch):
+    def pull(number, ref, title, state="closed", merged="2026-12-01", repo=dev_code.REPO):
+        return {"number": number, "title": title, "state": state, "merged_at": merged,
+                "head": {"ref": ref, "repo": repo and {"full_name": repo}}}
+
+    pulls = [pull(100, "a", "Trois couleurs (ticket 081)", "open", None), pull(99, "d", "Copie", repo="x/y"),
+             pull(98, "d", "Copie supprimée", repo=None), pull(9, "b", "Récente"), pull(8, "b", "Ancienne"),
+             pull(20, "c", "Abandon (tickets 1 et 2)", merged=None), pull(7, "supprimee", "Autre")]
+    names = [{"name": n} for n in ("a", "b", "c", "d", "main")]
+    monkeypatch.setattr(dev_code, "_get", lambda url, timeout=0: json.dumps(
+        pulls if "/pulls?" in url else names).encode())
+    assert dev_code.branches() == [
+        ("main", "main"), ("d", "d"), ("a", "n° 100 · Trois couleurs"),
+        ("c", "n° 20 · Abandon (fermée)"), ("b", "n° 9 · Récente (fusionnée)")]

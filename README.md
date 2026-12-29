@@ -326,6 +326,9 @@ code Python et les ressources sont téléchargés depuis GitHub (environ 10 Mo) 
 de l'APK ; les données ne changent pas. Une modification doit donc être poussée pour être testée,
 mais pas forcément fusionnée.
 
+La liste montre `main`, les branches sans pull request, puis les autres par numéro de pull request,
+de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune avec un rôle ».
+
 - **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
 - **Nouvel APK installé** : il remplace le code téléchargé.

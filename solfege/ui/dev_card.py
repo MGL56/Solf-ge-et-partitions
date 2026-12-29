@@ -18,10 +18,11 @@ class DevCard(Card):
         self.dev = dev
         self.busy = False
         self.branch = app().settings_get("dev_branch", dev_code.MAIN)
+        self.branch_label = app().settings_get("dev_branch_label", self.branch)
         self.add_widget(section("Mode test"))
         self.info = label(self._describe(), size="13sp", color=theme.MUTED)
         self.add_widget(self.info)
-        self.branch_button = secondary(f"Branche : {self.branch}", self._pick_branch,
+        self.branch_button = secondary(f"Branche : {self.branch_label}", self._pick_branch,
                                        shorten=True, shorten_from="right")
         self.branch_button.bind(size=lambda w, s: setattr(w, "text_size", (s[0] * 0.92, None)))
         self.add_widget(self.branch_button)
@@ -40,7 +41,8 @@ class DevCard(Card):
             f"compilé le {when(build)}, {build['branch']} ({build['sha'][:7]})." if build
             else "date de compilation inconnue.")
         if state.get("dir"):
-            text += (f"\nCode utilisé : téléchargé le {when(state)}, {state.get('branch')} "
+            text += (f"\nCode utilisé : téléchargé le {when(state)}, "
+                     f"{state.get('label') or state.get('branch')} "
                      f"({state.get('sha', '')[:7]}).")
         else:
             text += "\nCode utilisé : celui de l'APK."
@@ -76,20 +78,21 @@ class DevCard(Card):
 
     # -------------------------------------------------------------------- actions
     def _pick_branch(self):
-        def choose(name):
-            self.branch = name
-            app().settings_set("dev_branch", name)
-            self.branch_button.text = f"Branche : {name}"
+        def choose(branch):
+            self.branch, self.branch_label = branch
+            app().settings_set("dev_branch", branch.name)
+            app().settings_set("dev_branch_label", branch.label)
+            self.branch_button.text = f"Branche : {branch.label}"
 
-        def show(names):
+        def show(found):
             confirm("Branche à tester", "",
-                    [(n, lambda n=n: choose(n), n == self.branch) for n in names]
+                    [(b.label, lambda b=b: choose(b), b.name == self.branch) for b in found]
                     + [("Annuler", None, False)])
 
         self._run("Lecture des branches…", dev_code.branches, show)
 
     def _update(self):
-        branch = self.branch
+        branch, name = self.branch, self.branch_label
 
         def fetch():
             return dev_code.unpack(dev_code.download(branch))
@@ -97,22 +100,22 @@ class DevCard(Card):
         def fetched(result):
             sha, files = result
             if self.dev.state.get("sha") == sha:
-                self.info.text = f"Déjà à jour ({branch}, {sha[:7]})."
+                self.info.text = f"Déjà à jour ({name}, {sha[:7]})."
             elif self.dev.needs_apk(files):
                 confirm("Nouvel APK nécessaire",
                         "Cette version change aussi le code Java, les permissions ou les "
                         "bibliothèques. Sans nouvel APK, cette partie ne marchera pas.",
                         [("Compiler l'APK sur GitHub",
                           lambda: dev_mode.open_page(dev_code.APK_PAGE), True),
-                         ("Mettre à jour quand même", lambda: self._install(branch, sha, files), False),
+                         ("Mettre à jour quand même", lambda: self._install(branch, sha, files, name), False),
                          ("Annuler", None, False)])
             else:
-                self._install(branch, sha, files)
+                self._install(branch, sha, files, name)
 
         self._run("Téléchargement (environ 10 Mo)…", fetch, fetched)
 
-    def _install(self, branch, sha, files):
-        self._run("Installation…", lambda: self.dev.install(branch, sha, files),
+    def _install(self, branch, sha, files, name):
+        self._run("Installation…", lambda: self.dev.install(branch, sha, files, name),
                   lambda _r: self._restart("Mise à jour prête"))
 
     def _remove(self):
