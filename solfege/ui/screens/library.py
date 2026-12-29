@@ -7,7 +7,7 @@ import os
 import shutil
 from datetime import date
 
-from kivy.clock import Clock
+from kivy.animation import Animation
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
@@ -40,21 +40,44 @@ STATUS_TEXT = {
     lib.CONVERTING: "Reconnaissance en cours (de 30 s à quelques minutes par page)…",
 }
 
+
+class NameLine(BoxLayout):
+    """Nom d'une partition et crayon qui le rend modifiable sur place."""
+
+    def __init__(self, row, on_rename, **label_kw):
+        super().__init__(size_hint_y=None, height=dp(24))
+        self.row = row
+        self.name = label(row["title"], size="16sp", bold=True, pos_hint={"center_y": 0.5},
+                          **label_kw)
+        self.name.bind(height=lambda _w, h: setattr(self, "height", max(dp(24), h)))
+        self.add_widget(self.name)
+        self.pencil = PencilButton(color=theme.MUTED)
+        self.pencil.bind(on_release=lambda *_: on_rename(row))
+        self.add_widget(self.pencil)
+
+    def edit(self, on_done):
+        """Remplace le nom par un champ de saisie, que l'écran retire en refaisant la liste."""
+        field = NameField(self.row["title"], on_done, pos_hint={"center_y": 0.5})
+        self.remove_widget(self.name)
+        self.add_widget(field, index=len(self.children))
+        self.height = field.height
+        self.pencil.active = True
+        return field
+
+
 class ScoreCard(ButtonBehavior, Card):
     def __init__(self, row, on_open, on_rename, **kw):
         super().__init__(**kw)
         self.row = row
         self.on_open = on_open
         self.spacing = dp(4)
-        head = self.head = BoxLayout(size_hint_y=None, height=dp(24))
-        self.name = label(row["title"], size="16sp", bold=True, height=dp(24),
-                          shorten=True, shorten_from="right")
-        head.add_widget(self.name)
-        pencil = self.pencil = PencilButton(color=theme.MUTED)
-        pencil.bind(on_release=lambda *_: on_rename(row))
-        head.add_widget(pencil)
+        head = BoxLayout(size_hint_y=None)
+        head.bind(minimum_height=head.setter("height"))
+        self.line = NameLine(row, on_rename, height=dp(24), shorten=True, shorten_from="right")
+        head.add_widget(self.line)
         head.add_widget(Label(text="\u203A", color=theme.FAINT, font_size="24sp",
-                              size_hint_x=None, width=dp(20)))
+                              size_hint=(None, None), size=(dp(20), dp(24)),
+                              pos_hint={"center_y": 0.5}))
         self.add_widget(head)
         status = row["status"]
         if status == lib.READY:
@@ -90,15 +113,6 @@ class ScoreCard(ButtonBehavior, Card):
             part = app().library.fractions.get(row["id"])
             self.add_widget(BusyBar(height=dp(6)) if part is None
                             else LevelBar(value=part, height=dp(6)))
-
-    def edit_name(self, on_done):
-        """Remplace le nom par un champ de saisie, que l'écran retire en refaisant la liste."""
-        field = NameField(self.row["title"], on_done, pos_hint={"center_y": 0.5})
-        self.head.remove_widget(self.name)
-        self.head.add_widget(field, index=len(self.head.children))
-        self.head.height = field.height
-        self.pencil.active = True
-        return field
 
     def on_press(self):
         self.bg = theme.ACCENT_SOFT
@@ -216,7 +230,9 @@ class LibraryScreen(ScrollScreen):
         score_id = piece["score_id"]
         card = TapCard(lambda: choose_use(piece["title"], lambda: score_id,
                                           self._composed(score_id)))
-        texts = [label(piece["title"], size="16sp", bold=True)]
+        card.line = NameLine({"id": score_id, "title": piece["title"]}, self._rename)
+        self._cards[score_id] = card
+        texts = [card.line]
         due = sum(1 for t in tracks if is_due(t, today))
         if now:
             texts.append(label(due_text(now["due"], today).capitalize(), size="13sp",
@@ -415,7 +431,8 @@ class LibraryScreen(ScrollScreen):
         self.refresh()
 
     def _rename(self, row):
-        """Le nom se change dans la carte, remontée si le clavier du téléphone risque de la cacher."""
+        """Le nom se change dans la carte, sans quitter la liste des yeux : elle ne défile que de ce
+        qu'il faut pour que le clavier du téléphone (moitié basse de l'écran) ne cache pas le nom."""
         card = self._cards.get(row["id"])
         if card is None or self._field:
             return
@@ -424,22 +441,25 @@ class LibraryScreen(ScrollScreen):
 
         def done(title):
             self._field = None
+            Animation.cancel_all(scroll, "scroll_y")
             if title:
                 app().library.rename(row["id"], title)
             c.padding = padding
             scroll.scroll_y = scroll_y
             self.refresh()
 
-        def lift(*_):
-            if self._field:
-                hidden = c.height - scroll.height
-                top = card.top + dp(8) - c.y
-                scroll.scroll_y = min(1, max(0, (top - scroll.height) / hidden))
-
-        self._field = card.edit_name(done)
-        if card.to_window(0, card.y)[1] < Window.height * 0.55:
-            c.padding = (*padding[:3], scroll.height)  # de quoi remonter même la dernière carte
-            Clock.schedule_once(lift, 0.05)
+        line = card.line
+        before, top = line.height, line.to_window(0, line.top)[1]
+        self._field = line.edit(done)
+        missing = Window.height * 0.5 - (top - line.height)
+        if missing > 0:
+            hidden = c.height + line.height - before - scroll.height  # hauteur hors de l'écran
+            above = (1 - scroll_y) * max(0, c.height - scroll.height)  # part au-dessus
+            room = max(0, above + missing - hidden)  # de quoi défiler jusque-là
+            hidden += room
+            c.padding = (*padding[:3], padding[3] + room)
+            scroll.scroll_y = 1 - above / hidden
+            Animation(scroll_y=1 - (above + missing) / hidden, d=0.2, t="out_quad").start(scroll)
 
     def _import_musicxml(self, path, name):
         a = app()
