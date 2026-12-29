@@ -105,7 +105,7 @@ def fill(app):
     for lesson in list(theory.BY_ID.values())[:4]:
         progress.record(lesson.id, 5)
     # Ni visite guidée ni annonce de niveau par-dessus les captures.
-    app.settings_set(tour.SETTING, list(tour.TOURS))
+    tour.SeenTours(app.settings_get, app.settings_set).skip_all()
     if app.tours.overlay:
         app.tours.overlay.close()
     levels.take_news(app.storage, levels.evaluate(app.storage, app.catalogue.pieces))

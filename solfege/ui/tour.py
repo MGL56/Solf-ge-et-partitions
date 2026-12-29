@@ -414,7 +414,8 @@ class TourGuide:
             else:
                 seen_tours().finish(name)
 
-        overlay = TourOverlay(screen, TOURS[name], end)
+        # Visite relancée depuis Aide : rien de nouveau à montrer, donc toutes les étapes.
+        overlay = TourOverlay(screen, seen_tours().steps(name) or TOURS[name], end)
         if overlay.steps:
             self.overlay = overlay
             overlay.open()
