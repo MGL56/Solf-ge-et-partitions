@@ -1022,28 +1022,28 @@ class ChevronButton(ButtonBehavior, Widget):
 
 # Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur, pastille.
 MODE_ICONS = {
-    "timed": ("\ue492", "\ue493", theme.TEAL, theme.TEAL_SOFT),  # chronomètre
-    "scroll": ("\ue526", "\ue527", theme.TEAL, theme.TEAL_SOFT),  # flèche vers la gauche
-    "count": ("\ue47c", "\ue47d", theme.TEAL, theme.TEAL_SOFT),  # cible
-    "tempo": ("\ue2a8", "\ue2a9", theme.TEAL, theme.TEAL_SOFT),  # cœur : les vies
-    "path": ("\uecbe", "\uecbf", theme.TEAL, theme.TEAL_SOFT),  # marches
-    "notes": ("\ue340", "\ue341", theme.TEAL, theme.TEAL_SOFT),  # croches
-    "rhythm": ("\uec8e", "\uec8f", theme.PLUM, theme.PLUM_SOFT),  # métronome
-    "ear": ("\ue70c", "\ue70d", theme.PLUM, theme.PLUM_SOFT),  # oreille
+    "timed": ("\ue492", "\ue493", theme.BLUE, theme.BLUE_SOFT),  # chronomètre
+    "scroll": ("\ue526", "\ue527", theme.BLUE, theme.BLUE_SOFT),  # flèche vers la gauche
+    "count": ("\ue47c", "\ue47d", theme.BLUE, theme.BLUE_SOFT),  # cible
+    "tempo": ("\ue2a8", "\ue2a9", theme.BLUE, theme.BLUE_SOFT),  # cœur : les vies
+    "path": ("\uecbe", "\uecbf", theme.BLUE, theme.BLUE_SOFT),  # marches
+    "notes": ("\ue340", "\ue341", theme.BLUE, theme.BLUE_SOFT),  # croches
+    "rhythm": ("\uec8e", "\uec8f", theme.BLUE, theme.BLUE_SOFT),  # métronome
+    "ear": ("\ue70c", "\ue70d", theme.BLUE, theme.BLUE_SOFT),  # oreille
     "piano": ("\ue9c8", "\ue9c9", theme.PLUM, theme.PLUM_SOFT),  # touches
-    "scales": ("\ue298", "\ue299", theme.OCHRE, theme.OCHRE_SOFT),  # main : les doigtés
+    "scales": ("\ue298", "\ue299", theme.PLUM, theme.PLUM_SOFT),  # main : les doigtés
     "book": ("\ue0e6", "\ue0e7", theme.OCHRE, theme.OCHRE_SOFT),  # livre ouvert
-    "score": ("\ue6aa", "\ue6ab", theme.ACCENT, theme.ACCENT_SOFT),  # partition
-    "stats": ("\ue150", "\ue151", theme.TEAL, theme.TEAL_SOFT),  # histogramme
-    "plan": ("\ue006", "\ue007", theme.PLUM, theme.PLUM_SOFT),  # réveil
+    "score": ("\ue6aa", "\ue6ab", theme.PLUM, theme.PLUM_SOFT),  # partition
+    "stats": ("\ue150", "\ue151", theme.GREY, theme.GREY_SOFT),  # histogramme
+    "plan": ("\ue006", "\ue007", theme.GREY, theme.GREY_SOFT),  # réveil
     "settings": ("\ue272", "\ue273", theme.GREY, theme.GREY_SOFT),  # engrenage
-    "help": ("\ue63a", "\ue63b", theme.ACCENT, theme.ACCENT_SOFT),  # bouée
-    "idea": ("\ue2dc", "\ue2dd", theme.OCHRE, theme.OCHRE_SOFT),  # ampoule
-    "problem": ("\ue4e2", "\ue4e3", theme.PLUM, theme.PLUM_SOFT),  # point d'exclamation
-    "photo": ("\ue10e", "\ue10f", theme.ACCENT, theme.ACCENT_SOFT),  # appareil photo
-    "import": ("\ueb7c", "\ueb7d", theme.TEAL, theme.TEAL_SOFT),  # note de musique et « + »
-    "file": ("\ue61e", "\ue61f", theme.TEAL, theme.TEAL_SOFT),  # fichier à importer
-    "question": ("\ue3e8", "\ue3eb", theme.TEAL, theme.TEAL_SOFT),  # point d'interrogation
+    "help": ("\ue63a", "\ue63b", theme.GREY, theme.GREY_SOFT),  # bouée
+    "idea": ("\ue2dc", "\ue2dd", theme.GREY, theme.GREY_SOFT),  # ampoule
+    "problem": ("\ue4e2", "\ue4e3", theme.GREY, theme.GREY_SOFT),  # point d'exclamation
+    "photo": ("\ue10e", "\ue10f", theme.PLUM, theme.PLUM_SOFT),  # appareil photo
+    "import": ("\ueb7c", "\ueb7d", theme.PLUM, theme.PLUM_SOFT),  # note de musique et « + »
+    "file": ("\ue61e", "\ue61f", theme.PLUM, theme.PLUM_SOFT),  # fichier à importer
+    "question": ("\ue3e8", "\ue3eb", theme.GREY, theme.GREY_SOFT),  # point d'interrogation
 }
 
 

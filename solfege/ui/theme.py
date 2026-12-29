@@ -12,6 +12,8 @@ def hexc(value):
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FONTS = os.path.join(ROOT, "assets", "fonts")
 
+# Trois couleurs en tout : bleu, prune et ocre (ambre en sombre). S'y ajoutent seulement les
+# neutres, le vert « juste, acquis » et le rouge « erreur ».
 PAPER = hexc("#F7F4EE")  # fond « papier »
 CARD = hexc("#FFFFFF")
 BORDER = hexc("#E4DFD5")
@@ -20,11 +22,9 @@ MUTED = hexc("#6E6C69")
 FAINT = hexc("#B9B4AA")
 ACCENT = hexc("#2F5DA8")  # note courante, boutons principaux
 ACCENT_SOFT = hexc("#E3EAF6")
-PLUM = hexc("#93386A")  # couleurs des rubriques, avec ACCENT
+PLUM = hexc("#93386A")  # morceaux et piano
 PLUM_SOFT = hexc("#F6E4EE")
-TEAL = hexc("#0F6E68")
-TEAL_SOFT = hexc("#DDEFEC")
-OCHRE = hexc("#85560B")
+OCHRE = hexc("#85560B")  # théorie ; WARN est la même couleur, plus claire
 OCHRE_SOFT = hexc("#F6EBD3")
 GREY = hexc("#55524C")
 GREY_SOFT = hexc("#ECE8DF")
@@ -34,7 +34,7 @@ WARN = hexc("#C98A12")
 BAD = hexc("#C8463C")
 BAD_SOFT = hexc("#F6DEDB")
 WHITE = (1, 1, 1, 1)
-BLUE, BLUE_SOFT = ACCENT, ACCENT_SOFT  # main gauche, morceaux, notes nouvelles
+BLUE, BLUE_SOFT = ACCENT, ACCENT_SOFT  # solfège, main gauche, notes nouvelles
 ON_ACCENT = WHITE  # texte sur ACCENT, GOOD ou BAD
 KEY, KEY_LABEL = INK, MUTED  # touches noires et lettres du clavier, identiques en sombre
 DARK = False
@@ -45,10 +45,9 @@ _DARK = {
     "ACCENT": "#F7B23B", "ACCENT_SOFT": "#3A3222", "ON_ACCENT": "#17161C",
     "BLUE": "#7DA6FF", "BLUE_SOFT": "#212E50",
     "PLUM": "#F08CC0", "PLUM_SOFT": "#3C2438",
-    "TEAL": "#5FD3C4", "TEAL_SOFT": "#17383A",
-    "OCHRE": "#FFC765", "OCHRE_SOFT": "#40331A",
+    "OCHRE": "#F7B23B", "OCHRE_SOFT": "#40331A",
     "GREY": "#C3C6D4", "GREY_SOFT": "#2E3346",
-    "GOOD": "#5AD08A", "GOOD_SOFT": "#1A3B2B", "WARN": "#FF9D5C",
+    "GOOD": "#5AD08A", "GOOD_SOFT": "#1A3B2B", "WARN": "#F7B23B",
     "BAD": "#FF6B66", "BAD_SOFT": "#472328",
     "KEY": "#05060A",
 }
