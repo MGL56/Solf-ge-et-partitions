@@ -1,7 +1,7 @@
 """Lecture d'une partition : affichage gravé, curseur qui suit la musique,
 export MuseScore / MusicXML.
 
-Le son est fabriqué sur l'appareil. Si un serveur est configuré, il rend aussi l'audio
+Le son est fabriqué sur l'appareil. Si un serveur est utilisé, il rend aussi l'audio
 avec MuseScore, préféré dès qu'il est prêt. Changer le tempo étire tout de suite le son
 en cours, puis fait préparer une version exacte ; la lecture bascule dessus à la pause
 suivante, pour ne pas couper le son.
@@ -474,7 +474,7 @@ class ScoreScreen(Screen):
                 or self.timeline is None:
             return
         if row.get("audio_status") == lib.FAILED:
-            self._audio_failed(app().library.audio_versions(row))
+            self._audio_failed()
         elif not app().audio_rendering(row["id"]):
             self._show_controls(True)
             self._use_musescore()  # nouvelle version prête (ou autre tempo demandé entre-temps)
@@ -551,7 +551,7 @@ class ScoreScreen(Screen):
 
     def _use_musescore(self):
         """Joue la version MuseScore la plus proche du tempo voulu, ou à défaut le son de
-        l'appareil ; fait rendre la version exacte par le serveur, s'il est configuré."""
+        l'appareil ; fait rendre la version exacte par le serveur, s'il est utilisé."""
         a = app()
         wanted = int(self.tempo.value)
         versions = a.library.audio_versions(self.row)
@@ -578,18 +578,17 @@ class ScoreScreen(Screen):
         else:
             exact = False
             self._use_phone_sound(wanted)
-            if not a.omr_configured():
+            if not a.uses_server():
                 return
         stretched = bool(self.player and self.player.can_stretch)
-        if exact or (stretched and not a.omr_configured()):
+        if exact or (stretched and not a.uses_server()):
             self._show_message("")
             return
-        if not a.omr_configured():
-            self._show_message(f"Tempo {self.player.audio_tempo} : configurez le serveur "
-                               "(engrenage de l'écran « Morceaux ») pour changer de tempo.")
+        if not a.uses_server():
+            self._fixed_tempo_message()
             return
         if self.row.get("audio_status") == lib.FAILED and self.row.get("audio_tempo") == wanted:
-            self._audio_failed(versions)
+            self._audio_failed()
             return
         a.start_audio_render(self.row["id"], wanted)
         self.row = a.library.get(self.row["id"])
@@ -669,10 +668,18 @@ class ScoreScreen(Screen):
     def _nearest_version(self, versions, wanted):
         return min(versions, key=lambda k: abs(self._version_tempo(k) - wanted))
 
-    def _audio_failed(self, versions):
-        error = self.row.get("audio_error") or "erreur inconnue"
-        self._show_message(f"Échec : {error}" if versions else
-                           f"Le serveur n'a pas fait le son ({error}) : celui du téléphone est utilisé.")
+    def _audio_failed(self):
+        """Pas de son du serveur : celui qu'on a déjà suffit, inutile d'en parler."""
+        if self.player is None:
+            return  # le son du téléphone se prépare, ou a son propre message
+        if self.player.can_stretch or abs(self.player.audio_tempo - self.tempo.value) <= 1:
+            self._show_message("")
+        else:
+            self._fixed_tempo_message()
+
+    def _fixed_tempo_message(self):
+        self._show_message(f"Sur cet appareil, ce son se joue seulement au tempo "
+                           f"{self.player.audio_tempo}.")
 
     def _show_controls(self, visible, button=False):
         if not visible:  # le bouton pour revenir est dans les commandes
