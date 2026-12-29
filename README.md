@@ -381,6 +381,12 @@ Android sont déjà compilés dans une image (`.github/android/Dockerfile`, gard
 refaite automatiquement quand `buildozer.spec` (hors version, icônes et `source.*`), `build_apk.sh`,
 `p4a_hook.py`, `recipes/` ou l'image changent (15 à 30 minutes de plus cette fois-là).
 
+Le menu **Version à compiler** propose aussi **Play Store** : le fichier `.aab` signé, à envoyer
+dans la Play Console, et un `-essai.apk` au contenu identique pour l'essayer. C'est une appli à
+part (`org.solfege.pianauta`), sans le mode test, que Google interdit. Android n'accepte pas
+l'appli du Play Store par-dessus cet essai : le désinstaller avant. La clé d'envoi est
+faite à partir de `ANDROID_DEBUG_KEYSTORE_B64` (`.github/android/play-key.sh`).
+
 À faire une fois, sur le PC : donner à GitHub la clé de signature, pour que l'APK s'installe
 par-dessus l'appli existante. `base64 -w0 ~/.android/debug.keystore | xclip -selection clipboard`
 copie la clé (sous WSL : `| clip.exe`), sans rien perdre à la sélection ; la coller

@@ -1,10 +1,17 @@
 # Bouton « Compiler l'APK » : onglet Actions > Compiler l'APK > Run workflow.
+# Au choix : l'APK du téléphone, ou le fichier signé à envoyer à Google Play (.aab).
 # Les composants longs à compiler sont dans une image gardée sur ghcr.io, refaite
 # seulement quand la recette change (Dockerfile, buildozer.spec, recipes/...).
 name: Compiler l'APK
 
 on:
   workflow_dispatch:
+    inputs:
+      pour:
+        description: Version à compiler
+        type: choice
+        options: [Téléphone, Play Store]
+        default: Téléphone
   push:  # prépare l'image à l'avance et l'essaie
     branches: [main]
     paths:
@@ -20,12 +27,14 @@ permissions:
   packages: write
 
 concurrency:
-  group: apk-${{ github.ref }}
+  group: apk-${{ github.ref }}-${{ inputs.pour }}
 
 jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      PLAY: ${{ inputs.pour == 'Play Store' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -65,7 +74,47 @@ jobs:
             exit 1
           fi
 
+      - name: Compilation pour le Play Store
+        if: env.PLAY == 'true'
+        run: |
+          mkdir -p out
+          .github/android/play-key.sh "$RUNNER_TEMP/debug.keystore" "$RUNNER_TEMP/play.keystore"
+          docker run --rm -e BUILD_MODE=release -v "$PWD:/src:ro" -v "$PWD/out:/out" \
+            -v "$RUNNER_TEMP/play.keystore:/keystore:ro" "$IMAGE"
+          name="pianauta-play-$(TZ=Europe/Paris date +%d-%m-%Hh%M)-${GITHUB_SHA:0:7}"
+          sudo mv out/*.aab "out/$name.aab"
+          python3 tools/check_play.py "out/$name.aab"
+          jarsigner -verify "out/$name.aab" | grep -q "jar verified"
+          # Le même contenu en APK, pour l'essayer avant de l'envoyer à Google.
+          curl -fsSLo "$RUNNER_TEMP/bundletool.jar" \
+            https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --mode=universal \
+            --bundle="out/$name.aab" --output="$RUNNER_TEMP/essai.apks" \
+            --ks="$RUNNER_TEMP/play.keystore" --ks-key-alias=pianauta \
+            --ks-pass=pass:android --key-pass=pass:android
+          unzip -p "$RUNNER_TEMP/essai.apks" universal.apk > "$RUNNER_TEMP/$name-essai.apk"
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n1)
+          "$aapt2" dump badging "$RUNNER_TEMP/$name-essai.apk" > "$RUNNER_TEMP/badging.txt"
+          grep -E "^(package|targetSdkVersion|uses-permission|application-label:)" "$RUNNER_TEMP/badging.txt"
+          grep -q "^package: name='org.solfege.pianauta'" "$RUNNER_TEMP/badging.txt"
+          { echo "AAB=out/$name.aab"; echo "ESSAI=$RUNNER_TEMP/$name-essai.apk"; } >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        if: env.PLAY == 'true'
+        with:
+          path: ${{ env.AAB }}
+          archive: false
+          retention-days: 90
+
+      - uses: actions/upload-artifact@v7
+        if: env.PLAY == 'true'
+        with:
+          path: ${{ env.ESSAI }}
+          archive: false
+          retention-days: 30
+
       - name: Compilation
+        if: env.PLAY != 'true'
         run: |
           mkdir -p out
           python3 tools/native_id.py  # version affichée dans l'appli, et mode test
@@ -77,7 +126,7 @@ jobs:
           echo "APK=$apk" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v7
-        if: env.SIGNED == 'true'
+        if: env.SIGNED == 'true' && env.PLAY != 'true'
         with:
           path: ${{ env.APK }}
           archive: false  # l'APK directement, sans .zip : installable depuis le téléphone

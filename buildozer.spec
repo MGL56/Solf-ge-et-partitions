@@ -25,7 +25,8 @@ orientation = portrait, landscape, landscape-reverse
 fullscreen = 0
 
 # --- Android -------------------------------------------------------------
-android.api = 35
+# 36 : exigé par Google Play pour une nouvelle appli.
+android.api = 36
 android.minapi = 24
 # arm64-v8a : tous les téléphones 64 bits (quasi tous depuis 2017).
 # Ne pas ajouter armeabi-v7a : python-for-android casse alors son venv hôte

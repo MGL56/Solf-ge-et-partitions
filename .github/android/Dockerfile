@@ -24,7 +24,7 @@ RUN sdk=/root/.buildozer/android/platform/android-sdk && mkdir -p $sdk && cd $sd
     && curl -fsSLo t.zip https://dl.google.com/android/repository/commandlinetools-linux-6514223_latest.zip \
     && unzip -q t.zip && rm t.zip \
     && yes | tools/bin/sdkmanager --sdk_root=$sdk \
-        "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /dev/null \
+        "platform-tools" "platforms;android-36" "build-tools;35.0.0" > /dev/null \
     && test -x build-tools/35.0.0/aidl
 
 # Première compilation complète. On n'en garde que les composants : ni le code de l'appli,

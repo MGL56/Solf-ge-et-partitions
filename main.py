@@ -7,9 +7,12 @@ from datetime import date
 # Mode test (Réglages) : si un code plus récent a été téléchargé, c'est lui qui s'exécute.
 if (__name__ == "__main__" and "ANDROID_ARGUMENT" in os.environ
         and "SOLFEGE_CODE_DIR" not in os.environ):
-    import launcher
-
-    launcher.run()
+    try:
+        import launcher
+    except ImportError:  # version Play Store : pas de mode test
+        pass
+    else:
+        launcher.run()
 
 # Linux de bureau : le pilote audio SDL par défaut (pulseaudio, souvent servi
 # par pipewire-pulse) bloque le chargement des sons dès qu'une fenêtre est
@@ -26,7 +29,7 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import backup, crash, dev_code, i18n, library, planning, support, theory
+from solfege.core import backup, crash, edition, i18n, library, planning, support, theory
 from solfege.core.catalogue import Catalogue
 from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
@@ -246,7 +249,7 @@ class PianoNotesApp(App):
     def _version() -> str:
         """Version de l'appli, téléphone et code du mode test, pour les messages reçus."""
         parts = [crash_report.device()]
-        dev = dev_code.current()
+        dev = edition.dev_code()
         if dev and "SOLFEGE_CODE_DIR" in os.environ:
             parts.append(f"mode test {dev.state.get('branch')} {dev.state.get('sha', '')[:7]}")
         return " · ".join(parts)
@@ -290,7 +293,7 @@ class PianoNotesApp(App):
 
     def _confirm_dev_code(self, *_):
         """Mode test : l'appli s'affiche, le code téléchargé peut être gardé."""
-        dev = dev_code.current()
+        dev = edition.dev_code()
         if dev and "SOLFEGE_CODE_DIR" in os.environ:
             try:
                 dev.confirm()

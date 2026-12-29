@@ -5,13 +5,12 @@ from datetime import date, datetime
 
 from kivy.clock import Clock
 
-from ...core import backup, dev_code, i18n
+from ...core import backup, edition, i18n
 from ...core.i18n import decimal, note_names, short_date, tr
 from ...core.notes import letter_names
 from ...platform import files
 from .. import theme
 from ..answer_input import InputChoice
-from ..dev_card import DevCard
 from ..widgets import Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
 from .exercise import MANUAL, write_delay_setting
@@ -109,8 +108,10 @@ class SettingsScreen(ScrollScreen):
                                   icon="delete"))
         c.add_widget(card)
 
-        dev = dev_code.current()
+        dev = edition.dev_code()
         if dev:
+            from ..dev_card import DevCard  # absent de la version Play Store
+
             c.add_widget(DevCard(dev))
 
         c.add_widget(link_card("help", tr("Aide et suggestions"),
