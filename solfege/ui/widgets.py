@@ -207,6 +207,63 @@ class TaskButton(AppButton):
         draw_pencil(Line, cx, cy)
 
 
+def draw_check(cx, cy, size, disc, mark):
+    """Coche dans un disque de diamètre ``size``."""
+    from kivy.graphics import Ellipse, Line
+
+    k = size / 32  # dessin prévu pour un disque de 32
+    Color(*disc)
+    Ellipse(pos=(cx - size / 2, cy - size / 2), size=(size, size))
+    Color(*mark)
+    Line(points=[cx - 7 * k, cy, cx - 2 * k, cy - 5 * k,
+                 cx + 7 * k, cy + 6 * k],
+         width=dp(1.3), joint="round", cap="round")
+
+
+class DoneMark(Widget):
+    """Coche verte d'un exercice terminé, au milieu de la place donnée."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw)
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        with self.canvas:
+            draw_check(self.center_x, self.center_y, dp(24), theme.GOOD, theme.ON_ACCENT)
+
+
+class CheckButton(AppButton):
+    """Bouton avec une coche à droite du texte quand ``checked`` est vrai."""
+
+    checked = BooleanProperty(False)
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.bind(pos=self._draw_check, size=self._draw_check, bg=self._draw_check,
+                  fg=self._draw_check, text=self._draw_check, font_size=self._draw_check,
+                  checked=self._draw_check)
+        self._draw_check()
+
+    def _draw_check(self, *_):
+        from kivy.core.text import Label as CoreLabel
+
+        self.canvas.after.clear()
+        # La marge droite décale le texte pour que l'ensemble texte + coche soit centré.
+        self.padding = (0, 0, dp(26) if self.checked else 0, 0)
+        if not self.checked:
+            return
+        text_w = CoreLabel(font_size=self.font_size, bold=self.bold,
+                           font_name=self.font_name).get_extents(self.text)[0]
+        # Coche de 18 dp de large, séparée du texte par 8 dp.
+        cx = self.center_x - dp(13) + text_w / 2 + dp(17)
+        # Sur un bouton de couleur, le vert se verrait mal : la coche prend la couleur du texte.
+        plain = self.bg == list(theme.CARD)
+        with self.canvas.after:
+            draw_check(cx, self.center_y, dp(18), theme.GOOD if plain else self.fg,
+                       theme.ON_ACCENT if plain else self.bg)
+
+
 class RunButton(AppButton):
     """Lance ou arrête un passage. ``mode`` : ``start`` (« Commencer »), ``stop``
     (« Arrêter ») ou ``replay`` (flèche en boucle, passage déjà joué)."""
@@ -275,13 +332,15 @@ def draw_glyph(char, cx, cy, size, color):
 class Segmented(BoxLayout):
     """Sélecteur à choix unique (ou multiple avec ``multi=True``).
 
-    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône.
+    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône, celles de
+    ``checked`` une coche.
     """
 
     options = ListProperty([])  # [(valeur, libellé), …]
     value = ObjectProperty(None)
     values = ListProperty([])  # mode multiple
     multi = BooleanProperty(False)
+    checked = ListProperty([])
 
     def __init__(self, **kw):
         kw.setdefault("spacing", dp(6))
@@ -289,7 +348,7 @@ class Segmented(BoxLayout):
         kw.setdefault("height", dp(42))
         super().__init__(**kw)
         self._trigger_fit = Clock.create_trigger(self._fit_text, -1)
-        self.bind(options=self._build, value=self._refresh, values=self._refresh)
+        self.bind(options=self._build, checked=self._build, value=self._refresh, values=self._refresh)
         self._build()
 
     def _fit_text(self, *_):
@@ -322,7 +381,7 @@ class Segmented(BoxLayout):
             if val in TaskButton.ICONS:
                 b = TaskButton(icon=val, **kw)
             else:
-                b = AppButton(**kw)
+                b = CheckButton(checked=val in self.checked, **kw)
             b.bind(on_release=lambda _b, v=val: self._select(v))
             b.value = val
             b.bind(size=self._trigger_fit)

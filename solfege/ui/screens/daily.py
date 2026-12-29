@@ -14,7 +14,7 @@ from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
 from ...core.pieces import BOTH, HAND_TITLES
 from .. import theme
-from ..widgets import Card, ModeIcon, Segmented, app, primary, secondary
+from ..widgets import Card, DoneMark, ModeIcon, Segmented, app, primary, secondary
 from .base import ScrollScreen, label, section
 from .journey import describe, icon, launch, open_journey, readable
 from .pieces import open_book, passage_title, text_column
@@ -133,15 +133,16 @@ def open_lesson_beside(lesson_id):
 
 
 def part_label(session, part, minutes=True):
-    """Nom de la partie, avec « fait » ou, si ``minutes``, sa durée."""
+    """Nom de la partie et, si ``minutes``, sa durée tant qu'elle n'est pas terminée."""
     title = SUBJECT_TITLES[part]
-    if not daily.part_steps(session, part):  # pas encore de morceau à apprendre
-        return title
-    if daily.next_step(session, part) is None:
-        return f"{title} · fait"
-    if not minutes:
+    if not minutes or daily.next_step(session, part) is None:
         return title
     return f"{title} · {daily.part_minutes(session, part)} min"
+
+
+def part_done(session, part):
+    """Partie terminée ; une partie sans étape (pas encore de morceau à apprendre) ne l'est pas."""
+    return bool(daily.part_steps(session, part)) and daily.next_step(session, part) is None
 
 
 def separator(height):
@@ -179,6 +180,7 @@ class DailyScreen(ScrollScreen):
         c = self.content
         c.clear_widgets()
         parts = Segmented(options=[(p, part_label(session, p)) for p in daily.PARTS],
+                          checked=[p for p in daily.PARTS if part_done(session, p)],
                           value=self.part)
         parts.bind(value=self._set_part)
         c.add_widget(parts)
@@ -280,9 +282,11 @@ class DailyScreen(ScrollScreen):
             detail += f" · {step['params']['bpm']} bpm"
         row.add_widget(text_column(label(step["place"], size="15sp", bold=True),
                                    label(detail, size="13sp", color=theme.MUTED)))
-        if step["done"] or current:
-            row.add_widget(label("Fait" if step["done"] else "À suivre", size="14sp", bold=True,
-                                 color=theme.GOOD if step["done"] else theme.ACCENT,
+        if step["done"]:
+            row.add_widget(DoneMark(size_hint=(None, None), size=(dp(84), dp(36)),
+                                    pos_hint={"center_y": 0.5}))
+        elif current:
+            row.add_widget(label("À suivre", size="14sp", bold=True, color=theme.ACCENT,
                                  halign="center", height=dp(36), size_hint_x=None, width=dp(84),
                                  pos_hint={"center_y": 0.5}))
         else:
@@ -305,8 +309,9 @@ class DailyScreen(ScrollScreen):
         card.add_widget(texts)
         side = BoxLayout(orientation="vertical", size_hint=(None, None), size=(dp(76), dp(24) if done or current else dp(58)),
                          pos_hint={"center_y": 0.5})
-        side.add_widget(label("Fait" if done else f"{step['minutes']} min", size="14sp", bold=True,
-                              color=theme.GOOD if done else theme.INK, halign="center", height=dp(24)))
+        side.add_widget(DoneMark() if done else
+                        label(f"{step['minutes']} min", size="14sp", bold=True, halign="center",
+                              height=dp(24)))
         if not done and not current:
             side.add_widget(secondary("Lancer", lambda: start_step(index), height=dp(34),
                                       font_size="12sp"))

@@ -18,8 +18,8 @@ from ...core.path import level_notes, track_for
 from ...core.practice import PIECE
 from .. import theme
 from ..staff import StaffItem, StaffView
-from ..widgets import MODE_ICONS, Card, DotRow, LevelBar, ModeIcon, app, primary
-from .daily import part_label, todays_session
+from ..widgets import MODE_ICONS, Card, CheckButton, DotRow, LevelBar, ModeIcon, app, primary
+from .daily import part_done, part_label, todays_session
 from .journey import announce, open_journey
 from .base import label
 from .path import path_octaves
@@ -165,8 +165,8 @@ class HomeScreen(Screen):
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         self.daily_buttons = {}
         for part in daily.PARTS:
-            button = self.daily_buttons[part] = primary(
-                "", lambda p=part: app().open_daily(p), height=dp(48))
+            button = self.daily_buttons[part] = CheckButton(height=dp(48))
+            button.bind(on_release=lambda _b, p=part: app().open_daily(p))
             row.add_widget(button)
         goal_card.add_widget(row)
 
@@ -324,6 +324,7 @@ class HomeScreen(Screen):
         session = todays_session(self.path)
         for part, b in self.daily_buttons.items():
             b.text = part_label(session, part, minutes=False)  # durées déjà au-dessus
+            b.checked = part_done(session, part)
             quiet = beginner or daily.next_step(session, part) is None
             b.bg, b.fg, b.border_color = ((theme.CARD, theme.INK, theme.BORDER) if quiet else
                                           (theme.ACCENT, theme.ON_ACCENT, (0, 0, 0, 0)))
