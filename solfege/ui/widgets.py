@@ -151,8 +151,9 @@ class AppButton(ButtonBehavior, Label):
             self._shade = (r, g, b, a)
 
 
-def primary(text, on_release=None, **kw):
-    b = AppButton(text=text, **kw)
+def primary(text, on_release=None, icon="", **kw):
+    """Bouton de couleur. ``icon`` : une clé de ``MODE_ICONS``, dessinée à gauche du texte."""
+    b = IconButton(text=text, icon=icon, **kw) if icon else AppButton(text=text, **kw)
     if "height" not in kw:  # texte sur plusieurs lignes : le bouton grandit
         b.bind(texture_size=lambda w, s: setattr(w, "height", max(dp(48), s[1] + dp(16))))
     if on_release:
@@ -270,8 +271,10 @@ class IconButton(AppButton):
         # Les marges décalent le texte pour que l'ensemble icône + texte + coche soit centré.
         left, right = dp(28) if self.icon else 0, dp(26) if self.checked else 0
         self.padding = (left, 0, right, 0)
-        half = CoreLabel(font_size=self.font_size, bold=self.bold,
-                         font_name=self.font_name).get_extents(self.text)[0] / 2
+        text_w = CoreLabel(font_size=self.font_size, bold=self.bold,
+                           font_name=self.font_name).get_extents(self.text)[0]
+        # Sur plusieurs lignes, ou raccourci, le texte prend toute la largeur.
+        half = min(text_w, max(0, self.width - dp(12) - left - right)) / 2
         cx = self.center_x + (left - right) / 2  # milieu du texte
         with self.canvas.after:
             if self.icon:  # 20 dp de large, séparée du texte par 8 dp
@@ -284,23 +287,27 @@ class IconButton(AppButton):
                            theme.GOOD if plain else self.fg, theme.ON_ACCENT if plain else self.bg)
 
 
-class RunButton(AppButton):
+class RunButton(IconButton):
     """Lance ou arrête un passage. ``mode`` : ``start`` (« Commencer »), ``stop``
     (« Arrêter ») ou ``replay`` (flèche en boucle, passage déjà joué)."""
 
     TITLES = {"start": "Commencer", "stop": "Arrêter", "replay": ""}
+    ICONS = {"start": "play", "stop": "stop", "replay": ""}
     mode = StringProperty("start")
 
     def __init__(self, on_release, **kw):
-        super().__init__(text=self.TITLES["start"], **kw)
+        super().__init__(text=self.TITLES["start"], icon=self.ICONS["start"], **kw)
         self.bind(on_release=lambda *_: on_release())
-        self.bind(pos=self._draw_loop, size=self._draw_loop, mode=self._draw_loop)
 
-    def _draw_loop(self, *_):
+    def on_mode(self, *_):
+        self.icon = self.ICONS[self.mode]
+        self.text = self.TITLES[self.mode]
+        self._draw_marks()
+
+    def _draw_marks(self, *_):
         from kivy.graphics import Line, Triangle
 
-        self.text = self.TITLES[self.mode]
-        self.canvas.after.clear()
+        super()._draw_marks()
         if self.mode != "replay":
             return
         cx, cy, r = self.center_x, self.center_y, dp(10)
@@ -642,7 +649,7 @@ def pick_time(title, hour, minute, on_ok, step=5):
 
     buttons = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(10))
     buttons.add_widget(secondary("Annuler", view.dismiss))
-    buttons.add_widget(primary("Valider", ok))
+    buttons.add_widget(primary("Valider", ok, icon="check"))
     card.add_widget(buttons)
     card.bind(minimum_height=lambda _w, h: setattr(view, "height", h))
     view.height = card.minimum_height
@@ -721,14 +728,16 @@ class PillSwitch(ButtonBehavior, Widget):
 
 
 class SwitchRow(BoxLayout):
-    """Libellé (+ sous-titre) à gauche, interrupteur à droite."""
+    """Libellé (+ sous-titre) à gauche, interrupteur à droite. ``icon`` : devant le libellé."""
 
     active = BooleanProperty(False)
 
-    def __init__(self, title, subtitle="", active=False, **kw):
+    def __init__(self, title, subtitle="", active=False, icon="", **kw):
         kw.setdefault("size_hint_y", None)
         kw.setdefault("spacing", dp(12))
         super().__init__(**kw)
+        if icon:
+            self.add_widget(PlainIcon(kind=icon, pos_hint={"center_y": 0.5}))
         texts = BoxLayout(orientation="vertical", size_hint_y=None, pos_hint={"center_y": 0.5})
         texts.bind(minimum_height=texts.setter("height"))
         lines = [(title, theme.INK, "15sp", "middle", dp(28) if subtitle else dp(44))]
@@ -920,8 +929,12 @@ class DotRow(Widget):
 
 
 class StatTile(Card):
-    def __init__(self, value="", label="", **kw):
+    """Chiffre et légende. ``icon`` : en haut à droite."""
+
+    def __init__(self, value="", label="", icon="", **kw):
         super().__init__(**kw)
+        self.icon = icon
+        self.bind(pos=self._draw_icon, size=self._draw_icon)
         self.padding = (dp(14), dp(12))
         self.spacing = dp(2)
         self.value_label = Label(text=value, color=theme.INK, font_size="22sp", bold=True,
@@ -933,6 +946,13 @@ class StatTile(Card):
         self.add_widget(self.value_label)
         self.add_widget(self.caption)
 
+    def _draw_icon(self, *_):
+        self.canvas.after.clear()
+        if self.icon:
+            with self.canvas.after:
+                draw_mode_icon(self.icon, self.right - dp(24), self.top - dp(26), dp(24),
+                               theme.BLUE)
+
     def set(self, value, label=None):
         self.value_label.text = value
         if label is not None:
@@ -940,7 +960,8 @@ class StatTile(Card):
 
 
 def confirm(title, message, actions):
-    """Fenêtre modale simple. ``actions`` = [(libellé, callback, principal?), …]."""
+    """Fenêtre modale simple. ``actions`` = [(libellé, callback, principal?), …], avec si besoin
+    une icône (clé de ``MODE_ICONS``) en quatrième."""
     view = ModalView(size_hint=(0.88, None), auto_dismiss=False,
                      overlay_color=(0, 0, 0, 0.45), background_color=(0, 0, 0, 0))
     card = Card()
@@ -952,7 +973,7 @@ def confirm(title, message, actions):
         msg.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
                  texture_size=lambda w, s: setattr(w, "height", s[1]))
         card.add_widget(msg)
-    for label, cb, main in actions:
+    for label, cb, main, *icon in actions:
         maker = primary if main else secondary
 
         def run(cb=cb):
@@ -960,7 +981,7 @@ def confirm(title, message, actions):
             if cb:
                 cb()
 
-        card.add_widget(maker(label, run))
+        card.add_widget(maker(label, run, icon=icon[0] if icon else ""))
     # Trop haute pour l'écran (menu long en paysage), la fenêtre défile.
     from kivy.core.window import Window
     from kivy.uix.scrollview import ScrollView
@@ -1048,7 +1069,7 @@ def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="A
             on_cancel()
 
     field.bind(on_text_validate=ok)
-    card.add_widget(primary(ok_label, ok))
+    card.add_widget(primary(ok_label, ok, icon="check"))
     if cancel_label:
         card.add_widget(secondary(cancel_label, cancel))
     view.add_widget(card)
@@ -1278,13 +1299,15 @@ class FullscreenButton(ButtonBehavior, Widget):
 
 
 class FoldRow(ButtonBehavior, BoxLayout):
-    """Ligne à toucher d'un ``FoldPanel`` : titre, résumé et chevron."""
+    """Ligne à toucher d'un ``FoldPanel`` : icône facultative, titre, résumé et chevron."""
 
     summary = StringProperty("")
 
-    def __init__(self, title, **kw):
+    def __init__(self, title, icon="", **kw):
         super().__init__(spacing=dp(12), padding=dp(16), size_hint_y=None, **kw)
         self.bind(minimum_height=self.setter("height"))
+        if icon:
+            self.add_widget(PlainIcon(kind=icon, pos_hint={"center_y": 0.5}))
         self.texts = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
                                pos_hint={"center_y": 0.5})
         self.texts.bind(minimum_height=self.texts.setter("height"))
@@ -1355,12 +1378,12 @@ class FoldPanel(Card):
     MARGIN = dp(8)
     _offset = NumericProperty(0)  # hauteur de page cachée au-dessus de l'écran
 
-    def __init__(self, title, scroll, fill, summary, **kw):
+    def __init__(self, title, scroll, fill, summary, icon="", **kw):
         super().__init__(padding=0, spacing=0, **kw)
         self.scroll, self.fill, self.summary = scroll, fill, summary
         self.opened = False
         self._anim = None
-        self.row = FoldRow(title)
+        self.row = FoldRow(title, icon=icon)
         self.row.bind(on_release=lambda *_: self.toggle(), state=self._paint)
         self.add_widget(self.row)
         self.body = BoxLayout(orientation="vertical", size_hint_y=None, spacing=self.MARGIN,
@@ -1482,18 +1505,115 @@ MODE_ICONS = {
     "chord": ("\uf706", "\uf707", "BLUE"),  # trois notes superposées
     "write": ("", "", "PLUM"),  # crayon, dessiné (absent de la police)
     "print": ("", "", "PLUM"),  # imprimante, dessinée elle aussi
+    "treble": ("", "", "BLUE"),  # clé de sol, clé de fa et les deux : police de gravure
+    "bass": ("", "", "BLUE"),
+    "clefs": ("", "", "BLUE"),
+    "sharp": ("", "", "BLUE"),  # dièse et bémol, même police
+    "flat": ("", "", "BLUE"),
     "question": ("\ue3e8", "\ue3eb", "BLUE"),  # point d'interrogation
+    # Actions
+    "play": ("\ue3d0", "\ue3d1", "BLUE"),  # commencer, continuer
+    "stop": ("\ue46c", "\ue46d", "BLUE"),
+    "again": ("\ue038", "\ue039", "BLUE"),  # recommencer, réessayer
+    "sound": ("\ue44a", "\ue44b", "BLUE"),  # haut-parleur : écouter
+    "check": ("\ue183", "\ue183", "BLUE"),  # terminer, valider ; sans aplat
+    "add": ("\ue3d6", "\ue3d7", "BLUE"),
+    "delete": ("\ue4a6", "\ue4a7", "BLUE"),  # corbeille
+    "save": ("\ue248", "\ue249", "BLUE"),  # disquette
+    "home": ("\ue2c2", "\ue2c3", "BLUE"),
+    "next": ("\ue06c", "\ue06d", "BLUE"),
+    "back": ("\ue058", "\ue059", "BLUE"),
+    "copy": ("\ue1ca", "\ue1cb", "BLUE"),
+    "export": ("\ueaf0", "\ueaf1", "BLUE"),
+    "split": ("\ueae0", "\ueae1", "BLUE"),  # ciseaux : découper en passages
+    "leave": ("\ue42a", "\ue42b", "BLUE"),  # quitter
+    "send": ("\ue398", "\ue399", "BLUE"),
+    "update": ("\ue1ac", "\ue1ad", "BLUE"),  # nuage et flèche
+    "branch": ("\ue278", "\ue279", "BLUE"),
+    "package": ("\ue390", "\ue391", "BLUE"),  # APK
+    "server": ("\ue2a0", "\ue2a1", "BLUE"),
+    "connect": ("\ueb5a", "\ueb5b", "BLUE"),  # prises branchées : tester
+    # Rubriques et réglages
+    "sun": ("\ue472", "\ue473", "BLUE"),
+    "moon": ("\ue330", "\ue331", "BLUE"),
+    "look": ("\ue6c8", "\ue6c9", "BLUE"),  # palette
+    "names": ("\ue6ee", "\ue6ef", "BLUE"),  # lettres
+    "height": ("\ueb04", "\ueb05", "BLUE"),  # flèche verticale : hauteur, étendue
+    "data": ("\ue1de", "\ue1df", "BLUE"),
+    "info": ("\ue2ce", "\ue2cf", "BLUE"),
+    "options": ("\ue434", "\ue435", "BLUE"),  # curseurs
+    "clock": ("\ue19a", "\ue19b", "BLUE"),
+    "history": ("\ue1a0", "\ue1a1", "BLUE"),
+    "wait": ("\ue2b2", "\ue2b3", "BLUE"),  # sablier
+    "speed": ("\ue628", "\ue629", "BLUE"),  # compteur : tempo
+    "faster": ("\ue2de", "\ue2df", "BLUE"),  # éclair
+    "bell": ("\ue0ce", "\ue0cf", "BLUE"),
+    "bell_again": ("\ue5e8", "\ue5e9", "BLUE"),  # relance
+    "days": ("\ue10a", "\ue10b", "BLUE"),
+    "days_done": ("\ue712", "\ue713", "BLUE"),
+    "quiz": ("\ue742", "\ue743", "BLUE"),  # copie notée
+    "lesson": ("\ue62c", "\ue62d", "BLUE"),
+    "list": ("\ue2f6", "\ue2f7", "BLUE"),
+    "eye": ("\ue220", "\ue221", "BLUE"),
+    "error": ("\ue4f8", "\ue4f9", "BLUE"),  # croix dans un disque
+    "easy": ("\ue436", "\ue437", "BLUE"),  # visages : note d'un passage
+    "medium": ("\ue43a", "\ue43b", "BLUE"),
+    "hard": ("\ue43e", "\ue43f", "BLUE"),
 }
 
 # Icône des onglets et boutons « Solfège », « Piano » et « Morceaux ».
 SUBJECT_ICONS = {"solfege": "notes", "piano": "piano", "piece": "piano"}
 
 
+# Clés et altérations : signe de la police de gravure, son milieu (en corps, depuis la ligne de
+# base) et son corps pour une icône de côté 1.
+MUSIC_SIGNS = {"treble": ("\ue050", 0.22, 0.5), "bass": ("\ue062", -0.187, 0.66),
+               "sharp": ("\ue262", 0, 1.1), "flat": ("\ue260", 0.13, 1.1)}
+
+
+def _draw_sign(kind, cx, cy, size):
+    from .score_view import glyph_texture
+
+    char, middle, body = MUSIC_SIGNS[kind]
+    px = size * body
+    tex, base = glyph_texture(char, px)
+    Rectangle(texture=tex, size=tex.size,
+              pos=(round(cx - tex.width / 2), round(cy - middle * px - base)))
+
+
 def draw_mode_icon(kind, cx, cy, size, color):
-    """Icône à deux tons de la police Icons, sans pastille."""
+    """Icône à deux tons de la police Icons, ou dessinée, sans pastille."""
+    drawn = {"write": draw_pencil, "print": draw_printer}.get(kind)
+    if drawn or kind in MUSIC_SIGNS or kind == "clefs":
+        from kivy.graphics import Line
+
+        Color(*color)
+        if drawn:
+            drawn(Line, cx, cy)
+        elif kind == "clefs":
+            _draw_sign("treble", cx - size * 0.24, cy, size)
+            _draw_sign("bass", cx + size * 0.24, cy, size)
+        else:
+            _draw_sign(kind, cx, cy, size)
+        return
     fill, stroke, _color = MODE_ICONS[kind]
     for char, alpha in ((fill, 0.28), (stroke, 1)):
         draw_glyph(char, cx, cy, size, theme.with_alpha(color, alpha))
+
+
+class PlainIcon(Widget):
+    """Icône sans pastille, devant le titre d'une ligne. ``kind`` : une clé de ``MODE_ICONS``."""
+
+    def __init__(self, kind, **kw):
+        super().__init__(size_hint=(None, None), size=(dp(24), dp(24)), **kw)
+        self.kind = kind
+        self.bind(pos=self._draw, size=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        with self.canvas:
+            draw_mode_icon(self.kind, *self.center, self.width, theme.BLUE)
 
 
 class ModeIcon(Widget):
@@ -1523,10 +1643,4 @@ class ModeIcon(Widget):
         with self.canvas:
             Color(*(self.tile or theme.named(f"{name}_SOFT")))
             RoundedRectangle(pos=self.pos, size=self.size, radius=[self.width * 0.27])
-            drawn = {"write": draw_pencil, "print": draw_printer}.get(self.kind)
-            if drawn:
-                from kivy.graphics import Line
-                Color(*color)
-                drawn(Line, *self.center)
-                return
             draw_mode_icon(self.kind, *self.center, self.width * 0.64, color)

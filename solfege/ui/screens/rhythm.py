@@ -91,23 +91,23 @@ class RhythmScreen(Screen):
                            "Un compte à rebours précède chaque page (une mesure en portrait, "
                            "deux en paysage). Les silences ne se frappent pas.", size="13sp", color=theme.MUTED))
         card = Card()
-        card.add_widget(section("Figures"))
+        card.add_widget(section("Figures", "notes"))
         level = Segmented(options=[(k, v) for k, v in LEVEL_TITLES.items()], value=self.cfg["level"])
         level.bind(value=lambda _w, v: self.cfg.__setitem__("level", v))
         card.add_widget(level)
-        card.add_widget(section("Tempo"))
+        card.add_widget(section("Tempo", "speed"))
         bpm = Stepper(value=self.cfg["bpm"], minimum=40, maximum=140, step=5,
                       fmt=lambda v: f"{int(v)} bpm")
         bpm.bind(value=lambda _w, v: self.cfg.__setitem__("bpm", int(v)))
         card.add_widget(bpm)
-        card.add_widget(section("Nombre de mesures"))
+        card.add_widget(section("Nombre de mesures", "list"))
         count = Segmented(options=MEASURE_COUNTS, value=self.cfg["measures"])
         count.bind(value=lambda _w, v: self.cfg.__setitem__("measures", v))
         card.add_widget(count)
         c.add_widget(card)
         self.body.add_widget(scroll)
         footer = BoxLayout(size_hint_y=None, height=dp(66), padding=(dp(16), 0, dp(16), dp(12)))
-        footer.add_widget(primary("Commencer", self.start, height=dp(54)))
+        footer.add_widget(primary("Commencer", self.start, height=dp(54), icon="play"))
         self.body.add_widget(footer)
 
     # ---------------------------------------------------------------- séance

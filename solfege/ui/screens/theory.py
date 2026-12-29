@@ -88,7 +88,7 @@ class TheoryScreen(ScrollScreen):
         if following:
             card.add_widget(label(f"À suivre : {following.title}", size="14sp", color=theme.MUTED))
             card.add_widget(primary("Continuer" if best else "Commencer",
-                                    lambda: app().open_lesson(following.id)))
+                                    lambda: app().open_lesson(following.id), icon="play"))
         else:
             card.add_widget(label("Toutes les leçons sont acquises. Vous pouvez les relire quand "
                                   "vous voulez.", size="14sp", color=theme.MUTED))
@@ -155,9 +155,10 @@ class LessonScreen(SoundScreen):
                     midis += range(low, high + 1)
             c.add_widget(card)
         if lesson.practice and a.daily_index is None:  # la séance du jour a ses propres exercices
-            c.add_widget(secondary(lesson.practice.title, lambda: start_practice(lesson.practice)))
+            c.add_widget(secondary(lesson.practice.title, lambda: start_practice(lesson.practice),
+                                   icon="play"))
         self.set_footer(primary(f"Répondre à {theory.QUESTIONS} questions",
-                                lambda: a.open_quiz(lesson), height=dp(52)))
+                                lambda: a.open_quiz(lesson), height=dp(52), icon="quiz"))
         self.scroll.scroll_y = 1
         self.prepare(midis)
 
@@ -252,7 +253,7 @@ class QuizScreen(SoundScreen):
             self.card.add_widget(label(theory.fill(q.explain, naming), size="14sp"))
         last = self.index == len(self.questions) - 1
         self.set_footer(primary("Voir le résultat" if last else "Question suivante", self._next,
-                                height=dp(52)))
+                                height=dp(52), icon="check" if last else "next"))
         # L'explication s'ajoute sous les réponses : on la montre si elle dépasse.
         Clock.schedule_once(lambda *_: self._reveal(), 0.05)
 
@@ -291,24 +292,27 @@ class QuizScreen(SoundScreen):
             card = Card(spacing=dp(12))
             card.add_widget(label("Pour vous entraîner", size="14sp", color=theme.MUTED))
             card.add_widget(secondary(lesson.practice.title,
-                                      lambda: start_practice(lesson.practice)))
+                                      lambda: start_practice(lesson.practice), icon="play"))
             c.add_widget(card)
-        c.add_widget(secondary("Refaire des questions", self._restart))
+        c.add_widget(secondary("Refaire des questions", self._restart, icon="quiz"))
         following = theory.after(lesson)
         back = "Mon parcours" if a.exercise_hub() == "journey" else "Toutes les leçons"
+        back_icon = "path" if a.exercise_hub() == "journey" else "book"
         if in_daily:
             if not passed:
-                c.add_widget(secondary("Relire la leçon", lambda: a.open_lesson(lesson.id)))
-            footer = primary("Retour à la séance", a.back_to_daily, height=dp(52))
+                c.add_widget(secondary("Relire la leçon", lambda: a.open_lesson(lesson.id),
+                                       icon="book"))
+            footer = primary("Retour à la séance", a.back_to_daily, height=dp(52), icon="next")
         elif not passed:
-            c.add_widget(secondary(back, self._to_list))
-            footer = primary("Relire la leçon", lambda: a.open_lesson(lesson.id), height=dp(52))
+            c.add_widget(secondary(back, self._to_list, icon=back_icon))
+            footer = primary("Relire la leçon", lambda: a.open_lesson(lesson.id), height=dp(52),
+                             icon="book")
         elif following:
-            c.add_widget(secondary(back, self._to_list))
+            c.add_widget(secondary(back, self._to_list, icon=back_icon))
             footer = primary(f"Suite : {following.title}", lambda: a.open_lesson(following.id),
-                             height=dp(52))
+                             height=dp(52), icon="next")
         else:
-            footer = primary(back, self._to_list, height=dp(52))
+            footer = primary(back, self._to_list, height=dp(52), icon=back_icon)
         self.set_footer(footer)
         self.scroll.scroll_y = 1
 

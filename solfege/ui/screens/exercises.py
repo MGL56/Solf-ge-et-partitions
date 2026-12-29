@@ -116,7 +116,7 @@ class ExercisesScreen(ScrollScreen):
         self.gear.bind(on_release=lambda *_: app().go("exercise_options"))
         self.topbar.add_widget(self.gear)
         c = self.content
-        c.add_widget(section("Les notes"))
+        c.add_widget(section("Les notes", "note"))
         self.task_choice = Segmented(options=[(READ, "Lecture"), (WRITE, "Écriture")],
                                      value=app().settings_get("home_task", READ))
         self.task_choice.bind(value=lambda _w, v: self._set_task(v))
@@ -132,7 +132,7 @@ class ExercisesScreen(ScrollScreen):
         for card in self.mode_cards:
             c.add_widget(card)
 
-        c.add_widget(section("Rythme et oreille"))
+        c.add_widget(section("Rythme et oreille", "rhythm"))
         c.add_widget(link_card(
             "rhythm", "Lecture rythmique",
             "Frappez les rythmes en suivant le métronome.",
@@ -142,7 +142,7 @@ class ExercisesScreen(ScrollScreen):
             "Retrouvez au clavier la note que vous entendez.",
             lambda: app().open_path(EAR)))
 
-        c.add_widget(section("Au piano"))
+        c.add_widget(section("Au piano", "piano"))
         self.input_card = link_card(
             "piano", "Répondre sur mon piano", "", lambda: ask_input(self._show_input))
         c.add_widget(self.input_card)

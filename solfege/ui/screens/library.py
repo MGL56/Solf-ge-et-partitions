@@ -185,7 +185,7 @@ class LibraryScreen(ScrollScreen):
         if pieces:
             self._fill_current(book, pieces)
 
-        c.add_widget(section("Mes partitions"))
+        c.add_widget(section("Mes partitions", "score"))
         mine = a.library.split_scores()[0]
         learning = {p["score_id"] for p in pieces}
         rows = [r for r in mine if r["id"] not in learning]
@@ -214,7 +214,7 @@ class LibraryScreen(ScrollScreen):
         chosen = book.next(today)
         if chosen:
             pieces = sorted(pieces, key=lambda p: p["score_id"] != chosen["score_id"])
-        self.content.add_widget(section("En cours"))
+        self.content.add_widget(section("En cours", "play"))
         tracks = {p["score_id"]: book.tracks(p["score_id"]) for p in pieces}
         if any(len(by_hand(rows)) > 1 for rows in tracks.values()):
             self.content.add_widget(hands_legend())
@@ -249,7 +249,8 @@ class LibraryScreen(ScrollScreen):
             verb = "Continuer" if now["due"] else "Commencer"
             card.add_widget(primary(
                 f"{verb} : {plain_passage_title(now, a.load_score(score_id))}",
-                lambda: a.open_passage(now["id"], now["hand"]), height=dp(48), shorten=True))
+                lambda: a.open_passage(now["id"], now["hand"]), height=dp(48), shorten=True,
+                icon="play"))
         return card
 
     def _settings(self):
@@ -272,9 +273,9 @@ class LibraryScreen(ScrollScreen):
             choose_use(row["title"], lambda: row["id"], self._composed(row["id"]))
         elif row["status"] == lib.FAILED:
             confirm(row["title"], row.get("error") or "La conversion a échoué.", [
-                ("Réessayer", lambda: self._retry(row), True),
-                ("Renommer", lambda: self._rename(row), False),
-                ("Supprimer", lambda: self._delete(row), False),
+                ("Réessayer", lambda: self._retry(row), True, "again"),
+                ("Renommer", lambda: self._rename(row), False, "write"),
+                ("Supprimer", lambda: self._delete(row), False, "delete"),
                 ("Fermer", None, False),
             ])
         else:
@@ -282,8 +283,8 @@ class LibraryScreen(ScrollScreen):
                     "l'appli ouverte." if row.get("job_id") == lib.ON_PHONE else
                     "La conversion continue même si vous quittez cet écran.", [
                 ("Fermer", None, True),
-                ("Renommer", lambda: self._rename(row), False),
-                ("Supprimer", lambda: self._delete(row), False),
+                ("Renommer", lambda: self._rename(row), False, "write"),
+                ("Supprimer", lambda: self._delete(row), False, "delete"),
             ])
 
     def _retry(self, row):
@@ -297,7 +298,7 @@ class LibraryScreen(ScrollScreen):
 
     def _delete(self, row):
         confirm("Supprimer la partition ?", f"« {row['title']} » sera retirée de ce téléphone.", [
-            ("Supprimer", lambda: (app().library.delete(row["id"]), self.refresh()), True),
+            ("Supprimer", lambda: (app().library.delete(row["id"]), self.refresh()), True, "delete"),
             ("Annuler", None, False),
         ])
 
@@ -333,7 +334,7 @@ class LibraryScreen(ScrollScreen):
         confirm("Premier scan", f"L'appli va télécharger son lecteur de notes ({DOWNLOAD_MB} Mo), "
                 "une seule fois. Préférez le Wi-Fi. Ensuite, vos partitions sont lues sur le "
                 "téléphone, sans connexion.",
-                [("Continuer", go, True), ("Annuler", cancel, False)])
+                [("Continuer", go, True, "play"), ("Annuler", cancel, False)])
 
     def _import_pdf(self, path, name):
         a = app()
@@ -388,7 +389,7 @@ class LibraryScreen(ScrollScreen):
         tips = ("Une photo par page, dans l'ordre. Posez la partition bien à plat, "
                 "avec une lumière franche et sans ombre, et cadrez toute la page. "
                 "Les partitions imprimées donnent de bons résultats ; les manuscrites, non.")
-        confirm("Photographier une partition", tips, [("Continuer", go, True),
+        confirm("Photographier une partition", tips, [("Continuer", go, True, "play"),
                                                       ("Annuler", None, False)])
 
     def _import_dir(self):
@@ -402,7 +403,7 @@ class LibraryScreen(ScrollScreen):
         if paths is None and message:  # scanner indisponible : la galerie reste possible
             confirm("Scanner indisponible", message + "\n\nVous pouvez choisir des photos "
                     "prises avec l'appareil photo.",
-                    [("Choisir un fichier", self.import_file, True),
+                    [("Choisir un fichier", self.import_file, True, "file"),
                      ("Annuler", None, False)])
             return
         self._on_photos(paths, message)

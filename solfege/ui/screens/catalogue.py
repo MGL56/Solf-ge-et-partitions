@@ -77,7 +77,7 @@ class CatalogueScreen(ScrollScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.set_footer(secondary("Sources et droits", lambda: app().go("catalogue_sources"),
-                                  height=dp(48)))
+                                  height=dp(48), icon="info"))
 
     def on_pre_enter(self, *_):
         a = app()

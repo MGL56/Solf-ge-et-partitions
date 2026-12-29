@@ -5,7 +5,7 @@ from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 
 from .. import theme
-from ..widgets import TopBar
+from ..widgets import TopBar, draw_mode_icon
 
 
 def fmt_duration(seconds: float) -> str:
@@ -39,10 +39,19 @@ def label(text, size="15sp", color=None, bold=False, halign="left", height=None,
     return lbl
 
 
-def section(text):
+def section(text, icon=""):
+    """Titre d'une rubrique. ``icon`` : une clé de ``MODE_ICONS``, devant le texte."""
     lbl = Label(text=text.upper(), font_size="12sp", color=theme.MUTED, bold=True,
-                size_hint_y=None, height=dp(30), halign="left", valign="bottom")
+                size_hint_y=None, height=dp(30), halign="left", valign="bottom",
+                padding=(dp(24) if icon else 0, 0, 0, 0))
     lbl.bind(size=lambda w, s: setattr(w, "text_size", s))
+    if icon:
+        def draw(*_):
+            lbl.canvas.after.clear()
+            with lbl.canvas.after:  # au milieu de la ligne de texte, posée en bas
+                draw_mode_icon(icon, lbl.x + dp(9), lbl.y + lbl.font_size * 0.6, dp(18),
+                               theme.MUTED)
+        lbl.bind(pos=draw, size=draw)
     return lbl
 
 

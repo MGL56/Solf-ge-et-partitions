@@ -206,7 +206,7 @@ class ScoreScreen(Screen):
         expand.bind(on_release=lambda *_: self._set_collapsed(False))
         self.compact.add_widget(expand)
         # Remplace les commandes quand le son n'a pas pu être fabriqué.
-        self.audio_action = primary("Réessayer", self._request_audio, height=dp(52))
+        self.audio_action = primary("Réessayer", self._request_audio, height=dp(52), icon="again")
         self._build_edit_bar()
         self._bar_mode = "controls"  # controls | action | edit | none
         self.collapsed = bool(app().settings_get("score_bar_collapsed", False))
@@ -240,8 +240,9 @@ class ScoreScreen(Screen):
             alter: IconButton(icon, lambda alter=alter: self._edit("set_alter", alter),
                                   height=height)
             for alter, icon in ((-1, "flat"), (0, "natural"), (1, "sharp"))}
-        self.add_button = secondary("Ajouter une note", self._add_note, height=height)
-        self.delete_button = secondary("Supprimer", lambda: self._edit("delete"), height=height)
+        self.add_button = secondary("Ajouter une note", self._add_note, height=height, icon="add")
+        self.delete_button = secondary("Supprimer", lambda: self._edit("delete"), height=height,
+                                       icon="delete")
         self.edit_groups = [[self.edit_label, self.undo_button, done], self.note_buttons,
                             list(self.alter_buttons.values()),
                             [self.add_button, self.delete_button]]
@@ -380,10 +381,11 @@ class ScoreScreen(Screen):
         confirm("Enregistrer les corrections ?",
                 "Le son sera refait. La version d'origine est "
                 "conservée : le menu permet d'y revenir.",
-                [("Enregistrer", self._save_edit, True),
-                 ("Enregistrer dans une copie", lambda: self._save_edit(True), False),
-                 ("Abandonner les corrections", lambda: self._close_edit(self.row["id"]), False),
-                 ("Continuer à corriger", None, False)])
+                [("Enregistrer", self._save_edit, True, "save"),
+                 ("Enregistrer dans une copie", lambda: self._save_edit(True), False, "copy"),
+                 ("Abandonner les corrections", lambda: self._close_edit(self.row["id"]), False,
+                  "delete"),
+                 ("Continuer à corriger", None, False, "write")])
 
     def _save_edit(self, as_copy=False):
         library = app().library
@@ -419,7 +421,7 @@ class ScoreScreen(Screen):
             return
         self.open(copy_id)
         confirm("Copie créée", f"Vous êtes maintenant dans « {self.row['title']} ».",
-                [("Corriger les notes", self._start_edit, True), ("OK", None, False)])
+                [("Corriger les notes", self._start_edit, True, "write"), ("OK", None, False)])
 
     def _restore(self):
         def do():
@@ -432,7 +434,7 @@ class ScoreScreen(Screen):
 
         confirm("Revenir à la version d'origine ?",
                 "Toutes les corrections enregistrées dans cette partition seront perdues.",
-                [("Revenir à l'origine", do, True), ("Annuler", None, False)])
+                [("Revenir à l'origine", do, True, "history"), ("Annuler", None, False)])
 
     # ------------------------------------------------------------ ouverture
     def open(self, score_id: int):
@@ -857,29 +859,31 @@ class ScoreScreen(Screen):
         mscz = a.library.mscz_path(self.row)
         if mscz:
             actions.append(("Exporter pour MuseScore",
-                            lambda: self._export(mscz, ".mscz", "application/octet-stream"), True))
+                            lambda: self._export(mscz, ".mscz", "application/octet-stream"), True,
+                            "export"))
         source = a.library.score_path(self.row)
         if source:
             ext = os.path.splitext(source)[1]
             mime = "application/vnd.recordare.musicxml" if ext == ".mxl" else "application/xml"
             actions.append(("Exporter pour un autre logiciel (MusicXML)",
-                            lambda: self._export(source, ext, mime), not mscz))
+                            lambda: self._export(source, ext, mime), not mscz, "export"))
         if self.player is not None:
             path, tempo = self.player.audio_path, self.player.audio_tempo
             audio_ext = os.path.splitext(path)[1]
             audio_mime = "audio/ogg" if audio_ext == ".ogg" else "audio/wav"
             actions.append((f"Exporter l'audio ({audio_ext}, tempo {tempo})",
                             lambda: self._export(path, f" - tempo {tempo}{audio_ext}",
-                                                 audio_mime), False))
-        actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True))
+                                                 audio_mime), False, "sound"))
+        actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True, "notes"))
         if self.score is not None:
-            actions.insert(1, ("Apprendre ce morceau", lambda: learn(self.row["id"]), False))
-            actions.insert(2, ("Imprimer", lambda: print_score(self.row["id"]), False))
-            actions.insert(3, ("Faire une copie", self._duplicate, False))
+            actions.insert(1, ("Apprendre ce morceau", lambda: learn(self.row["id"]), False,
+                               "piano"))
+            actions.insert(2, ("Imprimer", lambda: print_score(self.row["id"]), False, "print"))
+            actions.insert(3, ("Faire une copie", self._duplicate, False, "copy"))
             if a.library.is_edited(self.row["id"]):
-                actions.append(("Revenir à la version d'origine", self._restore, False))
-        actions.append(("Renommer", self._rename, False))
-        actions.append(("Supprimer la partition", self._delete, False))
+                actions.append(("Revenir à la version d'origine", self._restore, False, "history"))
+        actions.append(("Renommer", self._rename, False, "write"))
+        actions.append(("Supprimer la partition", self._delete, False, "delete"))
         actions.append(("Fermer", None, False))
         confirm(self.row["title"], "Les exports s'ouvrent dans un logiciel de partition sur "
                 "ordinateur.", actions)
@@ -891,10 +895,10 @@ class ScoreScreen(Screen):
             self._show_message("Pas assez de notes en clé de sol ou de fa dans cette partition.")
             return
         hands = [("Main droite, dans l'ordre", 1), ("Main gauche, dans l'ordre", 2)]
-        actions = [("Notes au hasard", lambda: self._start_drill(0), True)]
+        actions = [("Notes au hasard", lambda: self._start_drill(0), True, "random")]
         for title, staff in hands:
             if drill.line(staff):
-                actions.append((title, lambda staff=staff: self._start_drill(staff), False))
+                actions.append((title, lambda staff=staff: self._start_drill(staff), False, "list"))
         actions.append(("Annuler", None, False))
         confirm("S'entraîner sur ce morceau",
                 f"{len(drill.notes)} notes lisibles. Au hasard : les notes du morceau, les plus "
@@ -939,7 +943,7 @@ class ScoreScreen(Screen):
             text = ("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
                     "le catalogue.")
         confirm("Supprimer la partition ?", text,
-                [("Supprimer", do, True), ("Annuler", None, False)])
+                [("Supprimer", do, True, "delete"), ("Annuler", None, False)])
 
 
 def _safe_filename(title: str) -> str:

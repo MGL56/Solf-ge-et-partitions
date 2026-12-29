@@ -281,7 +281,8 @@ class HomeScreen(Screen):
         card.add_widget(label("Des repères pour retrouver toutes les autres.", size="14sp",
                               color=theme.MUTED))
         card.add_widget(note_staff(self._landmarks(), dp(104), 12))
-        card.add_widget(primary("Commencer", lambda: app().open_journey(SOLFEGE), height=dp(48)))
+        card.add_widget(primary("Commencer", lambda: app().open_journey(SOLFEGE), height=dp(48),
+                                icon="play"))
         return card
 
     # -------------------------------------------------------------- suggestions

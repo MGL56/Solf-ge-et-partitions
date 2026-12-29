@@ -23,6 +23,7 @@ from .exercise_options import load_drill
 from .exercises import link_card
 
 CLEF_OPTIONS = [("treble", "Sol"), ("bass", "Fa"), ("both", "Les deux")]
+CLEF_ICONS = {"treble": "treble", "bass": "bass", "both": "clefs"}
 OCTAVE_OPTIONS = [(1, "1 octave"), (2, "2 octaves"), (3, "3 octaves")]
 DURATIONS = [(60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min")]
 COUNTS = [(10, "10"), (20, "20"), (30, "30"), (50, "50"), (100, "100")]
@@ -37,14 +38,14 @@ class SetupScreen(ScrollScreen):
         super().__init__(**kw)
         self.mode = TIMED
         self.topbar.add_widget(RotateButton())
-        self.set_footer(primary("Commencer", self.start, height=dp(54)))
+        self.set_footer(primary("Commencer", self.start, height=dp(54), icon="play"))
         self.basics = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(12))
         self.basics.bind(minimum_height=self.basics.setter("height"))
         self.content.add_widget(self.basics)
         self.common_box = BoxLayout(orientation="vertical", size_hint_y=None)
         self.common_box.bind(minimum_height=self.common_box.setter("height"))
         self.advanced = FoldPanel("Paramètres avancés", self.scroll, self._build_advanced,
-                                  self._summary)
+                                  self._summary, icon="options")
 
     def open(self, mode, task=READ):
         self.mode = mode
@@ -80,8 +81,8 @@ class SetupScreen(ScrollScreen):
         return f"config_{self.mode}" if self.task == READ else f"config_write_{self.mode}"
 
     # --------------------------------------------------------------- vue
-    def _segmented(self, options, value, on_change):
-        seg = Segmented(options=options, value=value)
+    def _segmented(self, options, value, on_change, icons=None):
+        seg = Segmented(options=options, value=value, icons=icons or {}, above=bool(icons))
         seg.bind(value=lambda _w, v: on_change(v))
         return seg
 
@@ -119,7 +120,7 @@ class SetupScreen(ScrollScreen):
     def _build_score_name(self, c):
         row = app().library.get(self.config.score_id)
         card = Card()
-        card.add_widget(section("Notes de la partition"))
+        card.add_widget(section("Notes de la partition", "score"))
         card.add_widget(label(row["title"], bold=True))
         c.add_widget(card)
 
@@ -128,8 +129,8 @@ class SetupScreen(ScrollScreen):
         card = Card()
         card.add_widget(section("Clé"))
         clef_value = "both" if len(cfg.clefs) == 2 else cfg.clefs[0]
-        card.add_widget(self._segmented(CLEF_OPTIONS, clef_value, self._set_clef))
-        card.add_widget(section("Étendue"))
+        card.add_widget(self._segmented(CLEF_OPTIONS, clef_value, self._set_clef, CLEF_ICONS))
+        card.add_widget(section("Étendue", "height"))
         card.add_widget(self._segmented(OCTAVE_OPTIONS, cfg.octaves, self._set_octaves))
         self.preview = StaffView(size_hint_y=None, height=dp(150), min_width_spaces=10, max_space=dp(11))
         self.preview.key_fifths = cfg.key
@@ -144,11 +145,12 @@ class SetupScreen(ScrollScreen):
         """Réglages propres à Survie, le seul exercice qui en ait d'autres."""
         cfg = self.config
         card = Card()
-        card.add_widget(section("Temps pour chaque note"))
+        card.add_widget(section("Temps pour chaque note", "wait"))
         card.add_widget(self._segmented(BEATS, cfg.beats_per_note, lambda v: setattr(cfg, "beats_per_note", v)))
-        card.add_widget(section("Nombre de vies"))
+        card.add_widget(section("Nombre de vies", "tempo"))
         card.add_widget(self._segmented(LIVES, cfg.max_errors, lambda v: setattr(cfg, "max_errors", v)))
-        acc = SwitchRow("Accélération", "+4 battements/min à chaque page", active=cfg.accelerate)
+        acc = SwitchRow("Accélération", "+4 battements/min à chaque page", active=cfg.accelerate,
+                        icon="faster")
         acc.bind(active=lambda _w, v: setattr(cfg, "accelerate", v))
         card.add_widget(acc)
         c.add_widget(card)
@@ -159,13 +161,13 @@ class SetupScreen(ScrollScreen):
         card = Card()
         m = self.mode
         if m in (TIMED, SCROLL):
-            card.add_widget(section("Durée"))
+            card.add_widget(section("Durée", "clock"))
             card.add_widget(self._segmented(DURATIONS, cfg.duration_s, lambda v: setattr(cfg, "duration_s", v)))
         if m == COUNT:
-            card.add_widget(section("Nombre de notes à trouver"))
+            card.add_widget(section("Nombre de notes à trouver", "count"))
             card.add_widget(self._segmented(COUNTS, cfg.note_count, lambda v: setattr(cfg, "note_count", v)))
         if m == SCROLL:
-            card.add_widget(section("Tempo"))
+            card.add_widget(section("Tempo", "speed"))
             self.scroll_tempo = Stepper(value=cfg.scroll_npm, minimum=SCROLL_MIN_NPM, maximum=SCROLL_MAX_NPM,
                                         step=SCROLL_NPM_STEP, fmt=lambda v: f"{int(v)} notes / min")
             self.scroll_tempo.bind(value=lambda _w, v: setattr(cfg, "scroll_npm", int(v)))
@@ -173,7 +175,7 @@ class SetupScreen(ScrollScreen):
             card.add_widget(label("Se règle aussi pendant l'exercice. Le dernier tempo est gardé pour "
                                   "la fois suivante.", size="12sp", color=theme.MUTED))
         if m == TEMPO:
-            card.add_widget(section("Tempo"))
+            card.add_widget(section("Tempo", "speed"))
             st = Stepper(value=cfg.bpm, minimum=30, maximum=200, step=5, fmt=lambda v: f"{int(v)} bpm")
             st.bind(value=lambda _w, v: setattr(cfg, "bpm", int(v)))
             card.add_widget(st)

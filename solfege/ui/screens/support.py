@@ -49,14 +49,14 @@ class SupportScreen(ScrollScreen):
     def on_pre_enter(self, *_):
         c = self.content
         c.clear_widgets()
-        c.add_widget(section("Apprendre à utiliser l'appli"))
+        c.add_widget(section("Apprendre à utiliser l'appli", "help"))
         c.add_widget(action_card("path", "Revoir la visite guidée",
                                  "Les parties de l'accueil, expliquées une par une.",
                                  app().replay_home_tour))
         c.add_widget(action_card("book", "Revoir les explications des écrans",
                                  "Elles s'afficheront à la prochaine ouverture de chaque écran.",
                                  self._replay_screens))
-        c.add_widget(section("Nous écrire"))
+        c.add_widget(section("Nous écrire", "send"))
         for topic in support.TOPICS:
             c.add_widget(action_card(topic.icon, topic.title, topic.detail,
                                      lambda topic=topic: self._write(topic)))
@@ -65,7 +65,7 @@ class SupportScreen(ScrollScreen):
             "et le modèle du téléphone ; rien ne part sans vous.", size="13sp", color=theme.MUTED)
         c.add_widget(self.info)
 
-        c.add_widget(section("Questions courantes"))
+        c.add_widget(section("Questions courantes", "question"))
         for faq in support.FAQ:
             c.add_widget(FaqCard(faq))
         self.scroll.scroll_y = 1

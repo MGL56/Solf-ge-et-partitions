@@ -216,6 +216,9 @@ def ask_source():
     view.open()
 
 
+RATING_ICONS = {practice.HARD: "hard", practice.GOOD: "medium", practice.EASY: "easy"}
+
+
 class ChoiceCard(ButtonBehavior, Card):
     """Choix d'une fenêtre : icône, titre et ligne de détail."""
 
@@ -364,7 +367,7 @@ class NotebookScreen(ScrollScreen):
         # Chaque barre est sous l'onglet de sa main.
         c.add_widget(progress_bars([t for rows in hands.values() for t in rows],
                                    piece["target_bpm"], gap=dp(6)))
-        c.add_widget(section("Passages"))
+        c.add_widget(section("Passages", "list"))
         for t in tracks:
             row = self._row(t, piece["target_bpm"], today)
             if not t["silent"]:
@@ -375,7 +378,7 @@ class NotebookScreen(ScrollScreen):
             verb = "Continuer" if chosen["due"] else "Commencer"
             self.set_footer(primary(f"{verb} : {plain_passage_title(chosen, self.score)}",
                                     lambda: a.open_passage(chosen["id"], self.hand), height=dp(54),
-                                    shorten=True))
+                                    shorten=True, icon="play"))
             self._tour["go"] = self.footer.children[0]
         elif tracks:
             c.add_widget(label("Cette main n'a rien à jouer.", color=theme.MUTED))
@@ -383,7 +386,8 @@ class NotebookScreen(ScrollScreen):
             self.footer.height = 0
         else:
             c.add_widget(label("Aucun passage pour l'instant.", color=theme.MUTED))
-            self.set_footer(primary("Ajouter un passage", lambda: self._edit(None), height=dp(54)))
+            self.set_footer(primary("Ajouter un passage", lambda: self._edit(None), height=dp(54),
+                                    icon="add"))
 
     def tour_targets(self):
         return self._tour
@@ -409,18 +413,19 @@ class NotebookScreen(ScrollScreen):
     def _fill_settings(self, piece, passages, book):
         c = self.content
         c.add_widget(label(piece["title"], size="14sp", color=theme.MUTED))
-        c.add_widget(section("Tempo visé"))
+        c.add_widget(section("Tempo visé", "speed"))
         target = Stepper(value=piece["target_bpm"], minimum=20, maximum=240, step=4,
                          fmt=lambda v: f"{int(v)} bpm")
         target.bind(value=lambda _w, v: book.set_target(self.score_id, int(v)))
         c.add_widget(target)
 
         if self.score is not None:
-            c.add_widget(section("Découpage"))
+            c.add_widget(section("Découpage", "split"))
             row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
             row.add_widget(secondary("Ajouter un passage", lambda: self._edit(None),
-                                     font_size="14sp"))
-            row.add_widget(secondary("Refaire le découpage", self._split_again, font_size="14sp"))
+                                     font_size="14sp", icon="add"))
+            row.add_widget(secondary("Refaire le découpage", self._split_again, font_size="14sp",
+                                     icon="split"))
             c.add_widget(row)
             c.add_widget(label("Touchez un passage pour changer ses mesures, son nom, ou le "
                                "supprimer.", size="13sp", color=theme.MUTED))
@@ -431,10 +436,11 @@ class NotebookScreen(ScrollScreen):
                 card.add_widget(chevron())
                 c.add_widget(card)
 
-        c.add_widget(section("Morceau"))
+        c.add_widget(section("Morceau", "score"))
         c.add_widget(secondary("Ne plus apprendre ce morceau", self._remove, height=dp(46),
-                               fg=theme.BAD))
-        self.set_footer(primary("Terminé", lambda: self._show_settings(False), height=dp(54)))
+                               fg=theme.BAD, icon="delete"))
+        self.set_footer(primary("Terminé", lambda: self._show_settings(False), height=dp(54),
+                                icon="check"))
 
     def _row(self, t, target, today):
         """Ligne d'un passage : la toucher lance le travail."""
@@ -501,18 +507,18 @@ class NotebookScreen(ScrollScreen):
 
         buttons = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         buttons.add_widget(secondary("Annuler", view.dismiss))
-        buttons.add_widget(primary("Enregistrer", save))
+        buttons.add_widget(primary("Enregistrer", save, icon="save"))
         card.add_widget(buttons)
         if p:
             card.add_widget(secondary("Supprimer ce passage", lambda: (view.dismiss(), confirm(
                 "Supprimer ce passage ?", "Son avancement sera perdu.",
-                [("Supprimer", delete, True), ("Annuler", None, False)])), fg=theme.BAD,
-                bg=(0, 0, 0, 0), border_color=(0, 0, 0, 0), height=dp(40)))
+                [("Supprimer", delete, True, "delete"), ("Annuler", None, False)])), fg=theme.BAD,
+                bg=(0, 0, 0, 0), border_color=(0, 0, 0, 0), height=dp(40), icon="delete"))
         view.open()
 
     def _split_again(self):
         confirm("Refaire le découpage ?", "Les passages actuels et leur avancement seront effacés.",
-                [("Continuer", lambda: ask_split(self.score_id, self.refresh), True),
+                [("Continuer", lambda: ask_split(self.score_id, self.refresh), True, "play"),
                  ("Annuler", None, False)])
 
     def _remove(self):
@@ -521,7 +527,7 @@ class NotebookScreen(ScrollScreen):
             self.settings = False
             app().go_back()
         confirm("Ne plus apprendre ce morceau ?", "L'avancement sera effacé. La partition reste dans la "
-                "bibliothèque.", [("Retirer", do, True), ("Annuler", None, False)])
+                "bibliothèque.", [("Retirer", do, True, "delete"), ("Annuler", None, False)])
 
 
 class PassageScreen(PracticeScreen):
@@ -552,7 +558,8 @@ class PassageScreen(PracticeScreen):
         self.content.add_widget(box)
         self.content.add_widget(self.view)
         self.source = MIC  # entrée écoutée pendant que la barre avance
-        self.listen_button = secondary("Écouter", self.toggle_listen, size_hint_x=0.75)
+        self.listen_button = secondary("Écouter", self.toggle_listen, size_hint_x=0.75,
+                                       icon="sound")
         self.tempo_row.add_widget(self.listen_button)
 
     def open(self, passage_id, hand=BOTH, minutes=0, bpm=None):
@@ -748,7 +755,7 @@ class PassageScreen(PracticeScreen):
         self._segments = listen_segments(self.player.timeline, self.passage["first"], self.last)
         if not self._segments:
             return
-        self.listen_button.text = "Arrêter"
+        self.listen_button.text, self.listen_button.icon = "Arrêter", "stop"
         both = "" if self.passage["hand"] == BOTH else " des deux mains"
         self._say(f"Écoute{both} · {self.player.audio_tempo} bpm", theme.ACCENT)
         self._follow_bounds = None
@@ -824,7 +831,7 @@ class PassageScreen(PracticeScreen):
         if getattr(self, "_listen", None) is not None:
             self._listen.cancel()
             self._listen = None
-            self.listen_button.text = "Écouter"
+            self.listen_button.text, self.listen_button.icon = "Écouter", "sound"
         if getattr(self, "player", None) is not None:
             self.player.pause()
 
@@ -839,7 +846,8 @@ class PassageScreen(PracticeScreen):
         p = self.passage
         bpm = int(self.tempo.value)
         view, card = modal("Comment était-ce ?")
-        rating = Segmented(options=list(practice.RATING_TITLES.items()), value=practice.GOOD)
+        rating = Segmented(options=list(practice.RATING_TITLES.items()), value=practice.GOOD,
+                           icons=RATING_ICONS, above=True)
         review = label("", size="14sp", color=theme.MUTED, halign="center")
 
         def show_review(_w, r):
@@ -864,6 +872,6 @@ class PassageScreen(PracticeScreen):
         card.add_widget(review)
         card.add_widget(label(f"Tempo atteint : {bpm} bpm (visé : {self.target})", size="13sp",
                               color=theme.MUTED, halign="center"))
-        card.add_widget(primary("Enregistrer", save))
-        card.add_widget(secondary("Continuer à travailler", view.dismiss))
+        card.add_widget(primary("Enregistrer", save, icon="save"))
+        card.add_widget(secondary("Continuer à travailler", view.dismiss, icon="play"))
         view.open()

@@ -29,7 +29,8 @@ class InputTestScreen(ScrollScreen):
 
         card = Card()
         source = Segmented(options=[(s, SOURCES[s]) for s in (MIC, MIDI)],
-                           value=MIC if saved == SCREEN else saved)
+                           value=MIC if saved == SCREEN else saved,
+                           icons={MIC: "mic", MIDI: "cable"})
         source.bind(value=lambda _w, v: self._listen(v))
         card.add_widget(source)
         self.help = label("", size="13sp", color=theme.MUTED)
@@ -39,12 +40,12 @@ class InputTestScreen(ScrollScreen):
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Note entendue"))
+        card.add_widget(section("Note entendue", "mic"))
         self.note = label("–", size="56sp", bold=True, halign="center")
         card.add_widget(self.note)
         self.bar = LevelBar()
         card.add_widget(self.bar)
-        card.add_widget(section("Dernières notes"))
+        card.add_widget(section("Dernières notes", "history"))
         self.last = label("", size="16sp")
         card.add_widget(self.last)
         c.add_widget(card)

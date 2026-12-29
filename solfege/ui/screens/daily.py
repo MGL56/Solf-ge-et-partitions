@@ -198,7 +198,8 @@ class DailyScreen(ScrollScreen):
             card = Card()
             card.add_widget(label("Choisissez un morceau à apprendre : la séance comprendra "
                                   "ses passages.", size="14sp", color=theme.MUTED))
-            card.add_widget(secondary("Choisir un morceau", lambda: a.go("library"), height=dp(48)))
+            card.add_widget(secondary("Choisir un morceau", lambda: a.go("library"), height=dp(48),
+                                      icon="piano"))
             c.add_widget(card)
         elif not steps:
             card = Card()
@@ -210,13 +211,15 @@ class DailyScreen(ScrollScreen):
         name = SUBJECT_TITLES[self.part].lower()
         if current is not None:
             verb = "Continuer" if any(s["done"] for _, s in steps) else "Commencer"
-            self.set_footer(primary(f"{verb} le {name}", lambda: start_step(current), height=dp(54)))
+            self.set_footer(primary(f"{verb} le {name}", lambda: start_step(current), height=dp(54),
+                                    icon="play"))
         elif not steps and lessons:
             first = lessons[0].params["lesson"]
             self.set_footer(primary("Commencer la leçon", lambda: open_lesson_beside(first),
-                                    height=dp(54)))
+                                    height=dp(54), icon="play"))
         else:
-            self.set_footer(primary("Accueil", lambda: a.go("home", history=False), height=dp(54)))
+            self.set_footer(primary("Accueil", lambda: a.go("home", history=False), height=dp(54),
+                                    icon="home"))
 
     def _add_lessons(self, lessons):
         """Prochaines leçons, sous un trait : elles ne font pas partie de la séance."""
@@ -224,7 +227,7 @@ class DailyScreen(ScrollScreen):
         c.add_widget(separator(dp(17)))
         head = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
         head.bind(minimum_height=head.setter("height"))
-        head.add_widget(section("Leçons à côté de la séance"))
+        head.add_widget(section("Leçons à côté de la séance", "book"))
         head.add_widget(label("Pour comprendre ce que vous lisez. Leur durée ne compte pas dans "
                               "votre objectif.", size="13sp", color=theme.MUTED))
         c.add_widget(head)

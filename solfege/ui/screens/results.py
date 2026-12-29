@@ -40,25 +40,27 @@ class ResultsScreen(ScrollScreen):
     def _footer(self, in_path):
         buttons = BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(52))
         if getattr(app(), "daily_index", None) is not None:
-            buttons.add_widget(secondary("Recommencer", self.retry, height=dp(52)))
+            buttons.add_widget(secondary("Recommencer", self.retry, height=dp(52), icon="again"))
             buttons.add_widget(primary("Suite de la séance", lambda: app().back_to_daily(),
-                                       height=dp(52)))
+                                       height=dp(52), icon="next"))
             self.set_footer(buttons)
             return
         if self.outcome:
             subject = levels.SUBJECT_OF[self.outcome.goal]
             buttons.add_widget(secondary("Mon parcours", lambda: app().back_to_journey(),
-                                         height=dp(52)))
-            buttons.add_widget(primary("Étape suivante", lambda: start_next(subject), height=dp(52)))
+                                         height=dp(52), icon="path"))
+            buttons.add_widget(primary("Étape suivante", lambda: start_next(subject), height=dp(52),
+                                       icon="next"))
             self.set_footer(buttons)
             return
         if in_path:  # retour au parcours pour voir la progression ou passer au niveau suivant
-            buttons.add_widget(secondary("Parcours", self.back_to_path, height=dp(52)))
+            buttons.add_widget(secondary("Parcours", self.back_to_path, height=dp(52), icon="path"))
         else:
-            buttons.add_widget(secondary(
-                "Exercices" if app().exercise_hub() == "exercises" else "Accueil",
-                lambda: app().back_to_hub(), height=dp(52)))
-        buttons.add_widget(primary("Recommencer", self.retry, height=dp(52)))
+            hub = app().exercise_hub() == "exercises"
+            buttons.add_widget(secondary("Exercices" if hub else "Accueil",
+                                         lambda: app().back_to_hub(), height=dp(52),
+                                         icon="notes" if hub else "home"))
+        buttons.add_widget(primary("Recommencer", self.retry, height=dp(52), icon="again"))
         self.set_footer(buttons)
 
     def open(self, summary, best_before=None, goal_reached_now=False, unlocked=(), outcome=None):
@@ -122,26 +124,26 @@ class ResultsScreen(ScrollScreen):
         grid.bind(minimum_height=grid.setter("height"))
         avg = summary.avg_response_ms
         tiles = [
-            (str(summary.score), "notes trouvées"),
-            (str(summary.errors), "erreurs"),
-            (f"{summary.notes_per_min:.1f}", "notes justes / min"),
-            (f"{avg / 1000:.2f} s" if avg else "–", "temps de réponse moyen"),
-            (fmt_duration(summary.duration_s), "durée"),
+            (str(summary.score), "notes trouvées", "check"),
+            (str(summary.errors), "erreurs", "error"),
+            (f"{summary.notes_per_min:.1f}", "notes justes / min", "speed"),
+            (f"{avg / 1000:.2f} s" if avg else "–", "temps de réponse moyen", "timed"),
+            (fmt_duration(summary.duration_s), "durée", "clock"),
         ]
         if rhythm:
             tiles = [
-                (f"{summary.correct}/{summary.answered}", "notes frappées en rythme"),
-                (str(summary.errors), "erreurs (oubliées ou en trop)"),
-                (f"{avg:.0f} ms" if avg else "–", "écart moyen avec le temps"),
-                (fmt_duration(summary.duration_s), "durée"),
-                (f"{summary.config['bpm']} bpm", "tempo"),
+                (f"{summary.correct}/{summary.answered}", "notes frappées en rythme", "check"),
+                (str(summary.errors), "erreurs (oubliées ou en trop)", "error"),
+                (f"{avg:.0f} ms" if avg else "–", "écart moyen avec le temps", "timed"),
+                (fmt_duration(summary.duration_s), "durée", "clock"),
+                (f"{summary.config['bpm']} bpm", "tempo", "speed"),
             ]
         elif summary.mode == TEMPO:
-            tiles.append((f"{summary.config['bpm']} bpm", "tempo de départ"))
+            tiles.append((f"{summary.config['bpm']} bpm", "tempo de départ", "speed"))
         else:
-            tiles.append((f"{summary.correct}/{summary.answered}", "justes du premier coup"))
-        for value, caption in tiles:
-            grid.add_widget(StatTile(value, caption))
+            tiles.append((f"{summary.correct}/{summary.answered}", "justes du premier coup", "count"))
+        for value, caption, icon in tiles:
+            grid.add_widget(StatTile(value, caption, icon))
         c.add_widget(grid)
 
         # Notes à revoir : les plus ratées de la séance, sur une portée (avec leurs autres
@@ -154,7 +156,7 @@ class ResultsScreen(ScrollScreen):
             card = Card()
             title = {INTERVALS: "Intervalles à revoir", CHORDS: "Accords à revoir",
                      EAR: "Notes à réécouter"}.get(content, "Notes à revoir")
-            card.add_widget(section(title))
+            card.add_widget(section(title, "again"))
             worst = [k for k, _ in misses.most_common(6)]
             clefs = sorted({clef for clef, _, _ in worst}, reverse=True)
             sv = StaffView(mode="grand" if len(clefs) == 2 else clefs[0], size_hint_y=None,
