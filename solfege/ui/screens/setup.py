@@ -47,7 +47,6 @@ ORDER_HELP = {0: "Les notes du morceau dans le désordre, les plus fréquentes p
 MIN_DRILL_NOTES = 4
 ADVANCED_HELP = {READ: "Répondre au piano, partition, accords, armure…",
                  WRITE: "Notes par page, points faibles…"}
-MUTED = theme.MUTED
 
 
 class SetupScreen(ScrollScreen):
@@ -243,7 +242,7 @@ class SetupScreen(ScrollScreen):
         if not groups:
             card.add_widget(label("Aucune partition pour l'instant. Importez-en une ou ouvrez un "
                                   "morceau du catalogue depuis « Morceaux », sur l'accueil.",
-                                  size="13sp", color=MUTED))
+                                  size="13sp", color=theme.MUTED))
             return
         for title, rows in groups:
             card.add_widget(section(title))
@@ -257,7 +256,7 @@ class SetupScreen(ScrollScreen):
                 card.add_widget(btn)
         drill = self._drill(cfg.score_id)
         if not cfg.score_id:
-            card.add_widget(label("Choisissez le morceau à travailler.", size="13sp", color=MUTED))
+            card.add_widget(label("Choisissez le morceau à travailler.", size="13sp", color=theme.MUTED))
             return
         if drill is None:
             card.add_widget(label("Pas assez de notes en clé de sol ou de fa dans cette partition.",
@@ -269,11 +268,11 @@ class SetupScreen(ScrollScreen):
         card.add_widget(section("Ordre"))
         card.add_widget(self._segmented([(o, ORDER_TITLES[o]) for o in orders], cfg.score_order,
                                         self._set_order))
-        self.order_label = label(ORDER_HELP[cfg.score_order], size="12sp", color=MUTED)
+        self.order_label = label(ORDER_HELP[cfg.score_order], size="12sp", color=theme.MUTED)
         card.add_widget(self.order_label)
         clefs = " et ".join("sol" if c == TREBLE else "fa" for c in drill.clefs)
         card.add_widget(label(f"{len(drill.notes)} notes lisibles · clé de {clefs} · "
-                              f"{key_short_name(drill.key)}", size="13sp", color=MUTED))
+                              f"{key_short_name(drill.key)}", size="13sp", color=theme.MUTED))
 
     def _set_source(self, value):
         if value != self.source:

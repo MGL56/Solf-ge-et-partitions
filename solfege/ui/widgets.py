@@ -121,17 +121,23 @@ Builder.load_string(
 
 
 class Card(BoxLayout):
-    bg = ColorProperty(theme.CARD)
+    bg = ColorProperty()
+
+    def __init__(self, **kw):
+        kw.setdefault("bg", theme.CARD)
+        super().__init__(**kw)
 
 
 class AppButton(ButtonBehavior, Label):
-    bg = ColorProperty(theme.ACCENT)
-    fg = ColorProperty(theme.ON_ACCENT)
+    bg = ColorProperty()
+    fg = ColorProperty()
     border_color = ColorProperty((0, 0, 0, 0))
     radius = NumericProperty(dp(12))
-    _shade = ColorProperty(theme.ACCENT)
+    _shade = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("bg", theme.ACCENT)
+        kw.setdefault("fg", theme.ON_ACCENT)
         super().__init__(**kw)
         self.bind(bg=self._update_shade, state=self._update_shade)
         self._update_shade()
@@ -725,10 +731,12 @@ class SwitchRow(BoxLayout):
 
 class LevelBar(Widget):
     value = NumericProperty(0)  # 0 → 1
-    color = ColorProperty(theme.ACCENT)
-    track = ColorProperty(theme.BORDER)
+    color = ColorProperty()
+    track = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.ACCENT)
+        kw.setdefault("track", theme.BORDER)
         kw.setdefault("size_hint_y", None)
         kw.setdefault("height", dp(8))
         super().__init__(**kw)
@@ -842,10 +850,11 @@ class DotRow(Widget):
     """Rangée de pastilles (jours de la semaine, vies…)."""
 
     dots = ListProperty([])  # [(couleur_remplissage, couleur_bord, libellé), …]
-    label_color = ColorProperty(theme.MUTED)
+    label_color = ColorProperty()
     dot_size = NumericProperty(dp(26))
 
     def __init__(self, **kw):
+        kw.setdefault("label_color", theme.MUTED)
         kw.setdefault("size_hint_y", None)
         kw.setdefault("height", dp(46))
         super().__init__(**kw)
@@ -939,8 +948,11 @@ def confirm(title, message, actions):
 
 
 NAME_HINT = "Exemple : Petite valse"  # en filigrane tant que le nom est vide
-# Étoile d'un champ obligatoire, à mettre dans un texte avec ``markup``.
-REQUIRED = f" [color={theme.markup(theme.BAD)}]*[/color]"
+
+
+def required_star():
+    """Étoile d'un champ obligatoire, à mettre dans un texte avec ``markup``."""
+    return f" [color={theme.markup(theme.BAD)}]*[/color]"
 
 
 class RequiredNote(Label):
@@ -975,7 +987,7 @@ def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="A
     view = ModalView(size_hint=(0.9, None), auto_dismiss=False, overlay_color=(0, 0, 0, 0.45),
                      background_color=(0, 0, 0, 0), pos_hint={"top": 0.92})
     card = Card()
-    card.add_widget(Label(text=title + REQUIRED, markup=True, color=theme.INK, bold=True,
+    card.add_widget(Label(text=title + required_star(), markup=True, color=theme.INK, bold=True,
                           font_size="18sp", size_hint_y=None, height=dp(30)))
     if message:
         msg = Label(text=message, color=theme.MUTED, font_size="14sp", size_hint_y=None,
@@ -1109,10 +1121,11 @@ class RotateButton(ButtonBehavior, Widget):
 class GearButton(ButtonBehavior, Widget):
     """Petit engrenage dessiné (la police Roboto n'a pas le symbole ⚙)."""
 
-    color = ColorProperty(theme.INK)
+    color = ColorProperty()
     teeth = 8
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.INK)
         kw.setdefault("size_hint", (None, None))
         kw.setdefault("size", (dp(44), dp(44)))
         kw.setdefault("pos_hint", {"center_y": 0.5})
@@ -1144,9 +1157,10 @@ class PencilButton(ButtonBehavior, Widget):
     """Crayon : passe en mode correction. ``active`` : mode en cours."""
 
     active = BooleanProperty(False)
-    color = ColorProperty(theme.INK)
+    color = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.INK)
         kw.setdefault("size_hint", (None, None))
         kw.setdefault("size", (dp(44), dp(44)))
         kw.setdefault("pos_hint", {"center_y": 0.5})
@@ -1170,9 +1184,10 @@ class ChevronButton(ButtonBehavior, Widget):
     """Chevron dessiné : vers le bas (``up=False``) ou vers le haut."""
 
     up = BooleanProperty(False)
-    color = ColorProperty(theme.MUTED)
+    color = ColorProperty()
 
     def __init__(self, **kw):
+        kw.setdefault("color", theme.MUTED)
         kw.setdefault("size_hint", (None, None))
         kw.setdefault("size", (dp(44), dp(36)))
         kw.setdefault("pos_hint", {"center_y": 0.5})
@@ -1227,32 +1242,33 @@ class FoldRow(ButtonBehavior, Card):
             self._on_toggle()
 
 
-# Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur, pastille.
+# Icônes de la police Icons (Phosphor Duotone) : aplat clair, trait, couleur
+# (nom dans le thème ; la pastille prend sa version « _SOFT »).
 MODE_ICONS = {
-    "timed": ("\ue492", "\ue493", theme.BLUE, theme.BLUE_SOFT),  # chronomètre
-    "scroll": ("\ue526", "\ue527", theme.BLUE, theme.BLUE_SOFT),  # flèche vers la gauche
-    "count": ("\ue47c", "\ue47d", theme.BLUE, theme.BLUE_SOFT),  # cible
-    "tempo": ("\ue2a8", "\ue2a9", theme.BLUE, theme.BLUE_SOFT),  # cœur : les vies
-    "path": ("\uecbe", "\uecbf", theme.BLUE, theme.BLUE_SOFT),  # marches
-    "notes": ("\ue340", "\ue341", theme.BLUE, theme.BLUE_SOFT),  # croches
-    "rhythm": ("\uec8e", "\uec8f", theme.BLUE, theme.BLUE_SOFT),  # métronome
-    "ear": ("\ue70c", "\ue70d", theme.BLUE, theme.BLUE_SOFT),  # oreille
-    "piano": ("\ue9c8", "\ue9c9", theme.PLUM, theme.PLUM_SOFT),  # touches
-    "scales": ("\ue298", "\ue299", theme.PLUM, theme.PLUM_SOFT),  # main : les doigtés
-    "book": ("\ue0e6", "\ue0e7", theme.OCHRE, theme.OCHRE_SOFT),  # livre ouvert
-    "score": ("\ue6aa", "\ue6ab", theme.PLUM, theme.PLUM_SOFT),  # partition
-    "stats": ("\ue156", "\ue157", theme.BLUE, theme.BLUE_SOFT),  # courbe qui monte
-    "plan": ("\ue006", "\ue007", theme.PLUM, theme.PLUM_SOFT),  # réveil
-    "settings": ("\ue272", "\ue273", theme.OCHRE, theme.OCHRE_SOFT),  # engrenage
-    "help": ("\ue63a", "\ue63b", theme.BLUE, theme.BLUE_SOFT),  # bouée
-    "idea": ("\ue2dc", "\ue2dd", theme.OCHRE, theme.OCHRE_SOFT),  # ampoule
-    "problem": ("\ue4e2", "\ue4e3", theme.PLUM, theme.PLUM_SOFT),  # point d'exclamation
-    "photo": ("\ue10e", "\ue10f", theme.PLUM, theme.PLUM_SOFT),  # appareil photo
-    "import": ("\ueb7c", "\ueb7d", theme.PLUM, theme.PLUM_SOFT),  # note de musique et « + »
-    "file": ("\ue61e", "\ue61f", theme.PLUM, theme.PLUM_SOFT),  # fichier à importer
-    "write": ("", "", theme.PLUM, theme.PLUM_SOFT),  # crayon, dessiné (absent de la police)
-    "print": ("", "", theme.PLUM, theme.PLUM_SOFT),  # imprimante, dessinée elle aussi
-    "question": ("\ue3e8", "\ue3eb", theme.BLUE, theme.BLUE_SOFT),  # point d'interrogation
+    "timed": ("\ue492", "\ue493", "BLUE"),  # chronomètre
+    "scroll": ("\ue526", "\ue527", "BLUE"),  # flèche vers la gauche
+    "count": ("\ue47c", "\ue47d", "BLUE"),  # cible
+    "tempo": ("\ue2a8", "\ue2a9", "BLUE"),  # cœur : les vies
+    "path": ("\uecbe", "\uecbf", "BLUE"),  # marches
+    "notes": ("\ue340", "\ue341", "BLUE"),  # croches
+    "rhythm": ("\uec8e", "\uec8f", "BLUE"),  # métronome
+    "ear": ("\ue70c", "\ue70d", "BLUE"),  # oreille
+    "piano": ("\ue9c8", "\ue9c9", "PLUM"),  # touches
+    "scales": ("\ue298", "\ue299", "PLUM"),  # main : les doigtés
+    "book": ("\ue0e6", "\ue0e7", "OCHRE"),  # livre ouvert
+    "score": ("\ue6aa", "\ue6ab", "PLUM"),  # partition
+    "stats": ("\ue156", "\ue157", "BLUE"),  # courbe qui monte
+    "plan": ("\ue006", "\ue007", "PLUM"),  # réveil
+    "settings": ("\ue272", "\ue273", "OCHRE"),  # engrenage
+    "help": ("\ue63a", "\ue63b", "BLUE"),  # bouée
+    "idea": ("\ue2dc", "\ue2dd", "OCHRE"),  # ampoule
+    "problem": ("\ue4e2", "\ue4e3", "PLUM"),  # point d'exclamation
+    "photo": ("\ue10e", "\ue10f", "PLUM"),  # appareil photo
+    "import": ("\ueb7c", "\ueb7d", "PLUM"),  # note de musique et « + »
+    "file": ("\ue61e", "\ue61f", "PLUM"),  # fichier à importer
+    "write": ("", "", "PLUM"),  # crayon, dessiné (absent de la police)
+    "print": ("", "", "PLUM"),  # imprimante, dessinée elle aussi
+    "question": ("\ue3e8", "\ue3eb", "BLUE"),  # point d'interrogation
 }
 
 
@@ -1278,10 +1294,10 @@ class ModeIcon(Widget):
         self.canvas.clear()
         if self.kind not in MODE_ICONS:
             return
-        fill, stroke, color, tile = MODE_ICONS[self.kind]
-        color = self.color or color
+        fill, stroke, name = MODE_ICONS[self.kind]
+        color = self.color or theme.named(name)
         with self.canvas:
-            Color(*(self.tile or tile))
+            Color(*(self.tile or theme.named(f"{name}_SOFT")))
             RoundedRectangle(pos=self.pos, size=self.size, radius=[self.width * 0.27])
             drawn = {"write": draw_pencil, "print": draw_printer}.get(self.kind)
             if drawn:

@@ -18,8 +18,8 @@ from ..widgets import Card, LevelBar, StatTile, app, primary, secondary
 from .base import ScrollScreen, fmt_duration, label, section
 from .journey import open_journey, start_next
 
-VERDICTS = {FAST: ("Vite et juste", theme.GOOD), STEADY: ("C'est juste", theme.BLUE),
-            SHAKY: ("À consolider", theme.WARN)}
+VERDICTS = {FAST: ("Vite et juste", "GOOD"), STEADY: ("C'est juste", "BLUE"),
+            SHAKY: ("À consolider", "WARN")}  # titre, couleur du thème
 
 END_REASONS = {
     "time": "Temps écoulé",
@@ -192,6 +192,7 @@ class ResultsScreen(ScrollScreen):
     def _outcome_card(outcome):
         """Ce que l'exercice change dans « Mon parcours »."""
         title, color = VERDICTS[outcome.verdict]
+        color = theme.named(color)
         card = Card(spacing=dp(6))
         card.add_widget(label(outcome.title or title, size="19sp", bold=True, color=color))
         card.add_widget(label(outcome.text, size="14sp"))

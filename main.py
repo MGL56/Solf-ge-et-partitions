@@ -1,6 +1,5 @@
 """Point d'entrée : application de lecture de notes au piano (Kivy)."""
 import os
-import sqlite3
 import sys
 import threading
 from datetime import date
@@ -43,36 +42,6 @@ from solfege.platform import crash_report, dev_mode, display, page_reading, remi
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
-
-def _data_dir():
-    """Dossier des données, connu avant de créer l'appli."""
-    path = os.environ.get("SOLFEGE_DATA_DIR")
-    if not path:
-        probe = App()
-        probe._app_name = "pianonotes"  # nom que Kivy tire de PianoNotesApp
-        path = probe.user_data_dir
-    os.makedirs(path, exist_ok=True)
-    return path
-
-
-def _prepare_theme(data_dir):
-    """Clair ou sombre, avant d'importer les écrans. La restauration d'une sauvegarde passe
-    d'abord : elle remplace la base, donc ce réglage."""
-    try:
-        backup.restore_at_startup(data_dir)
-    except (backup.BackupError, OSError) as exc:
-        Logger.warning(f"Sauvegarde : restauration impossible ({exc})")
-    try:
-        storage = Storage(os.path.join(data_dir, "solfege.db"))
-        if storage.get("setting_dark", False):
-            theme.use_dark()
-        storage.close()
-    except sqlite3.Error as exc:  # l'ouverture normale de la base signalera le problème
-        Logger.warning(f"Affichage : mode sombre illisible ({exc})")
-
-
-DATA_DIR = _data_dir()
-_prepare_theme(DATA_DIR)
 theme.register_fonts()
 
 from solfege.ui.screens.compose import ComposeScreen, ComposeSetupScreen  # noqa: E402
@@ -110,14 +79,20 @@ class PianoNotesApp(App):
     title = "Clair de Note"
 
     def build(self):
-        Window.clearcolor = theme.PAPER
         Window.bind(on_keyboard=self._on_keyboard)
-        data_dir = self.data_dir = DATA_DIR
+        data_dir = os.environ.get("SOLFEGE_DATA_DIR", self.user_data_dir)
+        os.makedirs(data_dir, exist_ok=True)
+        self.data_dir = data_dir
         self.sm = None
         self.crashes = CrashLog(data_dir, self._crash_context)
         self.crashes.install()
         self._backup_lock = threading.Lock()
+        try:  # avant d'ouvrir la base, que la restauration remplace
+            backup.restore_at_startup(data_dir)
+        except (backup.BackupError, OSError) as exc:
+            Logger.warning(f"Sauvegarde : restauration impossible ({exc})")
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
+        theme.apply(self.settings_get("dark", False))
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
         self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
         self.note_input = NoteInput()  # clavier MIDI ou micro (Android)
@@ -142,33 +117,53 @@ class PianoNotesApp(App):
         self.daily_index = None  # étape de la séance guidée en cours, ou daily.BESIDE
         self._score_cache = (None, None)
 
+        # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
+        self.root_box = BoxLayout()
+        self._create_screens()
+        Window.bind(size=lambda *_: Clock.schedule_once(self._apply_insets, 0.25))
+        return self.root_box
+
+    def _create_screens(self, first="home"):
+        Window.clearcolor = theme.PAPER
         # Sans clearcolor, le fond est noir pendant le changement d'écran, visible si l'écran
         # suivant est long à préparer (partition).
         self.sm = ScreenManager(transition=FadeTransition(duration=0.12, clearcolor=theme.PAPER))
         self.sm.bind(current=self._keep_rotation)
-        for screen in (HomeScreen(name="home"), ExercisesScreen(name="exercises"),
-                       SetupScreen(name="setup"),
-                       ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
-                       StatsScreen(name="stats"), PlanScreen(name="plan"),
-                       SettingsScreen(name="settings"), HelpScreen(name="help"),
-                       SupportScreen(name="support"),
-                       CatalogueScreen(name="catalogue"),
-                       CatalogueSourcesScreen(name="catalogue_sources"),
-                       LibraryScreen(name="library"), ScoreScreen(name="score"),
-                       ComposeSetupScreen(name="compose_setup"), ComposeScreen(name="compose"),
-                       JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
-                       ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
-                       NotebookScreen(name="notebook"),
-                       PassageScreen(name="passage"), DailyScreen(name="daily"),
-                       InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
-                       LessonScreen(name="lesson"), QuizScreen(name="quiz")):
+        screens = (HomeScreen(name="home"), ExercisesScreen(name="exercises"),
+                   SetupScreen(name="setup"),
+                   ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
+                   StatsScreen(name="stats"), PlanScreen(name="plan"),
+                   SettingsScreen(name="settings"), HelpScreen(name="help"),
+                   SupportScreen(name="support"),
+                   CatalogueScreen(name="catalogue"),
+                   CatalogueSourcesScreen(name="catalogue_sources"),
+                   LibraryScreen(name="library"), ScoreScreen(name="score"),
+                   ComposeSetupScreen(name="compose_setup"), ComposeScreen(name="compose"),
+                   JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
+                   ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
+                   NotebookScreen(name="notebook"),
+                   PassageScreen(name="passage"), DailyScreen(name="daily"),
+                   InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
+                   LessonScreen(name="lesson"), QuizScreen(name="quiz"))
+        for screen in sorted(screens, key=lambda s: s.name != first):  # le premier est affiché
             self.sm.add_widget(screen)
         self.tours = TourGuide(self.sm)
-        # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
-        self.root_box = BoxLayout()
+        self.root_box.clear_widgets()
         self.root_box.add_widget(self.sm)
-        Window.bind(size=lambda *_: Clock.schedule_once(self._apply_insets, 0.25))
-        return self.root_box
+
+    def set_dark(self, dark):
+        """Clair ou sombre, tout de suite. Les écrans sont recréés avec les nouvelles couleurs. Rien
+        n'est perdu : on ne vient à Réglages que de l'accueil, aucun exercice n'est en cours."""
+        if dark == theme.DARK:
+            return
+        self.settings_set("dark", dark)
+        theme.apply(dark)
+        display.match_system_icons(dark)
+        current = self.sm.current_screen
+        scroll = getattr(current, "scroll", None)
+        self._create_screens(first=current.name)
+        if scroll:
+            self.sm.current_screen.scroll.scroll_y = scroll.scroll_y
 
     def _apply_insets(self, *_):
         left, top, right, bottom = display.system_insets()

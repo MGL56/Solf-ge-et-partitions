@@ -24,8 +24,8 @@ def _field(key, hint, password=False):
     return field
 
 
-def _text(text, size="13sp", color=theme.MUTED, bold=False):
-    lbl = Label(text=text, color=color, font_size=size, bold=bold, size_hint_y=None,
+def _text(text, size="13sp", color=None, bold=False):
+    lbl = Label(text=text, color=color or theme.MUTED, font_size=size, bold=bold, size_hint_y=None,
                 height=0, halign="left", valign="top")
     lbl.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
              texture_size=lambda w, s: setattr(w, "height", s[1]))
