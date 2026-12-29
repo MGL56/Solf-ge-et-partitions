@@ -2,7 +2,7 @@
 import threading
 
 from kivy.clock import Clock
-from kivy.graphics import Color, Ellipse, Line, Rectangle
+from kivy.graphics import Color, Ellipse, Rectangle
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -16,7 +16,7 @@ from ..staff import text_texture
 from ..theory_view import (
     LessonKeyboard, ListenButton, Sequence, block_widgets, play_sounds,
 )
-from ..widgets import Card, LevelBar, app, primary, secondary
+from ..widgets import Card, LevelBar, app, draw_check, primary, secondary
 from .base import ScrollScreen, label, section
 from .exercises import link_card
 
@@ -36,13 +36,11 @@ class LessonBadge(Widget):
         self.canvas.clear()
         cx, cy = self.center
         with self.canvas:
-            Color(*(theme.GOOD if self.done else theme.OCHRE_SOFT))
-            Ellipse(pos=self.pos, size=self.size)
             if self.done:
-                Color(*theme.ON_ACCENT)
-                Line(points=[cx - dp(7), cy, cx - dp(2), cy - dp(5), cx + dp(7), cy + dp(6)],
-                     width=dp(1.3), joint="round", cap="round")
+                draw_check(cx, cy, self.width, theme.GOOD, theme.ON_ACCENT)
             else:
+                Color(*theme.OCHRE_SOFT)
+                Ellipse(pos=self.pos, size=self.size)
                 Color(*theme.OCHRE)
                 tex = text_texture(str(self.number), dp(14), bold=True)
                 x, y = round(cx - tex.width / 2), round(cy - tex.height / 2)
