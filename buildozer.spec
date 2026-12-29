@@ -1,5 +1,5 @@
 [app]
-title = Clair de Note
+title = Pianauta
 package.name = pianonotes
 package.domain = org.solfege
 version = 0.6.0
