@@ -27,7 +27,7 @@ class FingerKeyboard(PianoKeyboard):
 
     def _digit(self, key, cx, cy, radius):
         on = key == self.current
-        Color(*(theme.WHITE if on else theme.ACCENT_SOFT))
+        Color(*(theme.ON_ACCENT if on else theme.ACCENT_SOFT))
         Ellipse(pos=(cx - radius, cy - radius), size=(2 * radius, 2 * radius))
         cache_key = (self.fingers[key], round(radius))
         if cache_key not in self._label_cache:
@@ -43,7 +43,7 @@ class FingerKeyboard(PianoKeyboard):
         kw, gap = self._key_width(), dp(2)
         radius = min(dp(12), kw * 0.4)
         with self.canvas:
-            Color(*theme.INK)
+            Color(*theme.KEY)
             RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(4)] * 2 + [dp(8)] * 2)
             for i in range(self.white_count):
                 step = self.first_step + i
@@ -57,7 +57,7 @@ class FingerKeyboard(PianoKeyboard):
                     Color(*theme.FAINT)
                     Ellipse(pos=(x + kw / 2 - dp(2), self.y + dp(10)), size=(dp(4), dp(4)))
             for step, bx, by, bw, bh in self._black_rects():
-                Color(*(theme.ACCENT if (step, 1) == self.current else theme.INK))
+                Color(*(theme.ACCENT if (step, 1) == self.current else theme.KEY))
                 RoundedRectangle(pos=(bx, by), size=(bw, bh), radius=[0, 0, dp(4), dp(4)])
                 if (step, 1) in self.fingers:
                     r = min(radius, bw * 0.46)

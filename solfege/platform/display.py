@@ -51,8 +51,8 @@ def system_insets() -> tuple[int, int, int, int]:
         return (0, 0, 0, 0)
 
 
-def use_dark_system_icons():
-    """Icônes sombres dans les barres système (le fond de l'appli est clair)."""
+def match_system_icons(dark: bool):
+    """Icônes des barres système : claires en mode sombre, sombres sinon."""
     if not IS_ANDROID:
         return
     try:
@@ -66,7 +66,7 @@ def use_dark_system_icons():
             window = autoclass("org.kivy.android.PythonActivity").mActivity.getWindow()
             controller = window.getInsetsController()
             if controller is not None:
-                controller.setSystemBarsAppearance(_LIGHT_BARS, _LIGHT_BARS)
+                controller.setSystemBarsAppearance(0 if dark else _LIGHT_BARS, _LIGHT_BARS)
 
         apply()
     except Exception as exc:  # pragma: no cover

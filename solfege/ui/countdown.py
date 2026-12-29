@@ -17,7 +17,7 @@ class Countdown(Label):
     number = NumericProperty(0)
 
     def __init__(self, **kw):
-        super().__init__(bold=True, color=theme.WHITE, opacity=0,
+        super().__init__(bold=True, color=theme.ON_ACCENT, opacity=0,
                          pos_hint={"center_x": 0.5, "center_y": 0.5}, **kw)
         self.bind(pos=self._draw, size=self._draw)
 

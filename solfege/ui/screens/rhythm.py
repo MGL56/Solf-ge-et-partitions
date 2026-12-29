@@ -42,7 +42,7 @@ class TapPad(ButtonBehavior, Label):
     def _draw(self, *_):
         self.canvas.before.clear()
         with self.canvas.before:
-            Color(*(theme.ACCENT if self._flash else theme.ACCENT_SOFT))
+            Color(*(theme.BLUE if self._flash else theme.BLUE_SOFT))
             RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(18)])
 
     def on_touch_down(self, touch):

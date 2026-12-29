@@ -143,7 +143,8 @@ class PlanScreen(ScrollScreen):
         if comp is not None:
             parts.append(f"Planning respecté sur 4 semaines : {comp * 100:.0f} %")
         card.add_widget(label("\n".join(parts), size="14sp"))
-        card.add_widget(label("Vert plein : objectif atteint · vert clair : séance bonus · orange : "
+        pale = "sombre" if theme.DARK else "clair"
+        card.add_widget(label(f"Vert plein : objectif atteint · vert {pale} : séance bonus · orange : "
                               "séance trop courte · rouge : séance manquée · bleu : à faire",
                               size="12sp", color=theme.MUTED))
         return card

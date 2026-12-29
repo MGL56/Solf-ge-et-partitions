@@ -27,6 +27,18 @@ class SettingsScreen(ScrollScreen):
         c.clear_widgets()
 
         card = Card()
+        card.add_widget(section("Apparence"))
+        self.look = Segmented(options=[(False, "Clair"), (True, "Sombre")],
+                              value=a.settings_get("dark", False))
+        self.look.bind(value=self._ask_look)
+        card.add_widget(self.look)
+        self.look_card = card
+        self.look_info = label("Le changement s'appliquera à la prochaine ouverture de l'appli.",
+                               size="13sp", color=theme.MUTED)
+        self._show_look()
+        c.add_widget(card)
+
+        card = Card()
         card.add_widget(section("Nom des notes"))
         naming = Segmented(options=[("latin", " ".join(NAMINGS["latin"][:3]) + "…"),
                                     ("english", " ".join(NAMINGS["english"][:3]) + "…")],
@@ -94,6 +106,21 @@ class SettingsScreen(ScrollScreen):
                               "licensed under AGPL-3.0. Modèles de homr sous licence CC BY-SA 4.0.",
                               size="12sp", color=theme.MUTED))
         c.add_widget(card)
+
+    # ------------------------------------------------------------- apparence
+    def _show_look(self):
+        self.look_card.remove_widget(self.look_info)
+        if app().settings_get("dark", False) != theme.DARK:
+            self.look_card.add_widget(self.look_info)
+
+    def _ask_look(self, _w, dark):
+        """Les couleurs sont lues au démarrage : le choix est gardé, puis l'appli redémarre."""
+        app().settings_set("dark", dark)
+        self._show_look()
+        if dark != theme.DARK:
+            confirm("Mode sombre" if dark else "Mode clair",
+                    "L'appli doit redémarrer pour changer de couleurs.",
+                    [("Redémarrer", app().restart, True), ("Plus tard", None, False)])
 
     # ------------------------------------------------------------ sauvegarde
     def _in_background(self, message, work, done):

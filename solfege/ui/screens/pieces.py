@@ -34,7 +34,7 @@ from ..widgets import (
 from .base import ScrollScreen, label, section
 
 STATUS_COLORS = {NEW: theme.BORDER, LEARNING: theme.ACCENT, AT_TEMPO: theme.GOOD}
-HAND_COLORS = {LEFT: theme.ACCENT, RIGHT: theme.WARN, BOTH: theme.TEAL}
+HAND_COLORS = {LEFT: theme.BLUE, RIGHT: theme.WARN, BOTH: theme.TEAL}
 BAR_GAP = dp(10)  # entre les barres des mains
 SIZES = (4, 8, 16)
 LISTEN_TITLES = {MIC: "Micro", MIDI: "Clavier MIDI", SCREEN: "Sans écoute"}

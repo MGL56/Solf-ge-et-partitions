@@ -1,5 +1,6 @@
 """Point d'entrée : application de lecture de notes au piano (Kivy)."""
 import os
+import sqlite3
 import sys
 import threading
 from datetime import date
@@ -42,6 +43,36 @@ from solfege.platform import crash_report, dev_mode, display, page_reading, remi
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
+
+def _data_dir():
+    """Dossier des données, connu avant de créer l'appli."""
+    path = os.environ.get("SOLFEGE_DATA_DIR")
+    if not path:
+        probe = App()
+        probe._app_name = "pianonotes"  # nom que Kivy tire de PianoNotesApp
+        path = probe.user_data_dir
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _prepare_theme(data_dir):
+    """Clair ou sombre, avant d'importer les écrans. La restauration d'une sauvegarde passe
+    d'abord : elle remplace la base, donc ce réglage."""
+    try:
+        backup.restore_at_startup(data_dir)
+    except (backup.BackupError, OSError) as exc:
+        Logger.warning(f"Sauvegarde : restauration impossible ({exc})")
+    try:
+        storage = Storage(os.path.join(data_dir, "solfege.db"))
+        if storage.get("setting_dark", False):
+            theme.use_dark()
+        storage.close()
+    except sqlite3.Error as exc:  # l'ouverture normale de la base signalera le problème
+        Logger.warning(f"Affichage : mode sombre illisible ({exc})")
+
+
+DATA_DIR = _data_dir()
+_prepare_theme(DATA_DIR)
 theme.register_fonts()
 
 from solfege.ui.screens.daily import DailyScreen, mark_done  # noqa: E402
@@ -79,17 +110,11 @@ class PianoNotesApp(App):
     def build(self):
         Window.clearcolor = theme.PAPER
         Window.bind(on_keyboard=self._on_keyboard)
-        data_dir = os.environ.get("SOLFEGE_DATA_DIR", self.user_data_dir)
-        os.makedirs(data_dir, exist_ok=True)
-        self.data_dir = data_dir
+        data_dir = self.data_dir = DATA_DIR
         self.sm = None
         self.crashes = CrashLog(data_dir, self._crash_context)
         self.crashes.install()
         self._backup_lock = threading.Lock()
-        try:  # avant d'ouvrir la base, que la restauration remplace
-            backup.restore_at_startup(data_dir)
-        except (backup.BackupError, OSError) as exc:
-            Logger.warning(f"Sauvegarde : restauration impossible ({exc})")
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
         self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
@@ -163,7 +188,7 @@ class PianoNotesApp(App):
         for row in self.library.pending_audio():
             self.start_audio_render(row["id"])
         threading.Thread(target=self._fill_levels, daemon=True).start()
-        display.use_dark_system_icons()
+        display.match_system_icons(theme.DARK)
         # Les marges ne sont connues qu'une fois la fenêtre Android affichée.
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)

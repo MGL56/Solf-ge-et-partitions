@@ -18,7 +18,7 @@ from ..widgets import Card, LevelBar, StatTile, app, primary, secondary
 from .base import ScrollScreen, fmt_duration, label, section
 from .journey import open_journey, start_next
 
-VERDICTS = {FAST: ("Vite et juste", theme.GOOD), STEADY: ("C'est juste", theme.ACCENT),
+VERDICTS = {FAST: ("Vite et juste", theme.GOOD), STEADY: ("C'est juste", theme.BLUE),
             SHAKY: ("À consolider", theme.WARN)}
 
 END_REASONS = {

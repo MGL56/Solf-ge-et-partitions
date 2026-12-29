@@ -168,7 +168,7 @@ class ScoreScreen(Screen):
                                             size=(dp(52), dp(52)), radius=dp(26)))
         self.play_button = IconButton("play", self._toggle, size_hint=(None, None),
                                       size=(dp(52), dp(52)), radius=dp(26), bg=theme.ACCENT,
-                                      fg=theme.WHITE)
+                                      fg=theme.ON_ACCENT)
         self.controls.add_widget(self.play_button)
         self.tempo = Stepper(minimum=20, maximum=240, step=5, value=90, height=dp(52),
                              fmt=lambda v: f"Tempo {int(v)}")
@@ -295,7 +295,7 @@ class ScoreScreen(Screen):
             self._enable(b, pitched)
             active = pitched and note.alter == alter
             b.bg = theme.ACCENT if active else theme.CARD
-            b.fg = theme.WHITE if active else theme.INK
+            b.fg = theme.ON_ACCENT if active else theme.INK
         self.add_button.text = "Mettre une note" if note and note.rest else "Ajouter une note"
         self._enable(self.add_button, note is not None)
         self._enable(self.undo_button, self.editor.can_undo)
