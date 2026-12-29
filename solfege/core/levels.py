@@ -101,7 +101,7 @@ class Facts:
             elif answered >= MIN_SPEED_ANSWERS:
                 accuracy = s["correct"] / answered
                 if goal.mode == SCROLL and accuracy >= SCROLL_ACCURACY:
-                    best = max(best, cfg.get("scroll_npm", 0))
+                    best = max(best, cfg.get("scroll_average", cfg.get("scroll_npm", 0)))
                 elif (goal.mode == TIMED and accuracy >= CHRONO_ACCURACY
                       and s["duration_s"] >= MIN_CHRONO_S):
                     best = max(best, round(s["correct"] / (s["duration_s"] / 60)))

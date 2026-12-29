@@ -213,15 +213,20 @@ class Journey:
         return Action(SPEED, goal.id, goal.title, detail, params)
 
     def _scroll_speed(self, goal) -> int:
-        """Vitesse de défilement réglée sur la dernière séance, sans dépasser l'objectif."""
-        rows = [s for s in levels.Facts(self.storage).speed_sessions(goal)
-                if s["answered"] >= levels.MIN_SPEED_ANSWERS]
+        """Vitesse de défilement réglée sur la dernière séance, sans dépasser l'objectif ; celle
+        choisie à la main pendant l'exercice est gardée telle quelle."""
+        rows = levels.Facts(self.storage).speed_sessions(goal)
+        if rows and "scroll_average" in rows[-1]["config"]:
+            return rows[-1]["config"]["scroll_npm"]
+        rows = [s for s in rows if s["answered"] >= levels.MIN_SPEED_ANSWERS]
         if not rows:
             return max(10, 5 * round(goal.total * START_SPEED / 5))
         accuracy = rows[-1]["correct"] / rows[-1]["answered"]
         change = (10 if accuracy >= FAST_ACCURACY else 5 if accuracy >= levels.SCROLL_ACCURACY
                   else 0 if accuracy >= 0.7 else -5)
-        return min(goal.total, max(10, rows[-1]["config"].get("scroll_npm", 30) + change))
+        last = rows[-1]["config"].get("scroll_npm", 30)
+        # Au-dessus de l'objectif, c'est un choix à la main : on n'y ramène pas.
+        return min(max(goal.total, last), max(10, last + change))
 
     def _speed_outcome(self, goal) -> Outcome:
         state = self._goals[goal.id]

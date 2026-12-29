@@ -2,7 +2,8 @@
 from kivy.metrics import dp
 
 from ...core.exercise import (
-    CHORDS, COUNT, EAR, INTERVALS, MODE_TITLES, NOTES, READ, SCROLL, TEMPO, TIMED, WRITE, ExerciseConfig,
+    CHORDS, COUNT, EAR, INTERVALS, MODE_TITLES, NOTES, READ, SCROLL, SCROLL_MAX_NPM, SCROLL_MIN_NPM,
+    SCROLL_NPM_STEP, TEMPO, TIMED, WRITE, ExerciseConfig,
 )
 from ...core.keys import MINOR, key_short_name
 from ...core.library import READY
@@ -19,7 +20,6 @@ OCTAVE_OPTIONS = [(1, "1 octave"), (2, "2 octaves"), (3, "3 octaves")]
 DURATIONS = [(60, "1 min"), (120, "2 min"), (300, "5 min"), (600, "10 min")]
 PAGE_SIZES = [(4, "4"), (5, "5"), (8, "8"), (10, "10")]
 COUNTS = [(10, "10"), (20, "20"), (30, "30"), (50, "50"), (100, "100")]
-SPEEDS = [(20, "Lente"), (30, "Moyenne"), (45, "Rapide"), (60, "Très rapide")]
 BEATS = [(1, "1 temps"), (2, "2 temps"), (4, "4 temps")]
 LIVES = [(1, "1"), (3, "3"), (5, "5"), (10, "10")]
 CONTENT_OPTIONS = [(NOTES, "Notes"), (INTERVALS, "Interv."), (CHORDS, "Accords"),
@@ -63,6 +63,12 @@ class SetupScreen(ScrollScreen):
             self.config.score_id = 0  # partition supprimée entre-temps, ou écriture
         self.source = "score" if self.config.score_id else "random"
         self.build()
+
+    def on_pre_enter(self, *_):
+        # Retour d'un exercice où le tempo a été changé.
+        if self.mode == SCROLL:
+            stored = app().storage.get(self._key()) or {}
+            self.scroll_tempo.value = stored.get("scroll_npm", self.scroll_tempo.value)
 
     # ----------------------------------------------------------- partitions
     def _drill(self, score_id):
@@ -250,8 +256,13 @@ class SetupScreen(ScrollScreen):
             card.add_widget(section("Nombre de notes à trouver"))
             card.add_widget(self._segmented(COUNTS, cfg.note_count, lambda v: setattr(cfg, "note_count", v)))
         if m == SCROLL:
-            card.add_widget(section("Vitesse de défilement"))
-            card.add_widget(self._segmented(SPEEDS, cfg.scroll_npm, lambda v: setattr(cfg, "scroll_npm", v)))
+            card.add_widget(section("Tempo"))
+            self.scroll_tempo = Stepper(value=cfg.scroll_npm, minimum=SCROLL_MIN_NPM, maximum=SCROLL_MAX_NPM,
+                                        step=SCROLL_NPM_STEP, fmt=lambda v: f"{int(v)} notes / min")
+            self.scroll_tempo.bind(value=lambda _w, v: setattr(cfg, "scroll_npm", int(v)))
+            card.add_widget(self.scroll_tempo)
+            card.add_widget(label("Se règle aussi pendant l'exercice. Le dernier tempo est gardé pour "
+                                  "la fois suivante.", size="12sp", color=theme.MUTED))
         if m == TEMPO:
             card.add_widget(section("Tempo"))
             st = Stepper(value=cfg.bpm, minimum=30, maximum=200, step=5, fmt=lambda v: f"{int(v)} bpm")
