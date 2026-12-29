@@ -14,13 +14,14 @@ from ...core.mastery import note_mastery, weakest
 from ...core.notes import Note, note_range
 from ...core.pieces import BOTH, HAND_TITLES
 from .. import theme
-from ..widgets import Card, DoneMark, ModeIcon, Segmented, app, primary, secondary
+from ..widgets import Card, DoneMark, ModeIcon, app, primary, secondary
 from .base import ScrollScreen, label, section
 from .journey import describe, icon, launch, open_journey, readable
 from .pieces import open_book, passage_title, text_column
 from .theory import LessonRow
 
 KEY = "daily_session"
+TITLES = {SOLFEGE: "Séance de solfège", PIANO: "Séance de piano"}
 STEP_ICONS = {daily.NOTES: "count", daily.SPEED: "timed", daily.PASSAGE: "piano"}
 STEP_KINDS = {NOTES_GOAL: daily.NOTES, SPEED: daily.SPEED, PASSAGE: daily.PASSAGE}
 
@@ -132,14 +133,6 @@ def open_lesson_beside(lesson_id):
     a.open_lesson(lesson_id)
 
 
-def part_label(session, part, minutes=True):
-    """Nom de la partie et, si ``minutes``, sa durée tant qu'elle n'est pas terminée."""
-    title = SUBJECT_TITLES[part]
-    if not minutes or daily.next_step(session, part) is None:
-        return title
-    return f"{title} · {daily.part_minutes(session, part)} min"
-
-
 def part_done(session, part):
     """Partie terminée ; une partie sans étape (pas encore de morceau à apprendre) ne l'est pas."""
     return bool(daily.part_steps(session, part)) and daily.next_step(session, part) is None
@@ -157,9 +150,10 @@ def separator(height):
 
 
 class DailyScreen(ScrollScreen):
-    """Une partie à la fois : le solfège se fait sans piano sous la main."""
+    """La partie choisie sur l'accueil, sans accès à l'autre : le solfège se fait sans piano sous
+    la main."""
 
-    title = "Séance du jour"
+    title = "Séance du jour"  # remplacé par ``TITLES`` à l'ouverture
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -179,17 +173,18 @@ class DailyScreen(ScrollScreen):
         lessons = path.lessons_beside(daily.LESSONS_BESIDE) if self.part == SOLFEGE else []
         c = self.content
         c.clear_widgets()
-        parts = Segmented(options=[(p, part_label(session, p)) for p in daily.PARTS],
-                          checked=[p for p in daily.PARTS if part_done(session, p)],
-                          value=self.part)
-        parts.bind(value=self._set_part)
-        c.add_widget(parts)
+        self.topbar.title = TITLES[self.part]
         current = daily.next_step(session, self.part)
-        if current is None and daily.part_steps(session, self.part):
-            card = Card(bg=theme.GOOD_SOFT)
-            card.add_widget(label(f"{SUBJECT_TITLES[self.part]} : séance terminée, bravo !",
-                                  size="18sp", bold=True, color=theme.GOOD, halign="center"))
+        if part_done(session, self.part):
+            card = Card(bg=theme.GOOD_SOFT, orientation="horizontal", spacing=dp(12))
+            card.add_widget(DoneMark(size_hint=(None, None), size=(dp(24), dp(24)),
+                                     pos_hint={"center_y": 0.5}))
+            card.add_widget(label("Séance terminée, bravo !", size="18sp", bold=True,
+                                  color=theme.GOOD, pos_hint={"center_y": 0.5}))
             c.add_widget(card)
+        elif current is not None:
+            c.add_widget(label(f"Aujourd'hui · {daily.part_minutes(session, self.part)} min",
+                               size="15sp", bold=True, color=theme.MUTED))
         steps = daily.part_steps(session, self.part)
         if steps and all("piece" in s for _, s in steps):
             for piece, hands in daily.piece_groups(steps):
@@ -210,7 +205,6 @@ class DailyScreen(ScrollScreen):
             c.add_widget(card)
         if lessons:
             self._add_lessons(lessons)
-        other = next(p for p in daily.PARTS if p != self.part)
         name = SUBJECT_TITLES[self.part].lower()
         if current is not None:
             verb = "Continuer" if any(s["done"] for _, s in steps) else "Commencer"
@@ -219,13 +213,6 @@ class DailyScreen(ScrollScreen):
             first = lessons[0].params["lesson"]
             self.set_footer(primary("Commencer la leçon", lambda: open_lesson_beside(first),
                                     height=dp(54)))
-        elif daily.next_step(session, other) is not None:
-            buttons = BoxLayout(spacing=dp(8), size_hint_y=None, height=dp(54))
-            buttons.add_widget(secondary("Accueil", lambda: a.go("home", history=False),
-                                         height=dp(54)))
-            buttons.add_widget(primary(part_label(session, other),
-                                       lambda: self._set_part(None, other), height=dp(54)))
-            self.set_footer(buttons)
         else:
             self.set_footer(primary("Accueil", lambda: a.go("home", history=False), height=dp(54)))
 
@@ -245,10 +232,6 @@ class DailyScreen(ScrollScreen):
             key = action.params["lesson"]
             c.add_widget(LessonRow(numbers[key], theory.BY_ID[key], best.get(key),
                                    on_open=lambda k=key: open_lesson_beside(k)))
-
-    def _set_part(self, _w, value):
-        self.part = value
-        self.refresh()
 
     def _piece_card(self, piece, hands, current):
         """Passages d'un même morceau : son nom et la main ne sont écrits qu'une fois."""
