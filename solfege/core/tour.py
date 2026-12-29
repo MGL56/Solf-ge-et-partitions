@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .i18n import translated
+
 SETTING = "tours_seen"
 HOME = "home"
 # 2 : séances Solfège et Piano, Morceaux, écriture, impression, mode sombre
@@ -18,6 +20,7 @@ HOME = "home"
 VERSION = 4
 
 
+@translated("title", "text")
 @dataclass(frozen=True)
 class Step:
     target: str  # nom donné par l'écran ; vide : bulle seule, sans partie éclairée
@@ -56,7 +59,7 @@ TOURS = {
              "questions à la fin."),
         Step("tools", "Suivre et régler",
              "Progrès montre vos résultats, et Planning fixe vos jours et vos rappels. Dans "
-             "Réglages : le mode sombre, le son et le nom des notes.", since=2),
+             "Réglages : la langue, le mode sombre, le son et le nom des notes.", since=2),
         Step("help", "Besoin d'aide ?",
              "Vous retrouverez ici cette visite, les réponses aux questions courantes et de quoi "
              "nous écrire."),

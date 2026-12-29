@@ -11,17 +11,39 @@ import random
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
+from . import i18n
+
 LETTERS = "CDEFGAB"
 SEMITONES = (0, 2, 4, 5, 7, 9, 11)
 NAMINGS = {
     "latin": ("Do", "Ré", "Mi", "Fa", "Sol", "La", "Si"),
     "english": ("C", "D", "E", "F", "G", "A", "B"),
+    "german": ("C", "D", "E", "F", "G", "A", "H"),
 }
+
+
+def letter_names(naming: str = "latin") -> tuple[str, ...]:
+    """Noms des sept notes. « Ré » ne prend un accent qu'en français."""
+    names = NAMINGS[naming]
+    if naming == "latin" and i18n.language != i18n.FRENCH:
+        return tuple(n.replace("é", "e") for n in names)
+    return names
+
+
+def note_name(letter: int, alter: int = 0, naming: str = "latin") -> str:
+    """Nom d'une note : « Fa# », « F# », ou « Fis » en allemand (où si bémol est « B »)."""
+    if naming == "german" and alter:
+        name = NAMINGS[naming][letter]
+        if alter > 0:
+            return name + "is"
+        return {"H": "B", "E": "Es", "A": "As"}.get(name, name + "es")
+    return letter_names(naming)[letter] + ACCIDENTAL_SIGNS[alter]
+
 
 TREBLE = "treble"
 BASS = "bass"
 CLEFS = (TREBLE, BASS)
-CLEF_LABELS = {TREBLE: "Clé de sol", BASS: "Clé de fa"}
+CLEF_LABELS = i18n.Table({TREBLE: "Clé de sol", BASS: "Clé de fa"})
 
 
 # Dans les textes (la police de l'interface n'a pas ♯ ni ♭) : Fa#4, Sib3.
@@ -65,7 +87,7 @@ class Note:
         return 440.0 * 2 ** ((self.midi - 69) / 12)
 
     def name(self, naming: str = "latin") -> str:
-        return NAMINGS[naming][self.letter] + ACCIDENTAL_SIGNS[self.alter]
+        return note_name(self.letter, self.alter, naming)
 
     def label(self, naming: str = "latin") -> str:
         return f"{self.name(naming)}{self.octave}"

@@ -7,7 +7,8 @@ from kivy.uix.boxlayout import BoxLayout
 
 from ...core import common_options
 from ...core.exercise import CHORDS, EAR, INTERVALS, NOTES, ExerciseConfig
-from ...core.keys import MINOR, key_short_name
+from ...core.i18n import Options, Table, note_names, tr
+from ...core.keys import key_short_name, minor_name
 from ...core.library import READY
 from ...core.notes import TREBLE
 from ...core.score_drill import ORDER_TITLES, available_orders, extract
@@ -17,23 +18,23 @@ from ..widgets import Card, Segmented, Stepper, SwitchRow, app, keep_place, prim
 from .base import ScrollScreen, label, section
 
 PAGE_SIZES = [(4, "4"), (5, "5"), (8, "8"), (10, "10")]
-CONTENT_OPTIONS = [(NOTES, "Notes"), (INTERVALS, "Interv."), (CHORDS, "Accords"),
-                   (EAR, "Oreille")]
+CONTENT_OPTIONS = Options([(NOTES, "Notes"), (INTERVALS, "Interv."), (CHORDS, "Accords"),
+                   (EAR, "Oreille")])
 CONTENT_ICONS = {NOTES: "note", INTERVALS: "interval", CHORDS: "chord", EAR: "ear"}
-CONTENT_HELP = {
+CONTENT_HELP = Table({
     NOTES: "Une note à la fois, à jouer au clavier.",
     INTERVALS: "Deux notes superposées : nommez l'intervalle (de la seconde à l'octave), ou "
                "jouez-le sur votre piano.",
     CHORDS: "Trois notes superposées (tierces) : jouez-les toutes, dans n'importe quel ordre.",
     EAR: "La note est jouée sans être montrée : retrouvez-la au clavier. Elle s'affiche "
          "sur la portée une fois trouvée.",
-}
-ACCIDENTAL_RATES = [(0.0, "Aucune"), (0.15, "Quelques-unes"), (0.35, "Beaucoup")]
-SOURCE_OPTIONS = [("random", "Au hasard"), ("score", "D'une partition")]
+})
+ACCIDENTAL_RATES = Options([(0.0, "Aucune"), (0.15, "Quelques-unes"), (0.35, "Beaucoup")])
+SOURCE_OPTIONS = Options([("random", "Au hasard"), ("score", "D'une partition")])
 SOURCE_ICONS = {"random": "random", "score": "score"}
-ORDER_HELP = {0: "Les notes du morceau dans le désordre, les plus fréquentes plus souvent.",
+ORDER_HELP = Table({0: "Les notes du morceau dans le désordre, les plus fréquentes plus souvent.",
               1: "La ligne du haut de la portée de sol, dans l'ordre, comme un déchiffrage.",
-              2: "La ligne du bas de la portée de fa, dans l'ordre, comme un déchiffrage."}
+              2: "La ligne du bas de la portée de fa, dans l'ordre, comme un déchiffrage."})
 MIN_DRILL_NOTES = 4
 
 
@@ -63,12 +64,12 @@ class ExerciseOptionsScreen(ScrollScreen):
         super().__init__(**kw)
         self.input_box, self.reading_box, self.shared_box = _column(), _column(), _column()
         c = self.content
-        c.add_widget(label("Ils valent pour Chrono, Notes qui défilent, Série de notes et Survie.",
+        c.add_widget(label(tr("Ils valent pour Chrono, Notes qui défilent, Série de notes et Survie."),
                            size="13sp", color=theme.MUTED))
-        c.add_widget(section("Lecture"))
+        c.add_widget(section(tr("Lecture")))
         c.add_widget(self.input_box)
         c.add_widget(self.reading_box)
-        c.add_widget(section("Lecture et écriture"))
+        c.add_widget(section(tr("Lecture et écriture")))
         c.add_widget(self.shared_box)
 
     def on_pre_enter(self, *_):
@@ -107,12 +108,12 @@ class ExerciseOptionsScreen(ScrollScreen):
         for box in (self.input_box, self.reading_box, self.shared_box):
             box.clear_widgets()
         card = Card()
-        card.add_widget(section("Répondre avec", "piano"))
+        card.add_widget(section(tr("Répondre avec"), "piano"))
         card.add_widget(InputChoice(NOTES if self.source == "score" else cfg.content))
         self.input_box.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Notes", "note"))
+        card.add_widget(section(tr("Notes"), "note"))
         card.add_widget(self._segmented(SOURCE_OPTIONS, self.source, self._set_source,
                                         SOURCE_ICONS))
         if self.source == "score":
@@ -122,40 +123,40 @@ class ExerciseOptionsScreen(ScrollScreen):
             self._build_reading(self.reading_box)
 
         card = Card()
-        card.add_widget(section("Notes par page", "book"))
+        card.add_widget(section(tr("Notes par page"), "book"))
         card.add_widget(self._segmented(PAGE_SIZES, cfg.page_size, lambda v: self._set("page_size", v)))
-        card.add_widget(label("Sans effet sur les notes qui défilent.", size="12sp", color=theme.MUTED))
-        adaptive = SwitchRow("Insister sur mes points faibles",
-                             "Les notes souvent ratées reviennent plus souvent", active=cfg.adaptive,
+        card.add_widget(label(tr("Sans effet sur les notes qui défilent."), size="12sp", color=theme.MUTED))
+        adaptive = SwitchRow(tr("Insister sur mes points faibles"),
+                             tr("Les notes souvent ratées reviennent plus souvent"), active=cfg.adaptive,
                              icon="count")
         adaptive.bind(active=lambda _w, v: self._set("adaptive", v))
         card.add_widget(adaptive)
-        card.add_widget(label("Pour exiger la hauteur exacte (Sol4, pas n'importe quel Sol) : Réglages, "
-                              "sur l'accueil.", size="12sp", color=theme.MUTED))
+        card.add_widget(label(note_names(tr("Pour exiger la hauteur exacte ({G4}, pas n'importe quel {G}) : Réglages, "
+                                            "sur l'accueil.")), size="12sp", color=theme.MUTED))
         self.shared_box.add_widget(card)
 
     def _build_reading(self, c):
         """Contenu, dièses et bémols : en lecture seulement."""
         cfg = self.config
         card = Card()
-        card.add_widget(section("À lire", "eye"))
+        card.add_widget(section(tr("À lire"), "eye"))
         card.add_widget(self._segmented(CONTENT_OPTIONS, cfg.content, self._set_content,
                                         CONTENT_ICONS))
         card.add_widget(label(CONTENT_HELP[cfg.content], size="12sp", color=theme.MUTED))
         if cfg.content == EAR:
-            ref = SwitchRow("Note de référence", "Le Do4 est joué avant chaque note",
+            ref = SwitchRow(tr("Note de référence"), note_names(tr("Le {C4} est joué avant chaque note")),
                             active=cfg.reference, icon="sound")
             ref.bind(active=lambda _w, v: self._set("reference", v))
             card.add_widget(ref)
         if cfg.content == NOTES:
-            melodic = SwitchRow("Groupes de notes", "Chaque note suit la précédente de près, "
-                                "comme une mélodie", active=cfg.melodic, icon="notes")
+            melodic = SwitchRow(tr("Groupes de notes"), tr("Chaque note suit la précédente de près, "
+                                   "comme une mélodie"), active=cfg.melodic, icon="notes")
             melodic.bind(active=lambda _w, v: self._set("melodic", v))
             card.add_widget(melodic)
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Armure", "sharp"))
+        card.add_widget(section(tr("Armure"), "sharp"))
         key = Stepper(value=cfg.key, minimum=-7, maximum=7, step=1,
                       fmt=lambda v: key_short_name(int(v)))
         key.bind(value=lambda _w, v: self._set_key(int(v)))
@@ -163,11 +164,11 @@ class ExerciseOptionsScreen(ScrollScreen):
         self.key_label = label("", size="13sp", color=theme.MUTED, halign="center")
         card.add_widget(self.key_label)
         if cfg.content in (NOTES, EAR):  # intervalles et accords : l'armure seulement
-            card.add_widget(section("Altérations accidentelles", "flat"))
+            card.add_widget(section(tr("Altérations accidentelles"), "flat"))
             card.add_widget(self._segmented(ACCIDENTAL_RATES, cfg.accidentals,
                                             lambda v: self._set("accidentals", v)))
-            card.add_widget(label("Une altération vaut pour toute la page (une mesure). Les "
-                                  "touches noires du clavier servent aux dièses et aux bémols.",
+            card.add_widget(label(tr("Une altération vaut pour toute la page (une mesure). Les "
+                                     "touches noires du clavier servent aux dièses et aux bémols."),
                                   size="12sp", color=theme.MUTED))
         c.add_widget(card)
         self._set_key(cfg.key)
@@ -176,8 +177,8 @@ class ExerciseOptionsScreen(ScrollScreen):
         cfg = self.config
         groups = self._ready_scores()
         if not groups:
-            card.add_widget(label("Aucune partition pour l'instant. Importez-en une ou ouvrez un "
-                                  "morceau du catalogue depuis « Morceaux », sur l'accueil.",
+            card.add_widget(label(tr("Aucune partition pour l'instant. Importez-en une ou ouvrez un "
+                                     "morceau du catalogue depuis « Morceaux », sur l'accueil."),
                                   size="13sp", color=theme.MUTED))
             return
         for title, rows in groups:
@@ -192,23 +193,23 @@ class ExerciseOptionsScreen(ScrollScreen):
                 card.add_widget(btn)
         drill = self._drill(cfg.score_id)
         if not cfg.score_id:
-            card.add_widget(label("Choisissez le morceau à travailler.", size="13sp", color=theme.MUTED))
+            card.add_widget(label(tr("Choisissez le morceau à travailler."), size="13sp", color=theme.MUTED))
             return
         if drill is None:
-            card.add_widget(label("Pas assez de notes en clé de sol ou de fa dans cette partition.",
+            card.add_widget(label(tr("Pas assez de notes en clé de sol ou de fa dans cette partition."),
                                   size="13sp", color=theme.BAD))
             return
         orders = available_orders(drill)
         if cfg.score_order not in orders:
             self._set("score_order", 0)
-        card.add_widget(section("Ordre", "list"))
+        card.add_widget(section(tr("Ordre"), "list"))
         card.add_widget(self._segmented([(o, ORDER_TITLES[o]) for o in orders], cfg.score_order,
                                         self._set_order))
         self.order_label = label(ORDER_HELP[cfg.score_order], size="12sp", color=theme.MUTED)
         card.add_widget(self.order_label)
-        clefs = " et ".join("sol" if c == TREBLE else "fa" for c in drill.clefs)
-        card.add_widget(label(f"{len(drill.notes)} notes lisibles · clé de {clefs} · "
-                              f"{key_short_name(drill.key)}", size="13sp", color=theme.MUTED))
+        clefs = " + ".join(tr("Sol") if c == TREBLE else tr("Fa") for c in drill.clefs)
+        card.add_widget(label(tr("{n} notes lisibles", n=len(drill.notes)) + f" · {clefs} · "
+                              + key_short_name(drill.key), size="13sp", color=theme.MUTED))
 
     def _set_source(self, value):
         if value != self.source:
@@ -243,9 +244,9 @@ class ExerciseOptionsScreen(ScrollScreen):
 
     def _set_key(self, value):
         self._set("key", value)
-        self.key_label.text = (f"Relative mineure : {MINOR[value]} mineur. Les notes de l'armure "
-                               "sont altérées sans signe devant elles." if value else
-                               "Relative mineure : La mineur.")
+        self.key_label.text = (tr("Relative mineure : {key}. Les notes de l'armure "
+                                  "sont altérées sans signe devant elles.", key=minor_name(value)) if value else
+                               tr("Relative mineure : {key}.", key=minor_name(0)))
 
     # --------------------------------------------------------- partitions
     def _ready_scores(self):
@@ -253,5 +254,5 @@ class ExerciseOptionsScreen(ScrollScreen):
         lib = app().library
         mine, provided = ([r for r in rows if r["status"] == READY and lib.score_path(r)]
                           for rows in lib.split_scores())
-        return [(title, rows) for title, rows in (("Mes partitions", mine),
-                                                  ("Morceaux fournis", provided)) if rows]
+        return [(title, rows) for title, rows in ((tr("Mes partitions"), mine),
+                                                  (tr("Morceaux fournis"), provided)) if rows]

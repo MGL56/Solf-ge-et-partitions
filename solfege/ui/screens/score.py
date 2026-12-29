@@ -27,8 +27,9 @@ from kivy.uix.scrollview import ScrollView
 from ...core import library as lib
 from ...core.audio_sync import parse_mpos
 from ...core.exercise import COUNT, ExerciseConfig
+from ...core.i18n import tr
 from ...core.musicxml import ScoreError
-from ...core.notes import NAMINGS
+from ...core.notes import note_name
 from ...core.playback import build_timeline
 from ...core.score_drill import extract
 from ...core.score_edit import ScoreEditor
@@ -142,7 +143,7 @@ class ScoreScreen(Screen):
         self._fullscreen_buttons = []
 
         root = BoxLayout(orientation="vertical")
-        self.topbar = TopBar(title="Partition", title_size="15sp", title_tap=self._title_tapped)
+        self.topbar = TopBar(title=tr("Partition"), title_size="15sp", title_tap=self._title_tapped)
         self.pencil = PencilButton()
         self.pencil.bind(on_release=lambda *_: self._toggle_edit())
         self.topbar.add_widget(self.pencil)
@@ -187,7 +188,7 @@ class ScoreScreen(Screen):
                                       fg=theme.ON_ACCENT)
         self.controls.add_widget(self.play_button)
         self.tempo = Stepper(minimum=20, maximum=240, step=5, value=90, height=dp(52),
-                             fmt=lambda v: f"Tempo {int(v)}")
+                             fmt=lambda v: tr("Tempo {n}", n=int(v)))
         self.tempo.bind(value=self._on_tempo)
         self.controls.add_widget(self.tempo)
         # Version repliée
@@ -206,7 +207,7 @@ class ScoreScreen(Screen):
         expand.bind(on_release=lambda *_: self._set_collapsed(False))
         self.compact.add_widget(expand)
         # Remplace les commandes quand le son n'a pas pu être fabriqué.
-        self.audio_action = primary("Réessayer", self._request_audio, height=dp(52), icon="again")
+        self.audio_action = primary(tr("Réessayer"), self._request_audio, height=dp(52), icon="again")
         self._build_edit_bar()
         self._bar_mode = "controls"  # controls | action | edit | none
         self.collapsed = bool(app().settings_get("score_bar_collapsed", False))
@@ -229,9 +230,9 @@ class ScoreScreen(Screen):
         self.edit_label = Label(text="", color=theme.INK, font_size="14sp", halign="left",
                                 valign="middle")
         self.edit_label.bind(size=lambda w, s: setattr(w, "text_size", s))
-        self.undo_button = secondary("Annuler", self._undo_edit, height=height,
+        self.undo_button = secondary(tr("Annuler"), self._undo_edit, height=height,
                                      size_hint_x=None, width=dp(92))
-        done = primary("Terminer", self._finish_edit, height=height, size_hint_x=None,
+        done = primary(tr("Terminer"), self._finish_edit, height=height, size_hint_x=None,
                        width=dp(100))
         self.note_buttons = [
             IconButton("down", lambda: self._edit("move", -1), height=height),
@@ -240,8 +241,8 @@ class ScoreScreen(Screen):
             alter: IconButton(icon, lambda alter=alter: self._edit("set_alter", alter),
                                   height=height)
             for alter, icon in ((-1, "flat"), (0, "natural"), (1, "sharp"))}
-        self.add_button = secondary("Ajouter une note", self._add_note, height=height, icon="add")
-        self.delete_button = secondary("Supprimer", lambda: self._edit("delete"), height=height,
+        self.add_button = secondary(tr("Ajouter une note"), self._add_note, height=height, icon="add")
+        self.delete_button = secondary(tr("Supprimer"), lambda: self._edit("delete"), height=height,
                                        icon="delete")
         self.edit_groups = [[self.edit_label, self.undo_button, done], self.note_buttons,
                             list(self.alter_buttons.values()),
@@ -282,7 +283,7 @@ class ScoreScreen(Screen):
             with open(app().library.score_path(self.row), "rb") as f:
                 self.editor = ScoreEditor(f.read())
         except (ScoreError, OSError) as exc:
-            self._show_message(f"Correction impossible : {exc}")
+            self._show_message(tr("Correction impossible : {exc}", exc=exc))
             return
         if self._tempo_event is not None:
             self._tempo_event.cancel()
@@ -306,13 +307,13 @@ class ScoreScreen(Screen):
         self._picked = note_id if note else None
         self.view.select(self._picked, redraw)
         if note is None:
-            text = "Touchez une note ou un silence à corriger."
+            text = tr("Touchez une note ou un silence à corriger.")
         elif note.rest:
-            text = f"Silence, mesure {self._measure_number(note)}"
+            text = tr("Silence, mesure {n}", n=self._measure_number(note))
         else:
             octave, letter = divmod(note.step, 7)
-            text = (f"{NAMINGS[app().naming][letter]}{ALTERS.get(note.alter, '')}{octave}, "
-                    f"mesure {self._measure_number(note)}")
+            text = tr("{note}, mesure {n}", n=self._measure_number(note),
+                      note=f"{note_name(letter, note.alter or 0, app().naming)}{octave}")
         self.edit_label.text = text
         pitched = note is not None and not note.rest
         for b in (*self.note_buttons, self.delete_button):
@@ -322,7 +323,7 @@ class ScoreScreen(Screen):
             active = pitched and note.alter == alter
             b.bg = theme.ACCENT if active else theme.CARD
             b.fg = theme.ON_ACCENT if active else theme.INK
-        self.add_button.text = "Mettre une note" if note and note.rest else "Ajouter une note"
+        self.add_button.text = tr("Mettre une note") if note and note.rest else tr("Ajouter une note")
         self._enable(self.add_button, note is not None)
         self._enable(self.undo_button, self.editor.can_undo)
 
@@ -378,14 +379,14 @@ class ScoreScreen(Screen):
         if not self.editor.can_undo:
             self._close_edit(self.row["id"])
             return
-        confirm("Enregistrer les corrections ?",
-                "Le son sera refait. La version d'origine est "
-                "conservée : le menu permet d'y revenir.",
-                [("Enregistrer", self._save_edit, True, "save"),
-                 ("Enregistrer dans une copie", lambda: self._save_edit(True), False, "copy"),
-                 ("Abandonner les corrections", lambda: self._close_edit(self.row["id"]), False,
+        confirm(tr("Enregistrer les corrections ?"),
+                tr("Le son sera refait. La version d'origine est "
+                   "conservée : le menu permet d'y revenir."),
+                [(tr("Enregistrer"), self._save_edit, True, "save"),
+                 (tr("Enregistrer dans une copie"), lambda: self._save_edit(True), False, "copy"),
+                 (tr("Abandonner les corrections"), lambda: self._close_edit(self.row["id"]), False,
                   "delete"),
-                 ("Continuer à corriger", None, False, "write")])
+                 (tr("Continuer à corriger"), None, False, "write")])
 
     def _save_edit(self, as_copy=False):
         library = app().library
@@ -397,7 +398,7 @@ class ScoreScreen(Screen):
         except (ScoreError, OSError) as exc:
             if as_copy and score_id != self.row["id"]:
                 library.delete(score_id)
-            self._show_message(f"Enregistrement impossible : {exc}")
+            self._show_message(tr("Enregistrement impossible : {exc}", exc=exc))
             return
         self._close_edit(score_id)
 
@@ -417,24 +418,24 @@ class ScoreScreen(Screen):
         try:
             copy_id = app().library.duplicate(self.row["id"])
         except OSError as exc:
-            self._show_message(f"Copie impossible : {exc}")
+            self._show_message(tr("Copie impossible : {exc}", exc=exc))
             return
         self.open(copy_id)
-        confirm("Copie créée", f"Vous êtes maintenant dans « {self.row['title']} ».",
-                [("Corriger les notes", self._start_edit, True, "write"), ("OK", None, False)])
+        confirm(tr("Copie créée"), tr("Vous êtes maintenant dans « {title} ».", title=self.row['title']),
+                [(tr("Corriger les notes"), self._start_edit, True, "write"), ("OK", None, False)])
 
     def _restore(self):
         def do():
             try:
                 app().library.restore_original(self.row["id"])
             except (ScoreError, OSError, StopIteration) as exc:
-                self._show_message(f"Retour impossible : {exc}")
+                self._show_message(tr("Retour impossible : {exc}", exc=exc))
                 return
             self.open(self.row["id"])
 
-        confirm("Revenir à la version d'origine ?",
-                "Toutes les corrections enregistrées dans cette partition seront perdues.",
-                [("Revenir à l'origine", do, True, "history"), ("Annuler", None, False)])
+        confirm(tr("Revenir à la version d'origine ?"),
+                tr("Toutes les corrections enregistrées dans cette partition seront perdues."),
+                [(tr("Revenir à l'origine"), do, True, "history"), (tr("Annuler"), None, False)])
 
     # ------------------------------------------------------------ ouverture
     def open(self, score_id: int):
@@ -443,7 +444,7 @@ class ScoreScreen(Screen):
         self._stop_edit()
         self._release()
         self.row = a.library.get(score_id)
-        self.topbar.title = self.row["title"] if self.row else "Partition"
+        self.topbar.title = self.row["title"] if self.row else tr("Partition")
         self.score = None
         self.timeline = None
         self.view.score = None
@@ -452,7 +453,7 @@ class ScoreScreen(Screen):
         try:
             self.score = a.library.load(self.row)
         except (ScoreError, OSError) as exc:
-            self._show_message(f"Partition illisible : {exc}")
+            self._show_message(tr("Partition illisible : {exc}", exc=exc))
             return
         self.timeline = build_timeline(self.score)
         self.view.zoom = a.settings_get("score_zoom", 1.0)
@@ -525,7 +526,7 @@ class ScoreScreen(Screen):
         self._show_controls(True)
         if not self.score.note_count:
             self._release()
-            self._show_message("Aucune note reconnue dans cette partition.")
+            self._show_message(tr("Aucune note reconnue dans cette partition."))
             return
         base = self.timeline.base_tempo
         tempo = self.row.get("tempo") or round(base)
@@ -570,7 +571,7 @@ class ScoreScreen(Screen):
                 player.prepare()
                 if not player.ready:
                     player.release()
-                    self._no_sound("Audio illisible sur cet appareil.")
+                    self._no_sound(tr("Audio illisible sur cet appareil."))
                     return
                 player.version = chosen
                 player.audio_tempo = round(self.timeline.base_tempo * player.tempo_ratio)
@@ -594,22 +595,22 @@ class ScoreScreen(Screen):
             return
         a.start_audio_render(self.row["id"], wanted)
         self.row = a.library.get(self.row["id"])
-        self._show_message("Un son plus fidèle se prépare sur le serveur…"
+        self._show_message(tr("Un son plus fidèle se prépare sur le serveur…")
                            if self.player and not versions
-                           else f"Tempo {wanted} appliqué. Un son plus fidèle se prépare…"
-                           if stretched else f"Le son au tempo {wanted} se prépare…")
+                           else tr("Tempo {n} appliqué. Un son plus fidèle se prépare…", n=wanted)
+                           if stretched else tr("Le son au tempo {n} se prépare…", n=wanted))
 
     def _use_phone_sound(self, wanted):
         """Joue le son fabriqué sur l'appareil à ce tempo ; le fabrique s'il manque."""
         score_id, key = self.row["id"], ("phone", wanted)
         version = app().library.version(score_id)
         if version is None:
-            self._no_sound("Partition introuvable.")
+            self._no_sound(tr("Partition introuvable."))
             return
         path = phone_renderer().find(score_id, version, wanted)
         if path is None:
             if self.player is None:
-                self._no_sound("Le son se prépare…")
+                self._no_sound(tr("Le son se prépare…"))
             phone_renderer().request(score_id, version, wanted, self.timeline,
                                      lambda done: self._phone_ready(score_id, version, done))
         elif self.player and self.player.playing and self.player.can_stretch:
@@ -640,8 +641,8 @@ class ScoreScreen(Screen):
     def _phone_failed(self):
         if self.player is not None:
             return  # le son en cours, étiré, reste utilisable
-        self._show_message("Le son n'a pas pu être fabriqué. Vérifiez qu'il reste de la "
-                           "place sur l'appareil.")
+        self._show_message(tr("Le son n'a pas pu être fabriqué. Vérifiez qu'il reste de la "
+                              "place sur l'appareil."))
         self._show_controls(False, button=True)
 
     def _no_sound(self, message):
@@ -680,8 +681,8 @@ class ScoreScreen(Screen):
             self._fixed_tempo_message()
 
     def _fixed_tempo_message(self):
-        self._show_message(f"Sur cet appareil, ce son se joue seulement au tempo "
-                           f"{self.player.audio_tempo}.")
+        self._show_message(tr("Sur cet appareil, ce son se joue seulement au tempo {n}.",
+                              n=self.player.audio_tempo))
 
     def _show_controls(self, visible, button=False):
         if not visible:  # le bouton pour revenir est dans les commandes
@@ -786,7 +787,7 @@ class ScoreScreen(Screen):
         self._tempo_event = Clock.schedule_once(lambda *_: self._use_musescore(), 1.0)
         if not (self.player and self.player.can_stretch) \
                 and not app().library.audio_versions(self.row).get(int(value)):
-            self._show_message(f"Tempo {int(value)} : son demandé dans un instant…")
+            self._show_message(tr("Tempo {n} : son demandé dans un instant…", n=int(value)))
 
     def _on_seek(self, _view, measure, onset):
         if not self.player:
@@ -858,52 +859,52 @@ class ScoreScreen(Screen):
         actions = []
         mscz = a.library.mscz_path(self.row)
         if mscz:
-            actions.append(("Exporter pour MuseScore",
+            actions.append((tr("Exporter pour MuseScore"),
                             lambda: self._export(mscz, ".mscz", "application/octet-stream"), True,
                             "export"))
         source = a.library.score_path(self.row)
         if source:
             ext = os.path.splitext(source)[1]
             mime = "application/vnd.recordare.musicxml" if ext == ".mxl" else "application/xml"
-            actions.append(("Exporter pour un autre logiciel (MusicXML)",
+            actions.append((tr("Exporter pour un autre logiciel (MusicXML)"),
                             lambda: self._export(source, ext, mime), not mscz, "export"))
         if self.player is not None:
             path, tempo = self.player.audio_path, self.player.audio_tempo
             audio_ext = os.path.splitext(path)[1]
             audio_mime = "audio/ogg" if audio_ext == ".ogg" else "audio/wav"
-            actions.append((f"Exporter l'audio ({audio_ext}, tempo {tempo})",
+            actions.append((tr("Exporter l'audio ({format}, tempo {n})", format=audio_ext, n=tempo),
                             lambda: self._export(path, f" - tempo {tempo}{audio_ext}",
                                                  audio_mime), False, "sound"))
-        actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True, "notes"))
+        actions.insert(0, (tr("S'entraîner à lire ses notes"), self._drill, True, "notes"))
         if self.score is not None:
-            actions.insert(1, ("Apprendre ce morceau", lambda: learn(self.row["id"]), False,
+            actions.insert(1, (tr("Apprendre ce morceau"), lambda: learn(self.row["id"]), False,
                                "piano"))
-            actions.insert(2, ("Imprimer", lambda: print_score(self.row["id"]), False, "print"))
-            actions.insert(3, ("Faire une copie", self._duplicate, False, "copy"))
+            actions.insert(2, (tr("Imprimer"), lambda: print_score(self.row["id"]), False, "print"))
+            actions.insert(3, (tr("Faire une copie"), self._duplicate, False, "copy"))
             if a.library.is_edited(self.row["id"]):
-                actions.append(("Revenir à la version d'origine", self._restore, False, "history"))
-        actions.append(("Renommer", self._rename, False, "write"))
-        actions.append(("Supprimer la partition", self._delete, False, "delete"))
-        actions.append(("Fermer", None, False))
-        confirm(self.row["title"], "Les exports s'ouvrent dans un logiciel de partition sur "
-                "ordinateur.", actions)
+                actions.append((tr("Revenir à la version d'origine"), self._restore, False, "history"))
+        actions.append((tr("Renommer"), self._rename, False, "write"))
+        actions.append((tr("Supprimer la partition"), self._delete, False, "delete"))
+        actions.append((tr("Fermer"), None, False))
+        confirm(self.row["title"], tr("Les exports s'ouvrent dans un logiciel de partition sur "
+                   "ordinateur."), actions)
 
     def _drill(self):
         """Exercice de lecture sur les notes de cette partition."""
         drill = extract(self.score) if self.score else None
         if not drill or len(drill.notes) < 4:
-            self._show_message("Pas assez de notes en clé de sol ou de fa dans cette partition.")
+            self._show_message(tr("Pas assez de notes en clé de sol ou de fa dans cette partition."))
             return
-        hands = [("Main droite, dans l'ordre", 1), ("Main gauche, dans l'ordre", 2)]
-        actions = [("Notes au hasard", lambda: self._start_drill(0), True, "random")]
+        hands = [(tr("Main droite, dans l'ordre"), 1), (tr("Main gauche, dans l'ordre"), 2)]
+        actions = [(tr("Notes au hasard"), lambda: self._start_drill(0), True, "random")]
         for title, staff in hands:
             if drill.line(staff):
                 actions.append((title, lambda staff=staff: self._start_drill(staff), False, "list"))
-        actions.append(("Annuler", None, False))
-        confirm("S'entraîner sur ce morceau",
-                f"{len(drill.notes)} notes lisibles. Au hasard : les notes du morceau, les plus "
-                "fréquentes plus souvent. Dans l'ordre : on lit la partition page après page, "
-                "comme un déchiffrage.", actions)
+        actions.append((tr("Annuler"), None, False))
+        confirm(tr("S'entraîner sur ce morceau"),
+                tr("{n} notes lisibles. Au hasard : les notes du morceau, les plus "
+                   "fréquentes plus souvent. Dans l'ordre : on lit la partition page après page, "
+                   "comme un déchiffrage.", n=len(drill.notes)), actions)
 
     def _start_drill(self, order):
         cfg = ExerciseConfig(mode=COUNT, note_count=30, page_size=6, score_id=self.row["id"],
@@ -928,7 +929,7 @@ class ScoreScreen(Screen):
 
     def _exported(self, ok, message):
         if message:
-            confirm("Export" if ok else "Export impossible", message, [("OK", None, True)])
+            confirm(tr("Export") if ok else tr("Export impossible"), message, [("OK", None, True)])
 
     def _delete(self):
         row = self.row
@@ -938,12 +939,12 @@ class ScoreScreen(Screen):
             app().library.delete(row["id"])
             app().go_back()
 
-        text = f"« {row['title']} » sera retirée de ce téléphone."
+        text = tr("« {title} » sera retirée de ce téléphone.", title=row['title'])
         if (row["origin"] or "").startswith(lib.PIECE):
-            text = ("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
-                    "le catalogue.")
-        confirm("Supprimer la partition ?", text,
-                [("Supprimer", do, True, "delete"), ("Annuler", None, False)])
+            text = (tr("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
+                       "le catalogue."))
+        confirm(tr("Supprimer la partition ?"), text,
+                [(tr("Supprimer"), do, True, "delete"), (tr("Annuler"), None, False)])
 
 
 def _safe_filename(title: str) -> str:

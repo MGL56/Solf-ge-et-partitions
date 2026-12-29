@@ -15,6 +15,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 
 from ...core import library as lib
+from ...core.i18n import Table, labelled, tr, trn, upper_first
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
 from ...core.page_reader import DOWNLOAD_MB
@@ -30,15 +31,15 @@ from ..widgets import (
 from .base import ScrollScreen, label, section
 from .catalogue import LevelTag
 from .pieces import (
-    TapCard, ask_source, by_hand, chevron, choose, choose_use, count_text, hands_legend, open_book,
+    TapCard, ask_source, by_hand, chevron, choose, choose_use, hands_legend, open_book,
     plain_passage_title, progress_bars, text_column,
 )
 
-STATUS_TEXT = {
+STATUS_TEXT = Table({
     lib.UPLOADING: "Envoi au serveur…",
     lib.QUEUED: "En attente sur le serveur",
     lib.CONVERTING: "Reconnaissance en cours (de 30 s à quelques minutes par page)…",
-}
+})
 
 
 class NameLine(BoxLayout):
@@ -81,17 +82,17 @@ class ScoreCard(ButtonBehavior, Card):
         self.add_widget(head)
         status = row["status"]
         if status == lib.READY:
-            parts = [count_text(row["measures"], "mesure") if row.get("measures") else "Prête"]
+            parts = [trn("{n} mesure", "{n} mesures", row["measures"]) if row.get("measures") else tr("Prête")]
             if app().library.is_composed(row["id"]):
-                parts.insert(0, "Écrite par vous")
+                parts.insert(0, tr("Écrite par vous"))
             if row.get("has_mscz"):
-                parts.append("fichier .mscz")
+                parts.append(tr("fichier .mscz"))
             if row.get("has_audio"):
                 parts.append("audio")
             parts.append(lib.added_on(row))
             text, color = " · ".join(parts), theme.MUTED
         elif status == lib.FAILED:
-            text, color = f"Échec : {row.get('error') or 'erreur inconnue'}", theme.BAD
+            text, color = tr("Échec : {error}", error=row.get("error") or tr("erreur inconnue")), theme.BAD
         else:
             text = STATUS_TEXT.get(status, status)
             if status == lib.CONVERTING and row.get("progress"):
@@ -149,10 +150,11 @@ class LibraryScreen(ScrollScreen):
         self.topbar.add_widget(self.gear)
         self.content.padding = (dp(16), dp(4), dp(16), dp(12))
         # Toujours visibles, même avec beaucoup de partitions.
-        self.catalogue_link = FooterTile("score", "Catalogue",
-                                         f"{len(app().catalogue.pieces)} morceaux",
+        self.catalogue_link = FooterTile("score", tr("Catalogue"),
+                                         trn("{n} morceau", "{n} morceaux",
+                                             len(app().catalogue.pieces)),
                                          lambda: app().go("catalogue"))
-        self.add_button = FooterTile("import", "Ajouter", "Écrire, photo, PDF…", self.import_score)
+        self.add_button = FooterTile("import", tr("Ajouter"), tr("Écrire, photo, PDF…"), self.import_score)
         row = BoxLayout(size_hint_y=None, spacing=dp(8))
         row.bind(minimum_height=row.setter("height"))
         row.add_widget(self.catalogue_link)
@@ -185,22 +187,22 @@ class LibraryScreen(ScrollScreen):
         if pieces:
             self._fill_current(book, pieces)
 
-        c.add_widget(section("Mes partitions", "score"))
+        c.add_widget(section(tr("Mes partitions"), "score"))
         mine = a.library.split_scores()[0]
         learning = {p["score_id"] for p in pieces}
         rows = [r for r in mine if r["id"] not in learning]
         if not mine:
             c.add_widget(label(
-                "Aucune partition pour l'instant. Écrivez la vôtre, ou photographiez une partition "
-                "imprimée (pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
-                "que vous pouvez écouter et apprendre ici. " + (
-                    "Tout se passe sur le téléphone, sans connexion après le premier scan."
+                tr("Aucune partition pour l'instant. Écrivez la vôtre, ou photographiez une partition "
+                   "imprimée (pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
+                   "que vous pouvez écouter et apprendre ici.") + " " + (
+                    tr("Tout se passe sur le téléphone, sans connexion après le premier scan.")
                     if a.reads_on_phone() else
-                    "Cette conversion demande un serveur, à régler avec l'engrenage, en haut à "
-                    "droite. Un fichier MusicXML s'importe et s'écoute sans serveur."),
+                    tr("Cette conversion demande un serveur, à régler avec l'engrenage, en haut à "
+                       "droite. Un fichier MusicXML s'importe et s'écoute sans serveur.")),
                 size="14sp", color=theme.MUTED))
         elif not rows:
-            c.add_widget(label("Toutes vos partitions sont en cours d'apprentissage.",
+            c.add_widget(label(tr("Toutes vos partitions sont en cours d'apprentissage."),
                                size="14sp", color=theme.MUTED))
         for row in rows:
             card = ScoreCard(row, self._open, self._rename)
@@ -214,7 +216,7 @@ class LibraryScreen(ScrollScreen):
         chosen = book.next(today)
         if chosen:
             pieces = sorted(pieces, key=lambda p: p["score_id"] != chosen["score_id"])
-        self.content.add_widget(section("En cours", "play"))
+        self.content.add_widget(section(tr("En cours"), "play"))
         tracks = {p["score_id"]: book.tracks(p["score_id"]) for p in pieces}
         if any(len(by_hand(rows)) > 1 for rows in tracks.values()):
             self.content.add_widget(hands_legend())
@@ -235,10 +237,10 @@ class LibraryScreen(ScrollScreen):
         texts = [card.line]
         due = sum(1 for t in tracks if is_due(t, today))
         if now:
-            texts.append(label(due_text(now["due"], today).capitalize(), size="13sp",
+            texts.append(label(upper_first(due_text(now["due"], today)), size="13sp",
                                bold=True, color=theme.ACCENT))
         elif due:
-            texts.append(label(f"{due} à revoir", size="13sp", bold=True, color=theme.ACCENT))
+            texts.append(label(tr("{n} à revoir", n=due), size="13sp", bold=True, color=theme.ACCENT))
         head = BoxLayout(size_hint_y=None, spacing=dp(8))
         head.bind(minimum_height=head.setter("height"))
         head.add_widget(text_column(*texts))
@@ -246,17 +248,17 @@ class LibraryScreen(ScrollScreen):
         card.add_widget(head)
         card.add_widget(progress_bars(tracks, piece["target_bpm"]))
         if now:
-            verb = "Continuer" if now["due"] else "Commencer"
+            verb = tr("Continuer") if now["due"] else tr("Commencer")
             card.add_widget(primary(
-                f"{verb} : {plain_passage_title(now, a.load_score(score_id))}",
+                labelled(verb, plain_passage_title(now, a.load_score(score_id))),
                 lambda: a.open_passage(now["id"], now["hand"]), height=dp(48), shorten=True,
                 icon="play"))
         return card
 
     def _settings(self):
-        choose("Réglages des morceaux", [
-            ("piano", "Écouter mon piano", "Au micro ou par un câble MIDI", ask_source),
-            ("score", "Lecture des partitions", "Conversion des photos et des PDF",
+        choose(tr("Réglages des morceaux"), [
+            ("piano", tr("Écouter mon piano"), tr("Au micro ou par un câble MIDI"), ask_source),
+            ("score", tr("Lecture des partitions"), tr("Conversion des photos et des PDF"),
              lambda: open_server_settings(self.refresh)),
         ])
 
@@ -272,19 +274,19 @@ class LibraryScreen(ScrollScreen):
         if row["status"] == lib.READY:
             choose_use(row["title"], lambda: row["id"], self._composed(row["id"]))
         elif row["status"] == lib.FAILED:
-            confirm(row["title"], row.get("error") or "La conversion a échoué.", [
-                ("Réessayer", lambda: self._retry(row), True, "again"),
-                ("Renommer", lambda: self._rename(row), False, "write"),
-                ("Supprimer", lambda: self._delete(row), False, "delete"),
-                ("Fermer", None, False),
+            confirm(row["title"], row.get("error") or tr("La conversion a échoué."), [
+                (tr("Réessayer"), lambda: self._retry(row), True, "again"),
+                (tr("Renommer"), lambda: self._rename(row), False, "write"),
+                (tr("Supprimer"), lambda: self._delete(row), False, "delete"),
+                (tr("Fermer"), None, False),
             ])
         else:
-            confirm(row["title"], "La lecture continue si vous quittez cet écran, mais gardez "
-                    "l'appli ouverte." if row.get("job_id") == lib.ON_PHONE else
-                    "La conversion continue même si vous quittez cet écran.", [
-                ("Fermer", None, True),
-                ("Renommer", lambda: self._rename(row), False, "write"),
-                ("Supprimer", lambda: self._delete(row), False, "delete"),
+            confirm(row["title"], tr("La lecture continue si vous quittez cet écran, mais gardez "
+                       "l'appli ouverte.") if row.get("job_id") == lib.ON_PHONE else
+                    tr("La conversion continue même si vous quittez cet écran."), [
+                (tr("Fermer"), None, True),
+                (tr("Renommer"), lambda: self._rename(row), False, "write"),
+                (tr("Supprimer"), lambda: self._delete(row), False, "delete"),
             ])
 
     def _retry(self, row):
@@ -297,20 +299,20 @@ class LibraryScreen(ScrollScreen):
         self._when_ready(start)
 
     def _delete(self, row):
-        confirm("Supprimer la partition ?", f"« {row['title']} » sera retirée de ce téléphone.", [
-            ("Supprimer", lambda: (app().library.delete(row["id"]), self.refresh()), True, "delete"),
-            ("Annuler", None, False),
+        confirm(tr("Supprimer la partition ?"), tr("« {title} » sera retirée de ce téléphone.", title=row['title']), [
+            (tr("Supprimer"), lambda: (app().library.delete(row["id"]), self.refresh()), True, "delete"),
+            (tr("Annuler"), None, False),
         ])
 
     def import_score(self):
         """Écrire, prendre une photo (si l'appareil a un scanner) ou choisir un fichier."""
-        choices = [("write", "Écrire une partition", "Note par note, avec un clavier de piano",
+        choices = [("write", tr("Écrire une partition"), tr("Note par note, avec un clavier de piano"),
                     app().new_composition)]
         if files.can_scan():
-            choices.append(("photo", "Prendre une photo", "Une partition imprimée, page par page",
+            choices.append(("photo", tr("Prendre une photo"), tr("Une partition imprimée, page par page"),
                             self.import_scan))
-        choices.append(("file", "Choisir un fichier", "PDF, photo ou MusicXML", self.import_file))
-        choose("Ajouter une partition", choices)
+        choices.append(("file", tr("Choisir un fichier"), tr("PDF, photo ou MusicXML"), self.import_file))
+        choose(tr("Ajouter une partition"), choices)
 
     def _when_ready(self, start, cancel=lambda: None):
         """Appelle ``start`` si une conversion est possible, sinon ``cancel``. Sur le téléphone,
@@ -331,10 +333,10 @@ class LibraryScreen(ScrollScreen):
             a.settings_set("reader_download_ok", True)
             start()
 
-        confirm("Premier scan", f"L'appli va télécharger son lecteur de notes ({DOWNLOAD_MB} Mo), "
-                "une seule fois. Préférez le Wi-Fi. Ensuite, vos partitions sont lues sur le "
-                "téléphone, sans connexion.",
-                [("Continuer", go, True, "play"), ("Annuler", cancel, False)])
+        confirm(tr("Premier scan"), tr("L'appli va télécharger son lecteur de notes ({size} Mo), "
+                   "une seule fois. Préférez le Wi-Fi. Ensuite, vos partitions sont lues sur le "
+                   "téléphone, sans connexion.", size=DOWNLOAD_MB),
+                [(tr("Continuer"), go, True, "play"), (tr("Annuler"), cancel, False)])
 
     def _import_pdf(self, path, name):
         a = app()
@@ -342,7 +344,7 @@ class LibraryScreen(ScrollScreen):
         try:
             score_id = a.library.add_pdf(path, title)
         except (OmrError, OSError) as exc:
-            confirm("Import impossible", str(exc), [("OK", None, True)])
+            confirm(tr("Import impossible"), str(exc), [("OK", None, True)])
             return
         finally:
             self._clean()
@@ -360,13 +362,13 @@ class LibraryScreen(ScrollScreen):
         """Suite de l'import selon le contenu des fichiers choisis."""
         if not paths:
             if message:
-                confirm("Import impossible", message, [("OK", None, True)])
+                confirm(tr("Import impossible"), message, [("OK", None, True)])
             return
         try:
             kind = lib.import_kind(paths)
         except (OmrError, OSError) as exc:
             self._clean()
-            confirm("Import impossible", str(exc), [("OK", None, True)])
+            confirm(tr("Import impossible"), str(exc), [("OK", None, True)])
             return
         if kind == lib.SCORE:
             self._import_musicxml(paths[0], name)
@@ -386,11 +388,11 @@ class LibraryScreen(ScrollScreen):
             a.settings_set("photo_tips_seen", True)
             start()
 
-        tips = ("Une photo par page, dans l'ordre. Posez la partition bien à plat, "
-                "avec une lumière franche et sans ombre, et cadrez toute la page. "
-                "Les partitions imprimées donnent de bons résultats ; les manuscrites, non.")
-        confirm("Photographier une partition", tips, [("Continuer", go, True, "play"),
-                                                      ("Annuler", None, False)])
+        tips = (tr("Une photo par page, dans l'ordre. Posez la partition bien à plat, "
+                   "avec une lumière franche et sans ombre, et cadrez toute la page. "
+                   "Les partitions imprimées donnent de bons résultats ; les manuscrites, non."))
+        confirm(tr("Photographier une partition"), tips, [(tr("Continuer"), go, True, "play"),
+                                                      (tr("Annuler"), None, False)])
 
     def _import_dir(self):
         """Copies des fichiers à importer, effacées par ``_clean`` une fois l'import fait."""
@@ -401,31 +403,31 @@ class LibraryScreen(ScrollScreen):
 
     def _on_scan(self, paths, message):
         if paths is None and message:  # scanner indisponible : la galerie reste possible
-            confirm("Scanner indisponible", message + "\n\nVous pouvez choisir des photos "
-                    "prises avec l'appareil photo.",
-                    [("Choisir un fichier", self.import_file, True, "file"),
-                     ("Annuler", None, False)])
+            confirm(tr("Scanner indisponible"), message + "\n\n" + tr("Vous pouvez choisir des photos "
+                       "prises avec l'appareil photo."),
+                    [(tr("Choisir un fichier"), self.import_file, True, "file"),
+                     (tr("Annuler"), None, False)])
             return
         self._on_photos(paths, message)
 
     def _on_photos(self, paths, message):
         if not paths:
             if message:
-                confirm("Import impossible", message, [("OK", None, True)])
+                confirm(tr("Import impossible"), message, [("OK", None, True)])
             return
-        pages = f"{len(paths)} page{'s' if len(paths) > 1 else ''}"
-        ask_text("Nom de la partition", f"{pages} à convertir.", "",
-                 lambda title: self._import_photos(paths, title), ok_label="Convertir",
-                 cancel_label="Annuler l'import",
-                 on_cancel=self._clean, hint=NAME_HINT,
-                 missing="Donnez un nom à la partition.")
+        pages = trn("{n} page à convertir.", "{n} pages à convertir.", len(paths))
+        ask_text(tr("Nom de la partition"), pages, "",
+                 lambda title: self._import_photos(paths, title), ok_label=tr("Convertir"),
+                 cancel_label=tr("Annuler l'import"),
+                 on_cancel=self._clean, hint=tr(NAME_HINT),
+                 missing=tr("Donnez un nom à la partition."))
 
     def _import_photos(self, paths, title):
         a = app()
         try:
             score_id = a.library.add_photos(paths, title)
         except (OmrError, OSError) as exc:
-            confirm("Import impossible", str(exc), [("OK", None, True)])
+            confirm(tr("Import impossible"), str(exc), [("OK", None, True)])
             return
         finally:
             self._clean()
@@ -468,7 +470,7 @@ class LibraryScreen(ScrollScreen):
         try:
             score_id = a.library.import_musicxml(path, filename=name)
         except (ScoreError, OSError) as exc:
-            confirm("Import impossible", f"{name or 'Ce fichier'} : {exc}", [("OK", None, True)])
+            confirm(tr("Import impossible"), f"{name or tr('Ce fichier')} : {exc}", [("OK", None, True)])
             return
         finally:
             self._clean()

@@ -16,6 +16,7 @@ from kivy.uix.scrollview import ScrollView
 
 from ...core.exercise import SessionSummary
 from ...platform.note_input import MIDI, SCREEN
+from ...core.i18n import tr, trn
 from ...core.rhythm import (
     BEATS_PER_MEASURE, LEVEL_TITLES, RhythmPage, grade, make_measure, tolerance,
 )
@@ -64,7 +65,7 @@ class RhythmScreen(Screen):
         super().__init__(**kw)
         self.cfg = dict(app().storage.get("config_rhythm", {"bpm": 70, "level": 1, "measures": 8}))
         root = BoxLayout(orientation="vertical")
-        self.topbar = TopBar(title="Lecture rythmique")
+        self.topbar = TopBar(title=tr("Lecture rythmique"))
         self.topbar.add_widget(RotateButton())
         root.add_widget(self.topbar)
         self.body = BoxLayout(orientation="vertical")
@@ -87,27 +88,27 @@ class RhythmScreen(Screen):
                       padding=(dp(16), dp(4), dp(16), dp(24)))
         c.bind(minimum_height=c.setter("height"))
         scroll.add_widget(c)
-        c.add_widget(label("Frappez la zone bleue à chaque note, en rythme avec le métronome. "
-                           "Un compte à rebours précède chaque page (une mesure en portrait, "
-                           "deux en paysage). Les silences ne se frappent pas.", size="13sp", color=theme.MUTED))
+        c.add_widget(label(tr("Frappez la zone bleue à chaque note, en rythme avec le métronome. "
+                              "Un compte à rebours précède chaque page (une mesure en portrait, "
+                              "deux en paysage). Les silences ne se frappent pas."), size="13sp", color=theme.MUTED))
         card = Card()
-        card.add_widget(section("Figures", "notes"))
+        card.add_widget(section(tr("Figures"), "notes"))
         level = Segmented(options=[(k, v) for k, v in LEVEL_TITLES.items()], value=self.cfg["level"])
         level.bind(value=lambda _w, v: self.cfg.__setitem__("level", v))
         card.add_widget(level)
-        card.add_widget(section("Tempo", "speed"))
+        card.add_widget(section(tr("Tempo"), "speed"))
         bpm = Stepper(value=self.cfg["bpm"], minimum=40, maximum=140, step=5,
                       fmt=lambda v: f"{int(v)} bpm")
         bpm.bind(value=lambda _w, v: self.cfg.__setitem__("bpm", int(v)))
         card.add_widget(bpm)
-        card.add_widget(section("Nombre de mesures", "list"))
+        card.add_widget(section(tr("Nombre de mesures"), "list"))
         count = Segmented(options=MEASURE_COUNTS, value=self.cfg["measures"])
         count.bind(value=lambda _w, v: self.cfg.__setitem__("measures", v))
         card.add_widget(count)
         c.add_widget(card)
         self.body.add_widget(scroll)
         footer = BoxLayout(size_hint_y=None, height=dp(66), padding=(dp(16), 0, dp(16), dp(12)))
-        footer.add_widget(primary("Commencer", self.start, height=dp(54), icon="play"))
+        footer.add_widget(primary(tr("Commencer"), self.start, height=dp(54), icon="play"))
         self.body.add_widget(footer)
 
     # ---------------------------------------------------------------- séance
@@ -149,7 +150,7 @@ class RhythmScreen(Screen):
         self.feedback = label("", size="14sp", color=theme.MUTED, halign="center", height=dp(28))
         self.body.add_widget(self.feedback)
         pad_box = BoxLayout(padding=(dp(16), dp(8), dp(16), dp(20)))
-        self.pad = TapPad(self._tap, text="Frappez ici", font_size="20sp", bold=True,
+        self.pad = TapPad(self._tap, text=tr("Frappez ici"), font_size="20sp", bold=True,
                           color=theme.ACCENT)
         pad_box.add_widget(self.pad)
         # Le chiffre est sur la zone à frapper : la mesure reste lisible pendant le compte.
@@ -198,7 +199,7 @@ class RhythmScreen(Screen):
                 self.countdown.go()
                 app().play_click(accent=played % BEATS_PER_MEASURE == 0)
             done = self.page_index * self.per_page + max(0, played) // BEATS_PER_MEASURE + 1
-            self.status.text = f"Mesure {done} / {self.cfg['measures']}"
+            self.status.text = tr("Mesure {done} / {total}", done=done, total=self.cfg['measures'])
         position = t / page.beat_s - page.count_in
         self.view.cursor = position if 0 <= position < BEATS_PER_MEASURE * len(page.measures) else None
         # Notes passées : jugées au fil de l'eau (juste en vert, ratée en rouge).
@@ -217,11 +218,11 @@ class RhythmScreen(Screen):
         tot["hits"] += g.correct
         tot["errors"] += g.errors
         tot["offsets"] += [abs(h) for h in g.hits if h is not None]
-        self.feedback.text = (f"{g.correct} / {len(self.expected)} notes en rythme"
-                              + (f" · {g.extra} frappe{'s' if g.extra > 1 else ''} en trop"
+        self.feedback.text = (tr("{n} / {total} notes en rythme", n=g.correct, total=len(self.expected))
+                              + (" · " + trn("{n} frappe en trop", "{n} frappes en trop", g.extra)
                                  if g.extra else ""))
         self.feedback.color = theme.GOOD if g.errors == 0 else theme.MUTED
-        self.score_label.text = f"{tot['hits']} / {tot['notes']} justes"
+        self.score_label.text = tr("{n} / {total} justes", n=tot['hits'], total=tot['notes'])
         self._next_page()
 
     def _stop(self):

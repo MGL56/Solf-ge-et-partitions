@@ -12,6 +12,7 @@ import os
 from dataclasses import replace
 from html import escape
 
+from . import i18n
 from .engrave import Glyph, Rect, Strip, Text, engrave
 from .musicxml import Score
 
@@ -134,5 +135,5 @@ def to_html(score: Score, title: str) -> str:
     svgs = "\n".join(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" fill="#000">'
         f'{defs if k == 0 else ""}{body}</svg>' for k, body in enumerate(bodies))
-    return (f'<!DOCTYPE html>\n<html lang="fr"><head><meta charset="utf-8">'
+    return (f'<!DOCTYPE html>\n<html lang="{i18n.language}"><head><meta charset="utf-8">'
             f"<title>{READY_TITLE}</title><style>{STYLE}</style></head>\n<body>{svgs}</body></html>")

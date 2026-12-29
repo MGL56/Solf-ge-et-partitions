@@ -25,6 +25,8 @@ from datetime import date, datetime
 from typing import Callable, Optional
 
 from . import composer, difficulty, musicxml
+from . import i18n
+from .i18n import Table, ordinal, tr
 from .omr_client import OmrClient, OmrError
 from .page_reader import PageReader, ReaderError, Stopped
 
@@ -43,32 +45,42 @@ POLL_SECONDS = 1.0
 ON_PHONE = "telephone"  # à la place du numéro de travail : lecture sur l'appareil
 
 
-MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
-          "octobre", "novembre", "décembre")
+MONTHS = Table(enumerate(("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+          "octobre", "novembre", "décembre"), start=1))
 # Nom donné autrefois aux photos, avec la date ; la fin est celle d'une copie ou d'une suite.
 DATED_TITLE = re.compile(r"Partition photographiée le \d\d/\d\d à \d\d:\d\d((?: \([^()]*\))*)")
-NUMBERED_TITLE = re.compile(r"Partition (\d+)\b")
+
+
+def with_title(row) -> dict:
+    """Ligne de la base ; les titres des partitions fournies avec l'appli suivent la langue."""
+    row = dict(row)
+    if row.get("origin"):
+        row["title"] = tr(row["title"])
+    return row
 
 
 def added_on(row: dict, today: Optional[date] = None) -> str:
     """Jour d'ajout d'une partition : « 25 décembre », avec l'année si elle est passée."""
     day = datetime.fromisoformat(row["created_at"]).date()
-    text = f"{'1er' if day.day == 1 else day.day} {MONTHS[day.month - 1]}"
-    return text if day.year == (today or date.today()).year else f"{text} {day.year}"
+    first = day.day == 1 and i18n.language == i18n.FRENCH
+    text = tr("{day} {month}", day="1er" if first else day.day, month=MONTHS[day.month])
+    if day.year == (today or date.today()).year:
+        return text
+    return tr("{date} {year}", date=text, year=day.year)
 
 
 def step_text(status: dict) -> Optional[str]:
     """Étape en cours annoncée par le serveur (None : ancien serveur)."""
     step = status.get("step")
     if step == "prepare":
-        return "Préparation des pages…"
+        return tr("Préparation des pages…")
     if step == "recognize":
         page, pages = status.get("page"), status.get("pages")
         if page and pages and pages > 1:
-            return f"Lecture des notes, page {page} sur {pages}…"
-        return "Lecture des notes…"
+            return tr("Lecture des notes, page {page} sur {pages}…", page=page, pages=pages)
+        return tr("Lecture des notes…")
     if step == "render":
-        return "Création du son…"
+        return tr("Création du son…")
     return None
 
 
@@ -107,7 +119,7 @@ class Library:
     # ----------------------------------------------------------- lecture
     def scores(self) -> list[dict]:
         rows = self.db.execute("SELECT * FROM scores ORDER BY created_at DESC, id DESC")
-        return [dict(r) for r in rows]
+        return [with_title(r) for r in rows]
 
     def split_scores(self) -> tuple[list[dict], list[dict]]:
         """(partitions de l'utilisateur, partitions fournies avec l'appli)."""
@@ -116,8 +128,9 @@ class Library:
 
     def next_title(self) -> str:
         """Nom proposé pour des photos : « Partition 3 » si la 2 est la dernière."""
-        found = (NUMBERED_TITLE.match(r["title"]) for r in self.scores())
-        return f"Partition {max((int(m.group(1)) for m in found if m), default=0) + 1}"
+        numbered = re.escape(tr("Partition {n}", n="@")).replace("@", r"(\d+)\b")
+        found = (re.match(numbered, r["title"]) for r in self.scores())
+        return tr("Partition {n}", n=max((int(m.group(1)) for m in found if m), default=0) + 1)
 
     def shorten_dated_titles(self):
         """Remplace les anciens noms automatiques, avec la date, par des noms numérotés."""
@@ -128,7 +141,7 @@ class Library:
 
     def get(self, score_id: int) -> Optional[dict]:
         row = self.db.execute("SELECT * FROM scores WHERE id = ?", (score_id,)).fetchone()
-        return dict(row) if row else None
+        return with_title(row) if row else None
 
     def folder(self, score_id: int) -> str:
         return os.path.join(self.root, str(score_id))
@@ -179,8 +192,11 @@ class Library:
     def load(self, row: dict) -> musicxml.Score:
         path = self.score_path(row)
         if not path:
-            raise musicxml.ScoreError("Partition pas encore disponible")
-        return musicxml.load(path)
+            raise musicxml.ScoreError(tr("Partition pas encore disponible"))
+        score = musicxml.load(path)
+        if row.get("origin"):
+            score.title = tr(score.title)
+        return score
 
     # ----------------------------------------------------------- écriture
     def _insert(self, title: str, status: str, **fields) -> int:
@@ -332,7 +348,7 @@ class Library:
     def duplicate(self, score_id: int) -> int:
         """Copie indépendante d'une partition, avec son audio ; renvoie son identifiant."""
         row = self.get(score_id)
-        copy_id = self._insert(f"{row['title'][:190]} (copie)", READY)
+        copy_id = self._insert(f"{row['title'][:190]} ({tr('copie')})", READY)
         shutil.copytree(self.folder(score_id), self.folder(copy_id), dirs_exist_ok=True)
         has_audio = bool(self.audio_versions({"id": copy_id}))
         self.update(copy_id, score_file=row["score_file"], measures=row["measures"],
@@ -406,7 +422,7 @@ class Library:
     def add_pdf(self, path: str, title: Optional[str] = None) -> int:
         with open(path, "rb") as f:
             if f.read(5) != b"%PDF-":
-                raise OmrError("Ce fichier n'est pas un PDF")
+                raise OmrError(tr("Ce fichier n'est pas un PDF"))
         score_id = self._insert(title or _stem(path), UPLOADING)
         shutil.copyfile(path, os.path.join(self.folder(score_id), "source.pdf"))
         return score_id
@@ -414,17 +430,17 @@ class Library:
     def add_photos(self, paths: list[str], title: Optional[str] = None) -> int:
         """Photos d'une partition (une par page, dans l'ordre), à convertir."""
         if not paths:
-            raise OmrError("Aucune photo")
+            raise OmrError(tr("Aucune photo"))
         if len(paths) > MAX_PHOTOS:
-            raise OmrError(f"{MAX_PHOTOS} photos au plus par partition")
+            raise OmrError(tr("{n} photos au plus par partition", n=MAX_PHOTOS))
         exts = []
         for path in paths:
             with open(path, "rb") as f:
                 head = f.read(8)
             ext = next((e for magic, e in PHOTO_TYPES if head.startswith(magic)), None)
             if ext is None:
-                raise OmrError(f"{os.path.basename(path)} : format non pris en charge "
-                               "(JPEG ou PNG seulement)")
+                raise OmrError(tr("{name} : format non pris en charge "
+                                  "(JPEG ou PNG seulement)", name=os.path.basename(path)))
             exts.append(ext)
         score_id = self._insert(title or self.next_title(), UPLOADING)
         folder = os.path.join(self.folder(score_id), "photos")
@@ -459,7 +475,7 @@ class Library:
             if state == "done":
                 return status
             if state == "failed":
-                raise OmrError(status.get("error") or "Échec de la conversion")
+                raise OmrError(status.get("error") or tr("Échec de la conversion"))
             on_status(status)
             sleep(POLL_SECONDS)
         return None
@@ -505,7 +521,7 @@ class Library:
 
             def on_status(status):
                 new = CONVERTING if status.get("status") == "running" else QUEUED
-                progress = (f"{status['position']}e dans la file" if status.get("position")
+                progress = (tr("{nth} dans la file", nth=ordinal(status["position"], feminine=True)) if status.get("position")
                             else step_text(status))
                 page, pages = status.get("page"), status.get("pages")
                 if status.get("step") == "recognize" and page and pages and pages > 1:
@@ -529,7 +545,7 @@ class Library:
                     self.update(score_id, job_id=None)  # renvoyer le PDF au prochain essai
             on_change()
         except musicxml.ScoreError as exc:
-            self.update(score_id, status=FAILED, error=f"Résultat illisible : {exc}",
+            self.update(score_id, status=FAILED, error=tr("Résultat illisible : {exc}", exc=exc),
                         progress=None)
             on_change()
         finally:
@@ -582,7 +598,7 @@ class Library:
         except ReaderError as exc:
             failed(str(exc))
         except musicxml.ScoreError as exc:
-            failed(f"Résultat illisible : {exc}")
+            failed(tr("Résultat illisible : {exc}", exc=exc))
         finally:
             self.fractions.pop(score_id, None)
             shutil.rmtree(work, ignore_errors=True)
@@ -595,17 +611,18 @@ class Library:
             self.db.execute(
                 "UPDATE scores SET status = ?, job_id = NULL, progress = NULL, error = ? "
                 "WHERE job_id = ? AND status = ?",
-                (FAILED, "Lecture interrompue par la fermeture de l'appli. Réessayez en "
-                 "gardant l'appli ouverte.", ON_PHONE, CONVERTING))
+                (FAILED, tr("Lecture interrompue par la fermeture de l'appli. Réessayez en "
+                            "gardant l'appli ouverte."), ON_PHONE, CONVERTING))
 
     def forget_server(self):
         """Le téléphone lit seul : abandonne ce qui attendait le serveur, et ses erreurs."""
         with self.db:
             self.db.execute(
                 "UPDATE scores SET status = ?, job_id = NULL, progress = NULL, error = ? "
-                "WHERE status IN (?, ?, ?) OR (status = ? AND error LIKE '%serveur%')",
-                (FAILED, "Pas encore lue. Touchez-la, puis « Réessayer », pour la lire sur le "
-                 "téléphone.", UPLOADING, QUEUED, CONVERTING, FAILED))
+                "WHERE status IN (?, ?, ?) OR (status = ? AND (error LIKE '%serveur%' "
+                "OR error LIKE '%server%' OR error LIKE '%servidor%'))",
+                (FAILED, tr("Pas encore lue. Touchez-la, puis « Réessayer », pour la lire sur le "
+                            "téléphone."), UPLOADING, QUEUED, CONVERTING, FAILED))
             self.db.execute(
                 "UPDATE scores SET audio_status = NULL, audio_job = NULL, audio_error = NULL, "
                 "audio_tempo = NULL WHERE audio_status IN (?, ?)", (AUDIO_PENDING, FAILED))
@@ -613,7 +630,7 @@ class Library:
     def _fetch(self, score_id: int, title: str, job_id: str, status: dict, client: OmrClient):
         movements = status.get("movements") or []
         if not movements:
-            raise OmrError("Aucune partition reconnue dans ce PDF")
+            raise OmrError(tr("Aucune partition reconnue dans ce PDF"))
         targets = [score_id]
         title = (self.get(score_id) or {}).get("title") or title  # renommée entre-temps ?
         for k in range(2, len(movements) + 1):  # mouvements suivants : partitions séparées
@@ -687,7 +704,7 @@ class Library:
                 self.render_audio(score_id, client, on_change, sleep, should_stop, tempo)
                 return
             if "has_audio" not in extras:
-                raise OmrError("Le serveur n'a pas pu produire l'audio")
+                raise OmrError(tr("Le serveur n'a pas pu produire l'audio"))
             self.update(score_id, audio_job=None, **extras)
             client.delete(job_id)
         except (OmrError, OSError) as exc:
@@ -709,14 +726,14 @@ def import_kind(paths: list[str]) -> str:
         elif any(head.startswith(magic) for magic, _ext in PHOTO_TYPES):
             kinds.add(PHOTOS)
         elif head[4:8] == b"ftyp" or head[8:12] == b"WEBP" or head.startswith((b"GIF8", b"BM")):
-            raise OmrError("Format de photo non pris en charge (JPEG ou PNG seulement)")
+            raise OmrError(tr("Format de photo non pris en charge (JPEG ou PNG seulement)"))
         else:
             kinds.add(SCORE)
     if len(paths) > 1 and kinds != {PHOTOS}:
-        raise OmrError("Choisissez un seul PDF ou MusicXML à la fois. "
-                       "Seules les photos s'importent à plusieurs, une par page.")
+        raise OmrError(tr("Choisissez un seul PDF ou MusicXML à la fois. "
+                          "Seules les photos s'importent à plusieurs, une par page."))
     return kinds.pop()
 
 
 def _stem(path: str) -> str:
-    return os.path.splitext(os.path.basename(path))[0] or "Partition"
+    return os.path.splitext(os.path.basename(path))[0] or tr("Partition")

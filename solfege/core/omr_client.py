@@ -13,6 +13,8 @@ import uuid
 from typing import Callable, Optional
 from urllib import error, parse, request
 
+from .i18n import tr
+
 
 class OmrError(Exception):
     """Message lisible par l'utilisateur."""
@@ -28,8 +30,8 @@ def _ssl_context() -> ssl.SSLContext:
 
 
 def _unreachable(reason) -> str:
-    return (f"Serveur injoignable : vérifiez qu'il est allumé, son adresse (engrenage) et "
-            f"la connexion du téléphone ({reason})")
+    return (tr("Serveur injoignable : vérifiez qu'il est allumé, son adresse (engrenage) et "
+               "la connexion du téléphone ({reason})", reason=reason))
 
 
 def normalize_url(url: str) -> str:
@@ -65,10 +67,10 @@ class OmrClient:
         self.token = (token or "").strip()
         self.timeout = timeout
         if not self.base_url:
-            raise OmrError("Adresse du serveur de conversion non renseignée (Réglages)")
+            raise OmrError(tr("Adresse du serveur de conversion non renseignée (Réglages)"))
         scheme = parse.urlparse(self.base_url).scheme
         if scheme not in ("http", "https"):
-            raise OmrError("L'adresse du serveur doit commencer par https://")
+            raise OmrError(tr("L'adresse du serveur doit commencer par https://"))
         self._ctx = _ssl_context() if scheme == "https" else None
 
     # ---------------------------------------------------------------- HTTP
@@ -86,7 +88,7 @@ class OmrClient:
         except error.HTTPError as exc:
             raise OmrError(self._http_message(exc)) from exc
         except ssl.SSLError as exc:
-            raise OmrError(f"Connexion sécurisée impossible ({exc.reason})") from exc
+            raise OmrError(tr("Connexion sécurisée impossible ({reason})", reason=exc.reason)) from exc
         except error.URLError as exc:
             raise OmrError(_unreachable(exc.reason)) from exc
         except (TimeoutError, OSError) as exc:
@@ -95,23 +97,23 @@ class OmrClient:
     @staticmethod
     def _http_message(exc: error.HTTPError) -> str:
         if exc.code == 401:
-            return "Jeton d'accès refusé par le serveur"
+            return tr("Jeton d'accès refusé par le serveur")
         if exc.code == 404:
-            return "Conversion introuvable sur le serveur (expirée ?)"
+            return tr("Conversion introuvable sur le serveur (expirée ?)")
         try:
             detail = json.loads(exc.read().decode("utf-8")).get("detail")
             if isinstance(detail, str):
                 return detail
         except (ValueError, AttributeError, OSError):
             pass
-        return f"Erreur du serveur ({exc.code})"
+        return tr("Erreur du serveur ({code})", code=exc.code)
 
     def _json(self, method: str, path: str, **kw) -> dict:
         with self._open(method, path, **kw) as resp:
             try:
                 return json.loads(resp.read().decode("utf-8"))
             except ValueError as exc:
-                raise OmrError("Réponse du serveur illisible") from exc
+                raise OmrError(tr("Réponse du serveur illisible")) from exc
 
     # ----------------------------------------------------------------- API
     def ping(self, timeout: Optional[float] = None) -> dict:
@@ -150,7 +152,7 @@ class OmrClient:
                             timeout=max(self.timeout, SEND_TIMEOUT))
         job_id = result.get("id")
         if not isinstance(job_id, str):
-            raise OmrError("Réponse du serveur illisible")
+            raise OmrError(tr("Réponse du serveur illisible"))
         return job_id
 
     def status(self, job_id: str) -> dict:

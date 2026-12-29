@@ -19,6 +19,7 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 
+from ..core.i18n import tr
 from ..core.theory import fill
 from ..core.tour import TOURS, SeenTours
 from . import theme
@@ -149,10 +150,10 @@ class TourOverlay(Widget):
         head = BoxLayout(size_hint_y=None, height=dp(24))
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         top = row if self.low else head
-        top.add_widget(label(f"{self.index + 1} sur {len(self.steps)}", size="13sp", bold=True,
+        top.add_widget(label(tr("{n} sur {total}", n=self.index + 1, total=len(self.steps)), size="13sp", bold=True,
                              color=theme.ACCENT, height=top.height))
         if not last:
-            skip = AppButton(text="Passer", font_size="14sp", size_hint=(None, None),
+            skip = AppButton(text=tr("Passer"), font_size="14sp", size_hint=(None, None),
                              size=(dp(84), dp(40)), pos_hint={"center_y": 0.5},
                              bg=(0, 0, 0, 0), fg=theme.MUTED)
             skip.bind(on_release=lambda *_: self.close(skipped=True))
@@ -162,8 +163,8 @@ class TourOverlay(Widget):
         card.add_widget(label(fill(step.title), size="18sp", bold=True))
         card.add_widget(label(fill(step.text), size="15sp", color=theme.INK))
         if self.index:
-            row.add_widget(secondary("Précédent", self.previous, height=dp(48)))
-        row.add_widget(primary("Terminer" if last else "Suivant", self.next, height=dp(48)))
+            row.add_widget(secondary(tr("Précédent"), self.previous, height=dp(48)))
+        row.add_widget(primary(tr("Terminer") if last else tr("Suivant"), self.next, height=dp(48)))
         card.add_widget(row)
         self._aim()
         self._settle()

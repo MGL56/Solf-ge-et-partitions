@@ -9,10 +9,18 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Mapping, Optional
 
-DAY_LETTERS = ("L", "M", "M", "J", "V", "S", "D")
-DAY_NAMES = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
+from .i18n import Table, tr
+
+DAY_NAMES = Table(enumerate(("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi",
+                             "Dimanche")))
 
 DONE, MISSED, PENDING, REST, EXTRA, PARTIAL = "done", "missed", "pending", "rest", "extra", "partial"
+
+
+
+def day_letters() -> list[str]:
+    """Initiales des jours, du lundi au dimanche."""
+    return tr("L M M J V S D").split()
 
 
 @dataclass

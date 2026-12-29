@@ -5,6 +5,7 @@ from datetime import datetime
 from kivy.clock import Clock
 from kivy.logger import Logger
 
+from ..core.i18n import short_date, tr
 from ..core import dev_code
 from ..platform import dev_mode
 from . import theme
@@ -19,35 +20,36 @@ class DevCard(Card):
         self.busy = False
         self.branch = app().settings_get("dev_branch", dev_code.MAIN)
         self.branch_label = app().settings_get("dev_branch_label", self.branch)
-        self.add_widget(section("Mode test", "branch"))
+        self.add_widget(section(tr("Mode test"), "branch"))
         self.info = label(self._describe(), size="13sp", color=theme.MUTED)
         self.add_widget(self.info)
-        self.branch_button = secondary(f"Branche : {self.branch_label}", self._pick_branch,
+        self.branch_button = secondary(tr("Branche : {name}", name=self.branch_label), self._pick_branch,
                                        shorten=True, shorten_from="right", icon="branch")
         self.branch_button.bind(size=lambda w, s: setattr(w, "text_size", (s[0] * 0.92, None)))
         self.add_widget(self.branch_button)
-        self.add_widget(primary("Mettre à jour", self._update, icon="update"))
+        self.add_widget(primary(tr("Mettre à jour"), self._update, icon="update"))
         if dev.state.get("dir"):
-            self.add_widget(secondary("Revenir au code de l'APK", self._remove, icon="history"))
-        self.add_widget(secondary("Compiler un nouvel APK sur GitHub",
+            self.add_widget(secondary(tr("Revenir au code de l'APK"), self._remove, icon="history"))
+        self.add_widget(secondary(tr("Compiler un nouvel APK sur GitHub"),
                                   lambda: dev_mode.open_page(dev_code.APK_PAGE), icon="package"))
 
     def _describe(self):
         def when(data):
-            return datetime.fromtimestamp(data.get("time", 0)).strftime("%d/%m à %H:%M")
+            when = datetime.fromtimestamp(data.get("time", 0))
+            return tr("{date} à {time}", date=short_date(when), time=f"{when:%H:%M}")
 
         state, build = self.dev.state, self.dev.apk_build()
-        text = "APK installé : " + (
-            f"compilé le {when(build)}, {build['branch']} ({build['sha'][:7]})." if build
-            else "date de compilation inconnue.")
+        text = tr("APK installé :") + " " + (
+            tr("compilé le {when}, {branch} ({sha}).", when=when(build), branch=build['branch'], sha=build['sha'][:7]) if build
+            else tr("date de compilation inconnue."))
         if state.get("dir"):
-            text += (f"\nCode utilisé : téléchargé le {when(state)}, "
-                     f"{state.get('label') or state.get('branch')} "
-                     f"({state.get('sha', '')[:7]}).")
+            text += ("\n" + tr("Code utilisé : téléchargé le {when}, {branch} ({sha}).", when=when(state),
+                               branch=state.get("label") or state.get("branch"),
+                               sha=state.get("sha", "")[:7]))
         else:
-            text += "\nCode utilisé : celui de l'APK."
+            text += "\n" + tr("Code utilisé : celui de l'APK.")
         if state.get("error"):
-            text += f"\n\nLe dernier code téléchargé a planté :\n{state['error'][-600:]}"
+            text += "\n\n" + tr("Le dernier code téléchargé a planté :") + "\n" + tr(state["error"][-600:])
         return text
 
     # ------------------------------------------------------------- en arrière-plan
@@ -71,7 +73,7 @@ class DevCard(Card):
                 failure = str(exc)
             except Exception as exc:
                 Logger.exception("Mode test : échec")
-                failure = f"Erreur inattendue ({exc})."
+                failure = tr("Erreur inattendue ({exc}).", exc=exc)
             Clock.schedule_once(lambda *_: finish(result, failure), 0)
 
         threading.Thread(target=run, daemon=True).start()
@@ -82,14 +84,14 @@ class DevCard(Card):
             self.branch, self.branch_label = branch
             app().settings_set("dev_branch", branch.name)
             app().settings_set("dev_branch_label", branch.label)
-            self.branch_button.text = f"Branche : {branch.label}"
+            self.branch_button.text = tr("Branche : {name}", name=branch.label)
 
         def show(found):
-            confirm("Branche à tester", "",
+            confirm(tr("Branche à tester"), "",
                     [(b.label, lambda b=b: choose(b), b.name == self.branch) for b in found]
-                    + [("Annuler", None, False)])
+                    + [(tr("Annuler"), None, False)])
 
-        self._run("Lecture des branches…", dev_code.branches, show)
+        self._run(tr("Lecture des branches…"), dev_code.branches, show)
 
     def _update(self):
         branch, name = self.branch, self.branch_label
@@ -100,34 +102,34 @@ class DevCard(Card):
         def fetched(result):
             sha, files = result
             if self.dev.state.get("sha") == sha:
-                self.info.text = f"Déjà à jour ({name}, {sha[:7]})."
+                self.info.text = tr("Déjà à jour ({name}, {sha}).", name=name, sha=sha[:7])
             elif self.dev.needs_apk(files):
-                confirm("Nouvel APK nécessaire",
-                        "Cette version change aussi le code Java, les permissions ou les "
-                        "bibliothèques. Sans nouvel APK, cette partie ne marchera pas.",
-                        [("Compiler l'APK sur GitHub",
+                confirm(tr("Nouvel APK nécessaire"),
+                        tr("Cette version change aussi le code Java, les permissions ou les "
+                           "bibliothèques. Sans nouvel APK, cette partie ne marchera pas."),
+                        [(tr("Compiler l'APK sur GitHub"),
                           lambda: dev_mode.open_page(dev_code.APK_PAGE), True, "package"),
-                         ("Mettre à jour quand même", lambda: self._install(branch, sha, files, name),
+                         (tr("Mettre à jour quand même"), lambda: self._install(branch, sha, files, name),
                           False, "update"),
-                         ("Annuler", None, False)])
+                         (tr("Annuler"), None, False)])
             else:
                 self._install(branch, sha, files, name)
 
-        self._run("Téléchargement (environ 10 Mo)…", fetch, fetched)
+        self._run(tr("Téléchargement (environ 10 Mo)…"), fetch, fetched)
 
     def _install(self, branch, sha, files, name):
-        self._run("Installation…", lambda: self.dev.install(branch, sha, files, name),
-                  lambda _r: self._restart("Mise à jour prête"))
+        self._run(tr("Installation…"), lambda: self.dev.install(branch, sha, files, name),
+                  lambda _r: self._restart(tr("Mise à jour prête")))
 
     def _remove(self):
         if not self.busy:
             self.dev.remove()
-            self._restart("Retour au code de l'APK")
+            self._restart(tr("Retour au code de l'APK"))
 
     def _restart(self, title):
         def restart():
             if not dev_mode.restart():
-                self.info.text = "Fermez l'appli puis rouvrez-la pour appliquer le changement."
+                self.info.text = tr("Fermez l'appli puis rouvrez-la pour appliquer le changement.")
 
-        confirm(title, "L'appli doit redémarrer. Vos données sont conservées.",
-                [("Redémarrer", restart, True, "again"), ("Plus tard", None, False)])
+        confirm(title, tr("L'appli doit redémarrer. Vos données sont conservées."),
+                [(tr("Redémarrer"), restart, True, "again"), (tr("Plus tard"), None, False)])

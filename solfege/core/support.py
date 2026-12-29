@@ -7,11 +7,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import quote
 
+from .i18n import tr, translated
+
 # Adresse de contact de l'appli, publique ; provisoire, en attendant une adresse dédiée. Si elle
 # est vide, le téléphone propose de partager le message, sans destinataire.
 CONTACT_EMAIL = "malegall56@gmail.com"
 
 
+@translated("title", "detail", "subject", "prompt")
 @dataclass(frozen=True)
 class Topic:
     icon: str  # clé de MODE_ICONS
@@ -31,6 +34,7 @@ TOPICS = (
 )
 
 
+@translated("question", "answer")
 @dataclass(frozen=True)
 class Faq:
     question: str
@@ -67,8 +71,8 @@ FAQ = (
 
 def message(topic: Topic, device: str) -> str:
     """Corps de l'e-mail : de la place pour écrire, puis de quoi comprendre le problème."""
-    return (f"{topic.prompt}\n\n\n\n---\n{device}\n"
-            "(Ces informations aident à vous répondre. Vous pouvez les effacer.)")
+    note = tr("(Ces informations aident à vous répondre. Vous pouvez les effacer.)")
+    return f"{topic.prompt}\n\n\n\n---\n{device}\n{note}"
 
 
 def mailto(address: str, subject: str, body: str) -> str:

@@ -1,6 +1,7 @@
 """Essai du micro ou du clavier MIDI : affiche les notes entendues."""
 from kivy.clock import Clock
 
+from ...core.i18n import Table, tr
 from ...core.notes import Note
 from ...platform.note_input import MIC, MIDI, SCREEN, SOURCES, midi_to_key
 from .. import theme
@@ -10,11 +11,11 @@ from .base import ScrollScreen, label, section
 HISTORY = 12  # dernières notes gardées à l'écran
 FULL_LEVEL = 0.2  # niveau du micro (moyenne quadratique) qui remplit la barre
 
-HELP = {
+HELP = Table({
     MIC: "Posez le téléphone près du piano et jouez une note à la fois, du grave à l'aigu, puis "
          "plusieurs fois la même. Les accords ne sont pas reconnus.",
     MIDI: "Branchez le piano au téléphone en USB (adaptateur USB-OTG si besoin), puis jouez.",
-}
+})
 
 
 class InputTestScreen(ScrollScreen):
@@ -40,12 +41,12 @@ class InputTestScreen(ScrollScreen):
         c.add_widget(card)
 
         card = Card()
-        card.add_widget(section("Note entendue", "mic"))
+        card.add_widget(section(tr("Note entendue"), "mic"))
         self.note = label("–", size="56sp", bold=True, halign="center")
         card.add_widget(self.note)
         self.bar = LevelBar()
         card.add_widget(self.bar)
-        card.add_widget(section("Dernières notes", "history"))
+        card.add_widget(section(tr("Dernières notes"), "history"))
         self.last = label("", size="16sp")
         card.add_widget(self.last)
         c.add_widget(card)

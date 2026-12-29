@@ -11,6 +11,7 @@ from kivy.metrics import dp
 from kivy.properties import ListProperty, NumericProperty, ObjectProperty, StringProperty
 from kivy.uix.widget import Widget
 
+from ..core.i18n import tr
 from . import theme
 
 
@@ -29,7 +30,7 @@ class _Chart(Widget):
     goal = ObjectProperty(None, allownone=True)
     goal_label = StringProperty("")
     color = ListProperty()
-    empty_text = StringProperty("Pas encore de données")
+    empty_text = StringProperty("")
     selected = NumericProperty(-1)
 
     PAD_L, PAD_R, PAD_T, PAD_B = dp(40), dp(36), dp(14), dp(24)
@@ -107,7 +108,7 @@ class _Chart(Widget):
         Rectangle(texture=tex, pos=(tx + dp(7), ty + dp(4)), size=tex.size)
 
     def _draw_empty(self):
-        tex = _tex(self.empty_text, 13)
+        tex = _tex(self.empty_text or tr("Pas encore de données"), 13)
         Color(*theme.MUTED)
         Rectangle(texture=tex, pos=(self.center_x - tex.width / 2, self.center_y - tex.height / 2),
                   size=tex.size)

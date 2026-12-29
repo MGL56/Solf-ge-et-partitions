@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import os
 
+from .i18n import Table
 from .library import EXAMPLE, PIECE
 
-LEVELS = {1: "Premiers pas", 2: "Débutant, à deux mains", 3: "Intermédiaire", 4: "Avancé"}
+LEVELS = Table({1: "Premiers pas", 2: "Débutant, à deux mains", 3: "Intermédiaire", 4: "Avancé"})
 OPENED = "catalogue_scores"  # ancien réglage : morceau → partition, avant ``origin``
 SORTED = "origins_set"  # réglage : ``sort_existing`` est passé
 

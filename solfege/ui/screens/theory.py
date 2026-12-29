@@ -10,6 +10,7 @@ from kivy.uix.widget import Widget
 
 from ...core import theory
 from ...core.exercise import ExerciseConfig
+from ...core.i18n import tr, trn
 from ...core.notes import Note
 from .. import theme
 from ..staff import text_texture
@@ -60,7 +61,7 @@ class LessonRow(ButtonBehavior, Card):
         texts.add_widget(label(lesson.title, size="16sp", bold=True))
         texts.add_widget(label(lesson.summary, size="13sp", color=theme.MUTED))
         if best is not None and not done:
-            texts.add_widget(label(f"À revoir · {best} / {theory.QUESTIONS}", size="13sp",
+            texts.add_widget(label(tr("À revoir · {best} / {total}", best=best, total=theory.QUESTIONS), size="13sp",
                                    color=theme.OCHRE))
         self.add_widget(texts)
         self.bind(state=lambda _w, s: setattr(
@@ -81,20 +82,21 @@ class TheoryScreen(ScrollScreen):
 
         total, done = len(theory.LESSONS), progress.done_count()
         card = Card()
-        head = f"{done} leçon{'s' if done > 1 else ''} acquise{'s' if done > 1 else ''} sur {total}"
+        head = trn("{n} leçon acquise sur {total}", "{n} leçons acquises sur {total}", done,
+                   total=total)
         card.add_widget(label(head, size="16sp", bold=True))
         card.add_widget(LevelBar(value=done / total, color=theme.GOOD))
         following = progress.next_lesson()
         if following:
-            card.add_widget(label(f"À suivre : {following.title}", size="14sp", color=theme.MUTED))
-            card.add_widget(primary("Continuer" if best else "Commencer",
+            card.add_widget(label(tr("À suivre : {title}", title=following.title), size="14sp", color=theme.MUTED))
+            card.add_widget(primary(tr("Continuer") if best else tr("Commencer"),
                                     lambda: app().open_lesson(following.id), icon="play"))
         else:
-            card.add_widget(label("Toutes les leçons sont acquises. Vous pouvez les relire quand "
-                                  "vous voulez.", size="14sp", color=theme.MUTED))
+            card.add_widget(label(tr("Toutes les leçons sont acquises. Vous pouvez les relire quand "
+                                     "vous voulez."), size="14sp", color=theme.MUTED))
         c.add_widget(card)
 
-        c.add_widget(link_card("notes", "Aide-mémoire", "Toutes les notes en clé de sol et de fa.",
+        c.add_widget(link_card("notes", tr("Aide-mémoire"), tr("Toutes les notes en clé de sol et de fa."),
                                lambda: app().go("help"), padding=(dp(14), dp(12))))
         number = 0
         for i, chapter in enumerate(theory.CHAPTERS, 1):
@@ -157,7 +159,7 @@ class LessonScreen(SoundScreen):
         if lesson.practice and a.daily_index is None:  # la séance du jour a ses propres exercices
             c.add_widget(secondary(lesson.practice.title, lambda: start_practice(lesson.practice),
                                    icon="play"))
-        self.set_footer(primary(f"Répondre à {theory.QUESTIONS} questions",
+        self.set_footer(primary(tr("Répondre à {n} questions", n=theory.QUESTIONS),
                                 lambda: a.open_quiz(lesson), height=dp(52), icon="quiz"))
         self.scroll.scroll_y = 1
         self.prepare(midis)
@@ -184,7 +186,7 @@ class QuizScreen(SoundScreen):
         self.answered = False
         c = self.content
         c.clear_widgets()
-        c.add_widget(label(f"Question {self.index + 1} sur {len(self.questions)}", size="13sp",
+        c.add_widget(label(tr("Question {n} sur {total}", n=self.index + 1, total=len(self.questions)), size="13sp",
                            color=theme.MUTED))
         c.add_widget(LevelBar(value=self.index / len(self.questions)))
         card = self.card = Card(spacing=dp(12))
@@ -246,13 +248,13 @@ class QuizScreen(SoundScreen):
         self.answered = True
         self.correct += ok
         q, naming = self.question, app().naming
-        head = "Exact." if ok else f"La bonne réponse : {theory.fill(q.solution, naming)}."
+        head = tr("Exact.") if ok else tr("La bonne réponse : {answer}.", answer=theory.fill(q.solution, naming))
         self.card.add_widget(label(head, size="16sp", bold=True,
                                    color=theme.GOOD if ok else theme.BAD))
         if q.explain:
             self.card.add_widget(label(theory.fill(q.explain, naming), size="14sp"))
         last = self.index == len(self.questions) - 1
-        self.set_footer(primary("Voir le résultat" if last else "Question suivante", self._next,
+        self.set_footer(primary(tr("Voir le résultat") if last else tr("Question suivante"), self._next,
                                 height=dp(52), icon="check" if last else "next"))
         # L'explication s'ajoute sous les réponses : on la montre si elle dépasse.
         Clock.schedule_once(lambda *_: self._reveal(), 0.05)
@@ -280,36 +282,36 @@ class QuizScreen(SoundScreen):
         card = Card(spacing=dp(12))
         card.add_widget(label(f"{self.correct} / {len(self.questions)}", size="34sp", bold=True,
                               halign="center", color=theme.GOOD if passed else theme.OCHRE))
-        card.add_widget(label("Leçon acquise" if passed else "Encore un petit effort",
+        card.add_widget(label(tr("Leçon acquise") if passed else tr("Encore un petit effort"),
                               size="18sp", bold=True, halign="center"))
         if not passed:
-            card.add_widget(label(f"Il faut {theory.PASS_MARK} bonnes réponses pour valider la "
-                                  "leçon. Relisez-la, puis réessayez : les questions changent.",
+            card.add_widget(label(tr("Il faut {n} bonnes réponses pour valider la "
+                                     "leçon. Relisez-la, puis réessayez : les questions changent.", n=theory.PASS_MARK),
                                   size="14sp", color=theme.MUTED, halign="center"))
         c.add_widget(card)
         in_daily = a.daily_index is not None
         if lesson.practice and not in_daily:
             card = Card(spacing=dp(12))
-            card.add_widget(label("Pour vous entraîner", size="14sp", color=theme.MUTED))
+            card.add_widget(label(tr("Pour vous entraîner"), size="14sp", color=theme.MUTED))
             card.add_widget(secondary(lesson.practice.title,
                                       lambda: start_practice(lesson.practice), icon="play"))
             c.add_widget(card)
-        c.add_widget(secondary("Refaire des questions", self._restart, icon="quiz"))
+        c.add_widget(secondary(tr("Refaire des questions"), self._restart, icon="quiz"))
         following = theory.after(lesson)
-        back = "Mon parcours" if a.exercise_hub() == "journey" else "Toutes les leçons"
+        back = tr("Mon parcours") if a.exercise_hub() == "journey" else tr("Toutes les leçons")
         back_icon = "path" if a.exercise_hub() == "journey" else "book"
         if in_daily:
             if not passed:
-                c.add_widget(secondary("Relire la leçon", lambda: a.open_lesson(lesson.id),
+                c.add_widget(secondary(tr("Relire la leçon"), lambda: a.open_lesson(lesson.id),
                                        icon="book"))
-            footer = primary("Retour à la séance", a.back_to_daily, height=dp(52), icon="next")
+            footer = primary(tr("Retour à la séance"), a.back_to_daily, height=dp(52), icon="next")
         elif not passed:
             c.add_widget(secondary(back, self._to_list, icon=back_icon))
-            footer = primary("Relire la leçon", lambda: a.open_lesson(lesson.id), height=dp(52),
+            footer = primary(tr("Relire la leçon"), lambda: a.open_lesson(lesson.id), height=dp(52),
                              icon="book")
         elif following:
             c.add_widget(secondary(back, self._to_list, icon=back_icon))
-            footer = primary(f"Suite : {following.title}", lambda: a.open_lesson(following.id),
+            footer = primary(tr("Suite : {title}", title=following.title), lambda: a.open_lesson(following.id),
                              height=dp(52), icon="next")
         else:
             footer = primary(back, self._to_list, height=dp(52), icon=back_icon)

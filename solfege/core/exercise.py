@@ -27,12 +27,13 @@ import time as _time
 from dataclasses import asdict, dataclass, field
 from typing import Optional
 
+from .i18n import Table, tr, trn
 from .keys import alter_note
 from .notes import Note, NoteGenerator
 
 TIMED, SCROLL, COUNT, TEMPO = "timed", "scroll", "count", "tempo"
 MODES = (TIMED, SCROLL, COUNT, TEMPO)
-MODE_TITLES = {
+MODE_TITLES = Table({
     TIMED: "Chrono",
     SCROLL: "Notes qui défilent",
     COUNT: "Série de notes",
@@ -41,35 +42,35 @@ MODE_TITLES = {
     "scale": "Gammes et arpèges",  # travail au piano (core/practice.py)
     "piece": "Travail d'un morceau",
     "theory": "Théorie",  # leçon de la séance du jour (core/theory.py)
-}
-MODE_DESCRIPTIONS = {
+})
+MODE_DESCRIPTIONS = Table({
     TIMED: "Un maximum de notes dans le temps choisi.",
     SCROLL: "Trouvez-les avant la ligne de lecture.",
     COUNT: "Un nombre de notes fixé, le plus vite possible.",
     TEMPO: "Un temps limité par note et un nombre de vies.",
-}
+})
 
 # Lecture : on lit la note et on la joue au clavier.
 # Écriture : on lit le nom et on place la note sur la portée.
 READ, WRITE = "read", "write"
-TASK_TITLES = {READ: "Lecture", WRITE: "Écriture", "rhythm": "Rythme"}
+TASK_TITLES = Table({READ: "Lecture", WRITE: "Écriture", "rhythm": "Rythme"})
 WRITE_MODES = (TIMED, COUNT, TEMPO)  # le défilement n'a pas de sens en écriture
-WRITE_DESCRIPTIONS = {
+WRITE_DESCRIPTIONS = Table({
     TIMED: "Un maximum de notes à écrire en temps limité.",
     COUNT: "Un nombre de notes à écrire, le plus vite possible.",
     TEMPO: "Chaque note à temps, avec un nombre de vies.",
-}
+})
 
 # Contenu de la lecture : notes isolées, intervalles (deux notes superposées, on nomme
 # l'intervalle) ou accords (trois notes superposées, on joue chaque note).
 # Oreille : la note est jouée sans être montrée ; elle apparaît sur la portée une fois trouvée.
 NOTES, INTERVALS, CHORDS, EAR = "notes", "intervals", "chords", "ear"
 CONTENTS = (NOTES, INTERVALS, CHORDS, EAR)
-CONTENT_TITLES = {NOTES: "Notes", INTERVALS: "Intervalles", CHORDS: "Accords", EAR: "Oreille"}
+CONTENT_TITLES = Table({NOTES: "Notes", INTERVALS: "Intervalles", CHORDS: "Accords", EAR: "Oreille"})
 REFERENCE_MIDI = 60  # Do4, joué avant chaque note si ``reference``
-INTERVAL_NAMES = {2: "seconde", 3: "tierce", 4: "quarte", 5: "quinte", 6: "sixte",
-                  7: "septième", 8: "octave"}
-INTERVAL_SHORT = {2: "2de", 3: "3ce", 4: "4te", 5: "5te", 6: "6te", 7: "7e", 8: "8ve"}
+INTERVAL_NAMES = Table({2: "seconde", 3: "tierce", 4: "quarte", 5: "quinte", 6: "sixte",
+                  7: "septième", 8: "octave"})
+INTERVAL_SHORT = Table({2: "2de", 3: "3ce", 4: "4te", 5: "5te", 6: "6te", 7: "7e", 8: "8ve"})
 
 # Défilement : nombre de notes visibles entre l'apparition et la ligne de lecture.
 SCROLL_VISIBLE_NOTES = 5
@@ -136,11 +137,11 @@ def changed_options(cfg: ExerciseConfig) -> list[str]:
     out = []
     if cfg.mode == TEMPO:
         if cfg.beats_per_note != base.beats_per_note:
-            out.append(f"{cfg.beats_per_note} temps par note")
+            out.append(trn("{n} temps par note", "{n} temps par note", cfg.beats_per_note))
         if cfg.max_errors != base.max_errors:
-            out.append(f"{cfg.max_errors} vie{'s' if cfg.max_errors > 1 else ''}")
+            out.append(trn("{n} vie", "{n} vies", cfg.max_errors))
         if cfg.accelerate:
-            out.append("Accélération")
+            out.append(tr("Accélération"))
     return out
 
 

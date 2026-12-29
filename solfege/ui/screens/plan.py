@@ -4,6 +4,7 @@ from datetime import date, datetime
 from kivy.metrics import dp
 
 from ...core import planning
+from ...core.i18n import Options, labelled, lower_first, tr, trn
 from ...core.planning import DAY_NAMES, PracticePlan
 from ...core.practice import PIECE
 from ...core.storage import SOLFEGE
@@ -16,10 +17,10 @@ from ..widgets import (
 from .base import ScrollScreen, label, section
 from .home import week_dots
 
-FOLLOW_UPS = [(60, "1 h après"), (120, "2 h après"), (180, "3 h après")]
+FOLLOW_UPS = Options([(60, "1 h après"), (120, "2 h après"), (180, "3 h après")])
 
 
-TABS = [(SOLFEGE, "Solfège"), (PIECE, "Morceaux")]
+TABS = Options([(SOLFEGE, "Solfège"), (PIECE, "Morceaux")])
 
 
 class PlanScreen(ScrollScreen):
@@ -83,33 +84,35 @@ class PlanScreen(ScrollScreen):
         c.add_widget(self.tab)
 
         card = Card()
-        card.add_widget(label("Fixez vos jours au piano et un objectif : le temps passé sur vos "
-                              "morceaux est suivi ici, à part du solfège." if self.pieces else
-                              "Fixez vos jours de séance et un objectif : l'appli vous le rappelle "
-                              "et suit si vous le respectez.", size="13sp", color=theme.MUTED))
-        enabled = SwitchRow("Rappels activés", "Notification à l'heure choisie, les jours prévus",
+        card.add_widget(label(tr("Fixez vos jours au piano et un objectif : le temps passé sur vos "
+                                 "morceaux est suivi ici, à part du solfège.") if self.pieces else
+                              tr("Fixez vos jours de séance et un objectif : l'appli vous le rappelle "
+                                 "et suit si vous le respectez."), size="13sp", color=theme.MUTED))
+        enabled = SwitchRow(tr("Rappels activés"), tr("Notification à l'heure choisie, les jours prévus"),
                             active=p.enabled, icon="bell")
         enabled.bind(active=lambda _w, v: self._set(enabled=v))
         card.add_widget(enabled)
 
-        card.add_widget(section("Jours de séance", "days"))
-        days = Segmented(options=[(i, planning.DAY_LETTERS[i]) for i in range(7)], multi=True,
+        card.add_widget(section(tr("Jours de séance"), "days"))
+        letters = planning.day_letters()
+        days = Segmented(options=[(i, letters[i]) for i in range(7)], multi=True,
                          values=[i for i, on in enumerate(p.days) if on], spacing=dp(4))
         days.bind(values=lambda _w, v: self._set(days=[i in v for i in range(7)]))
         card.add_widget(days)
 
-        card.add_widget(section("Heure du rappel", "clock"))
-        self.time_field = TimeField(hour=p.hour, minute=p.minute, title="Heure du rappel")
+        card.add_widget(section(tr("Heure du rappel"), "clock"))
+        self.time_field = TimeField(hour=p.hour, minute=p.minute, title=tr("Heure du rappel"))
         self.time_field.bind(on_pick=lambda _w, h, m: self._set(hour=h, minute=m))
         card.add_widget(self.time_field)
 
-        card.add_widget(section("Objectif par séance", "count"))
-        goal = Stepper(value=p.goal_minutes, minimum=5, maximum=90, step=5, fmt=lambda v: f"{int(v)} minutes")
+        card.add_widget(section(tr("Objectif par séance"), "count"))
+        goal = Stepper(value=p.goal_minutes, minimum=5, maximum=90, step=5, 
+                       fmt=lambda v: tr("{n} minutes", n=int(v)))
         goal.bind(value=lambda _w, v: self._set(goal_minutes=int(v)))
         card.add_widget(goal)
 
-        follow = SwitchRow("Relance si la séance n'est pas faite",
-                           "Second rappel si l'objectif du jour n'est pas atteint",
+        follow = SwitchRow(tr("Relance si la séance n'est pas faite"),
+                           tr("Second rappel si l'objectif du jour n'est pas atteint"),
                            active=p.follow_up, icon="bell_again")
         follow.bind(active=lambda _w, v: self._set(follow_up=v))
         card.add_widget(follow)
@@ -123,7 +126,7 @@ class PlanScreen(ScrollScreen):
         if not self.creating:
             c.add_widget(self._regularity_card())
         if self.pieces and not self.creating:
-            c.add_widget(secondary("Supprimer ce planning", self._remove, height=dp(46), fg=theme.BAD,
+            c.add_widget(secondary(tr("Supprimer ce planning"), self._remove, height=dp(46), fg=theme.BAD,
                                    icon="delete"))
         self.save_button = primary("", self.save, icon="save", height=dp(54),
                                    disabled_color=theme.MUTED)
@@ -136,20 +139,22 @@ class PlanScreen(ScrollScreen):
         today = date.today()
         minutes = self._minutes()
         card = Card()
-        card.add_widget(section("Assiduité", "days_done"))
+        card.add_widget(section(tr("Assiduité"), "days_done"))
         week = DotRow()
         week.dots = week_dots(planning.week_statuses(p, minutes, today))
         card.add_widget(week)
         streak = planning.streak(p, minutes, today)
         comp = planning.compliance(p, minutes, today)
-        parts = [f"Série en cours : {streak} séance{'s' if streak > 1 else ''} respectée{'s' if streak > 1 else ''}"]
+        parts = [trn("Série en cours : {n} séance respectée",
+                     "Série en cours : {n} séances respectées", streak)]
         if comp is not None:
-            parts.append(f"Planning respecté sur 4 semaines : {comp * 100:.0f} %")
+            parts.append(tr("Planning respecté sur 4 semaines : {n} %", n=f"{comp * 100:.0f}"))
         card.add_widget(label("\n".join(parts), size="14sp"))
-        pale = "sombre" if theme.DARK else "clair"
-        card.add_widget(label(f"Vert plein : objectif atteint · vert {pale} : séance bonus · orange : "
-                              "séance trop courte · rouge : séance manquée · bleu : à faire",
-                              size="12sp", color=theme.MUTED))
+        legend = (tr("Vert plein : objectif atteint · vert sombre : séance bonus · orange : séance "
+                     "trop courte · rouge : séance manquée · bleu : à faire") if theme.DARK else
+                  tr("Vert plein : objectif atteint · vert clair : séance bonus · orange : séance "
+                     "trop courte · rouge : séance manquée · bleu : à faire"))
+        card.add_widget(label(legend, size="12sp", color=theme.MUTED))
         return card
 
     def _minutes(self):
@@ -162,9 +167,9 @@ class PlanScreen(ScrollScreen):
             app().save_piece_plan(replace(app().piece_plan, since=""))
             self._load(PIECE)
             self._tab_changed()
-        confirm("Supprimer ce planning ?", "Vos morceaux et leur avancement restent. Le temps passé "
-                "au piano comptera de nouveau avec le solfège.",
-                [("Supprimer", do, True, "delete"), ("Annuler", None, False)])
+        confirm(tr("Supprimer ce planning ?"), tr("Vos morceaux et leur avancement restent. Le temps passé "
+                   "au piano comptera de nouveau avec le solfège."),
+                [(tr("Supprimer"), do, True, "delete"), (tr("Annuler"), None, False)])
 
     # ------------------------------------------------------------- réglages
     def _set(self, **changes):
@@ -197,28 +202,28 @@ class PlanScreen(ScrollScreen):
             else:
                 self._load(SOLFEGE, PIECE)
             app().go_back()
-        confirm("Enregistrer le planning ?", "Vos changements ne sont pas encore enregistrés.",
-                [("Enregistrer", lambda: leave(True), True, "save"),
-                 ("Ne pas enregistrer", lambda: leave(False), False, "leave"), ("Annuler", None, False)])
+        confirm(tr("Enregistrer le planning ?"), tr("Vos changements ne sont pas encore enregistrés."),
+                [(tr("Enregistrer"), lambda: leave(True), True, "save"),
+                 (tr("Ne pas enregistrer"), lambda: leave(False), False, "leave"), (tr("Annuler"), None, False)])
         return True
 
     def _refresh(self):
         p = self.plan
         b = self.save_button
         waiting = bool(self.changed) or self.creating
-        b.text = "Enregistrer" if waiting else "Enregistré"
+        b.text = tr("Enregistrer") if waiting else tr("Enregistré")
         b.disabled = not waiting
         b.bg = theme.ACCENT if waiting else theme.BORDER
         b.fg = theme.ON_ACCENT if waiting else theme.MUTED
         b.icon = "save" if waiting else "check"
         nxt = p.next_reminder(datetime.now())
         if not p.enabled:
-            self.next_label.text = "Rappels désactivés."
+            self.next_label.text = tr("Rappels désactivés.")
         elif nxt is None:
-            self.next_label.text = "Choisissez au moins un jour."
+            self.next_label.text = tr("Choisissez au moins un jour.")
         else:
-            when = f"{DAY_NAMES[nxt.weekday()].lower()} à {nxt:%H:%M}"
-            note = "" if reminders.IS_ANDROID else " (les notifications ne fonctionnent que sur Android)"
+            when = tr("{day} à {time}", day=lower_first(DAY_NAMES[nxt.weekday()]), time=f"{nxt:%H:%M}")
+            note = "" if reminders.IS_ANDROID else " " + tr("(les notifications ne fonctionnent que sur Android)")
             draft = self.creating or self.tab.value in self.changed
-            start = "Prochain rappel, une fois enregistré" if draft else "Prochain rappel"
-            self.next_label.text = f"{start} : {when}{note}"
+            start = tr("Prochain rappel, une fois enregistré") if draft else tr("Prochain rappel")
+            self.next_label.text = labelled(start, when + note)

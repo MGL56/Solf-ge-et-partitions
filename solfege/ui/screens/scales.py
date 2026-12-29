@@ -6,6 +6,7 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
 from ...core import practice
+from ...core.i18n import tr
 from ...core.keys import displayed_accidentals, key_short_name
 from ...core.notes import staff_position
 from ...core.scales import (
@@ -45,32 +46,32 @@ class ScalesScreen(ScrollScreen):
         done = [BY_KEY[k] for k, s in states.items() if s["day"] == today.isoformat() and k in BY_KEY]
 
         card = Card()
-        card.add_widget(section("À suivre" if done else "Gamme du jour", "scales"))
+        card.add_widget(section(tr("À suivre") if done else tr("Gamme du jour"), "scales"))
         if done:
             names = ", ".join(i.title(a.naming) for i in done)
-            card.add_widget(label(f"Travaillé aujourd'hui : {names}", size="13sp", color=theme.GOOD))
+            card.add_widget(label(tr("Travaillé aujourd'hui : {names}", names=names), size="13sp", color=theme.GOOD))
         card.add_widget(label(item.title(a.naming), size="20sp", bold=True))
         state = states.get(item.key)
         card.add_widget(label(self._describe(item, state, today), size="13sp", color=theme.MUTED))
-        card.add_widget(primary("Travailler", lambda: a.open_scale(item.key), height=dp(50),
+        card.add_widget(primary(tr("Travailler"), lambda: a.open_scale(item.key), height=dp(50),
                                 icon="play"))
         c.add_widget(card)
 
-        c.add_widget(section("Difficulté", "stats"))
+        c.add_widget(section(tr("Difficulté"), "stats"))
         seg = Segmented(options=[(i, str(i + 1)) for i in range(LEVEL_COUNT)], value=self.level)
         seg.bind(value=self._set_level)
         c.add_widget(seg)
         seen = sum(1 for i in ITEMS if i.key in states)
-        for kind, title in ((SCALE, "Gammes"), ("arpeggio", "Arpèges")):
+        for kind, title in ((SCALE, tr("Gammes")), ("arpeggio", tr("Arpèges"))):
             card = Card()
             card.add_widget(section(title, "notes"))
             for i in level_items(self.level):
                 if i.kind == kind:
                     card.add_widget(self._row(i, states.get(i.key), today))
             c.add_widget(card)
-        c.add_widget(label(f"{seen} sur {len(ITEMS)} déjà travaillés. Les gammes mineures sont "
-                           "harmoniques. Les doigtés sont les plus courants : votre professeur "
-                           "peut en préférer d'autres.", size="12sp", color=theme.MUTED))
+        c.add_widget(label(tr("{n} sur {total} déjà travaillés. Les gammes mineures sont "
+                              "harmoniques. Les doigtés sont les plus courants : votre professeur "
+                              "peut en préférer d'autres.", n=seen, total=len(ITEMS)), size="12sp", color=theme.MUTED))
 
     def _set_level(self, _w, value):
         self.level = value
@@ -82,7 +83,7 @@ class ScalesScreen(ScrollScreen):
         if state:
             parts += [f"{state['bpm']} bpm", practice.due_text(state["due"], today)]
         else:
-            parts.append("jamais travaillé")
+            parts.append(tr("jamais travaillé"))
         return " · ".join(parts)
 
     def _row(self, item, state, today):
@@ -93,7 +94,7 @@ class ScalesScreen(ScrollScreen):
         texts.add_widget(label(self._describe(item, state, today), size="12sp", color=color,
                                height=dp(20), shorten=True))
         row.add_widget(texts)
-        row.add_widget(secondary("Jouer", lambda: app().open_scale(item.key), size_hint_x=None,
+        row.add_widget(secondary(tr("Jouer"), lambda: app().open_scale(item.key), size_hint_x=None,
                                  width=dp(98), height=dp(42), pos_hint={"center_y": 0.5},
                                  icon="play"))
         return row
@@ -110,9 +111,9 @@ class ScalePlayScreen(PracticeScreen):
         self.music.bind(minimum_height=self.music.setter("height"))
         options = Card()
         self.hand_choice = Segmented(options=list(HAND_TITLES.items()), value=RIGHT)
-        self.octave_choice = Segmented(options=[(1, "1 octave"), (2, "2 octaves")], value=1)
-        self.division = Segmented(options=[(1, "1 note par temps"), (2, "2 notes par temps")], value=1)
-        self.sound = SwitchRow("Faire entendre les notes", "Pour écouter le modèle avant de jouer",
+        self.octave_choice = Segmented(options=[(1, tr("1 octave")), (2, tr("2 octaves"))], value=1)
+        self.division = Segmented(options=[(1, tr("1 note par temps")), (2, tr("2 notes par temps"))], value=1)
+        self.sound = SwitchRow(tr("Faire entendre les notes"), tr("Pour écouter le modèle avant de jouer"),
                                icon="sound")
         self.hand_choice.bind(value=self._changed)
         self.octave_choice.bind(value=self._changed)
@@ -162,7 +163,7 @@ class ScalePlayScreen(PracticeScreen):
         threading.Thread(target=app().prepare_sounds, args=(midis,), daemon=True).start()
 
     def _show_info(self):
-        self.info.text = "Les chiffres sont les doigts : 1 = pouce, 5 = petit doigt"
+        self.info.text = tr("Les chiffres sont les doigts : 1 = pouce, 5 = petit doigt")
         self.info.color = theme.MUTED
 
     def _draw_notes(self, part, current=None):
@@ -202,18 +203,19 @@ class ScalePlayScreen(PracticeScreen):
             self._draw_notes(part, index)
             if self.sound.active:
                 app().play_note(part[0][index].note.midi)
-        self.info.text = " · ".join(f"{p[0][index].note.name(app().naming)}, doigt {p[0][index].finger}"
+        self.info.text = " · ".join(tr("{note}, doigt {n}", note=p[0][index].note.name(app().naming),
+                                       n=p[0][index].finger)
                                     for p in self.parts)
 
     # ----------------------------------------------------------------- fin
     def ask_finish(self):
         self.stop_run()
-        confirm("Comment était-ce ?", f"{self.topbar.title} · {int(self.tempo.value)} bpm. Votre "
-                "réponse fixe la prochaine révision.",
+        confirm(tr("Comment était-ce ?"), (f"{self.topbar.title} · {int(self.tempo.value)} bpm. "
+                   + tr("Votre réponse fixe la prochaine révision.")),
                 [(title, lambda r=rating: self._finish(r), rating == practice.GOOD,
                   RATING_ICONS[rating])
                  for rating, title in practice.RATING_TITLES.items()]
-                + [("Continuer", None, False, "play")])
+                + [(tr("Continuer"), None, False, "play")])
 
     def _finish(self, rating):
         ScaleLog(app().storage).add(self.item.key, self.hands, self.octaves,

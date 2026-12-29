@@ -13,7 +13,9 @@ from __future__ import annotations
 import random
 from typing import Optional, Sequence
 
-from .notes import Note
+from . import i18n
+from .i18n import tr, trn
+from .notes import Note, note_name
 
 # Positions sur la portée en clé de sol (0 = 1re ligne) : fa#, do#, sol#… / sib, mib…
 SHARP_POS = (8, 5, 9, 6, 3, 7, 4)
@@ -22,12 +24,31 @@ KEY_SHIFT_BASS = -2  # même dessin, deux degrés plus bas en clé de fa
 SHARP_ORDER = (3, 0, 4, 1, 5, 2, 6)  # fa do sol ré la mi si (index dans C D E F G A B)
 FLAT_ORDER = (6, 2, 5, 1, 4, 0, 3)
 
-# Tonalités majeures (et relatives mineures) par nombre de quintes. Textes de l'interface :
-# « # » et « b », la police des textes n'ayant pas les signes ♯ et ♭.
-MAJOR = {-7: "Dob", -6: "Solb", -5: "Réb", -4: "Lab", -3: "Mib", -2: "Sib", -1: "Fa",
-         0: "Do", 1: "Sol", 2: "Ré", 3: "La", 4: "Mi", 5: "Si", 6: "Fa#", 7: "Do#"}
-MINOR = {-7: "Lab", -6: "Mib", -5: "Sib", -4: "Fa", -3: "Do", -2: "Sol", -1: "Ré",
-         0: "La", 1: "Mi", 2: "Si", 3: "Fa#", 4: "Do#", 5: "Sol#", 6: "Ré#", 7: "La#"}
+# Toniques majeures (et relatives mineures) par nombre de quintes : (lettre, altération).
+MAJOR = {f: ((4 * f) % 7, (f + 1) // 7) for f in range(-7, 8)}
+MINOR = {f: ((4 * f + 5) % 7, (f + 4) // 7) for f in range(-7, 8)}
+
+
+def tonic(fifths: int, mode: dict = MAJOR) -> str:
+    """Nom de la tonique, dans la notation choisie."""
+    return note_name(*mode[fifths], i18n.naming)
+
+
+def major_name(fifths: int) -> str:
+    return tr("{note} majeur", note=tonic(fifths))
+
+
+def minor_name(fifths: int) -> str:
+    """En allemand, une tonalité mineure s'écrit en minuscules : « a-Moll »."""
+    name = tonic(fifths, MINOR)
+    return tr("{note} mineur", note=name.lower() if i18n.language == "de" else name)
+
+
+def signs_text(fifths: int) -> str:
+    """« 2 dièses », « 1 bémol »."""
+    if fifths > 0:
+        return trn("{n} dièse", "{n} dièses", fifths)
+    return trn("{n} bémol", "{n} bémols", -fifths)
 
 
 def key_alters(fifths: int) -> dict[int, int]:
@@ -44,10 +65,7 @@ def key_alters(fifths: int) -> dict[int, int]:
 
 def key_short_name(fifths: int) -> str:
     """« Ré majeur · 2 dièses » (pour un sélecteur)."""
-    if fifths == 0:
-        return "Do majeur · sans armure"
-    n = abs(fifths)
-    return f"{MAJOR[fifths]} majeur · {n} {'dièse' if fifths > 0 else 'bémol'}{'s' if n > 1 else ''}"
+    return f"{major_name(fifths)} · {signs_text(fifths) if fifths else tr('sans armure')}"
 
 
 def signature_positions(fifths: int, clef: str) -> list[int]:

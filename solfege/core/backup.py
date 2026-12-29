@@ -24,6 +24,7 @@ import zipfile
 from contextlib import closing
 from datetime import datetime
 
+from .i18n import tr
 from .storage import Storage
 
 FORMAT = 1
@@ -82,7 +83,7 @@ def create(data_dir: str, dest: str):
                         z.write(path, name)
         os.replace(tmp, dest)
     except (OSError, sqlite3.Error, zipfile.BadZipFile) as exc:
-        raise BackupError(f"Sauvegarde impossible ({exc}).") from exc
+        raise BackupError(tr("Sauvegarde impossible ({exc}).", exc=exc)) from exc
     finally:
         _remove(snapshot)
         _remove(tmp)
@@ -117,14 +118,14 @@ def prepare_restore(data_dir: str, archive: str) -> dict:
         with zipfile.ZipFile(archive) as z:
             names = z.namelist()
             if MANIFEST not in names or DB not in names:
-                raise BackupError("Ce fichier n'est pas une sauvegarde de l'appli.")
+                raise BackupError(tr("Ce fichier n'est pas une sauvegarde de l'appli."))
             manifest = json.loads(z.read(MANIFEST))
             if manifest["format"] > FORMAT:
-                raise BackupError("Cette sauvegarde vient d'une version plus récente : "
-                                  "mettez d'abord l'appli à jour.")
+                raise BackupError(tr("Cette sauvegarde vient d'une version plus récente : "
+                                     "mettez d'abord l'appli à jour."))
             wanted = [DB] + [n for n in names if _SCORE.fullmatch(n) or _COMPOSITION.fullmatch(n)]
             if sum(z.getinfo(n).file_size for n in wanted) > MAX_BYTES:
-                raise BackupError("Cette sauvegarde est trop grosse.")
+                raise BackupError(tr("Cette sauvegarde est trop grosse."))
             for name in wanted:
                 z.extract(name, pending)
         info = _check(data_dir, pending)
@@ -136,7 +137,7 @@ def prepare_restore(data_dir: str, archive: str) -> dict:
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, NotImplementedError,
             EOFError, zipfile.BadZipFile, zipfile.zlib.error, sqlite3.Error) as exc:
         cancel_restore(data_dir)
-        raise BackupError("Ce fichier est abîmé ou n'est pas une sauvegarde de l'appli.") from exc
+        raise BackupError(tr("Ce fichier est abîmé ou n'est pas une sauvegarde de l'appli.")) from exc
 
 
 def _check(data_dir: str, pending: str) -> dict:
@@ -144,7 +145,7 @@ def _check(data_dir: str, pending: str) -> dict:
     path = os.path.join(pending, DB)
     with closing(sqlite3.connect(path)) as db:
         if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise BackupError("Cette sauvegarde est abîmée.")
+            raise BackupError(tr("Cette sauvegarde est abîmée."))
     current = os.path.join(data_dir, DB)
     secrets = []
     if os.path.exists(current):

@@ -12,9 +12,11 @@ from kivy.clock import Clock
 from kivy.logger import Logger
 from kivy.utils import platform
 
+from ..core.i18n import Table, tr
+
 IS_ANDROID = platform == "android"
 SCREEN, MIDI, MIC = "screen", "midi", "mic"
-SOURCES = {SCREEN: "Écran", MIDI: "Clavier MIDI", MIC: "Micro"}
+SOURCES = Table({SCREEN: "Écran", MIDI: "Clavier MIDI", MIC: "Micro"})
 PACKAGE = "org.solfege.pianonotes"
 
 
@@ -52,7 +54,7 @@ class NoteInput:
         if source == SCREEN:
             return
         if not IS_ANDROID:
-            say("Clavier MIDI et micro : sur le téléphone seulement.")
+            say(tr("Clavier MIDI et micro : sur le téléphone seulement."))
             self.source = SCREEN
             return
         try:
@@ -62,7 +64,7 @@ class NoteInput:
                 self._java = autoclass(f"{PACKAGE}.MidiInput")
                 activity = _activity()
                 if not self._java.available(activity):
-                    say("Ce téléphone ne gère pas le MIDI.")
+                    say(tr("Ce téléphone ne gère pas le MIDI."))
                     self.source, self._java = SCREEN, None
                     return
                 self._java.start(activity)
@@ -72,7 +74,7 @@ class NoteInput:
                 self._with_mic_permission(lambda ok: self._start_mic(ok, say))
         except Exception as exc:  # pyjnius, classe absente…
             Logger.warning(f"Entrée {source} : {exc}")
-            say("Entrée indisponible.")
+            say(tr("Entrée indisponible."))
             self.source, self._java = SCREEN, None
 
     def _with_mic_permission(self, then: Callable[[bool], None]):
@@ -91,24 +93,24 @@ class NoteInput:
         """Demande l'accès au micro (au moment du choix, pas en plein exercice).
         ``on_answer`` reçoit la réponse et le message à afficher."""
         if not IS_ANDROID:
-            on_answer(False, "Micro : sur le téléphone seulement.")
+            on_answer(False, tr("Micro : sur le téléphone seulement."))
             return
         self._with_mic_permission(lambda ok: on_answer(
-            ok, "Micro autorisé : jouez sur votre piano près du téléphone." if ok else
-            "Micro refusé : autorisez-le dans les réglages d'Android."))
+            ok, tr("Micro autorisé : jouez sur votre piano près du téléphone.") if ok else
+            tr("Micro refusé : autorisez-le dans les réglages d'Android.")))
 
     def _start_mic(self, granted: bool, say):
         if self.source != MIC or self._java is None:
             return
         if not granted:
-            say("Micro refusé : autorisez-le dans les réglages d'Android.")
+            say(tr("Micro refusé : autorisez-le dans les réglages d'Android."))
             self.source, self._java = SCREEN, None
             return
         self._open_mic()
         if self._mic_on:
-            say("Micro : jouez la note sur votre piano.")
+            say(tr("Micro : jouez la note sur votre piano."))
         else:
-            say("Micro indisponible.")
+            say(tr("Micro indisponible."))
             self.source, self._java = SCREEN, None
 
     def _open_mic(self):
@@ -119,9 +121,9 @@ class NoteInput:
     def status(self) -> str:
         if self.source == MIDI and self._java is not None:
             name = self._java.deviceName()
-            return f"Clavier MIDI : {name}" if name else "Branchez un clavier MIDI (USB)."
+            return tr("Clavier MIDI : {name}", name=name) if name else tr("Branchez un clavier MIDI (USB).")
         if self.source == MIC and self._java is not None:
-            return "Micro : jouez la note sur votre piano."
+            return tr("Micro : jouez la note sur votre piano.")
         return ""
 
     def poll(self) -> list[int]:

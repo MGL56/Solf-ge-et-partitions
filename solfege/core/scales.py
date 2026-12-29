@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Optional
 
+from . import i18n
+from .i18n import Table, tr
 from .keys import key_alters
 from .notes import BASS, TREBLE, Note
 from .practice import GOOD, due_date, next_interval
@@ -18,7 +20,7 @@ from .practice import GOOD, due_date, next_interval
 SCALE, ARPEGGIO = "scale", "arpeggio"
 MAJOR, MINOR = "major", "minor"
 RIGHT, LEFT, BOTH = "right", "left", "both"
-HAND_TITLES = {RIGHT: "Main droite", LEFT: "Main gauche", BOTH: "Ensemble"}
+HAND_TITLES = Table({RIGHT: "Main droite", LEFT: "Main gauche", BOTH: "Ensemble"})
 CLEF_OF = {RIGHT: TREBLE, LEFT: BASS}
 
 TONICS = {
@@ -88,8 +90,13 @@ class ScaleItem:
 
     def title(self, naming: str = "latin") -> str:
         tonic = Note.parse(TONICS[self.mode][self.fifths] + "4").name(naming)
-        kind = "Gamme" if self.kind == SCALE else "Arpège"
-        return f"{kind} de {tonic} {'majeur' if self.mode == MAJOR else 'mineur'}"
+        if self.mode == MAJOR:
+            return (tr("Gamme de {tonic} majeur", tonic=tonic) if self.kind == SCALE
+                    else tr("Arpège de {tonic} majeur", tonic=tonic))
+        if i18n.language == "de":  # « a-Moll »
+            tonic = tonic.lower()
+        return (tr("Gamme de {tonic} mineur", tonic=tonic) if self.kind == SCALE
+                else tr("Arpège de {tonic} mineur", tonic=tonic))
 
     def notes(self, hand: str, octaves: int = 1) -> list[ScaleNote]:
         """Notes montantes, tonique d'arrivée comprise, avec leur doigt."""
