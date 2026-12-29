@@ -47,6 +47,7 @@ theme.register_fonts()
 from solfege.ui.screens.compose import ComposeScreen, ComposeSetupScreen  # noqa: E402
 from solfege.ui.screens.daily import DailyScreen, mark_done  # noqa: E402
 from solfege.ui.screens.exercise import ExerciseScreen  # noqa: E402
+from solfege.ui.screens.exercise_options import ExerciseOptionsScreen  # noqa: E402
 from solfege.ui.screens.exercises import ExercisesScreen  # noqa: E402
 from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
@@ -130,7 +131,7 @@ class PianoNotesApp(App):
         self.sm = ScreenManager(transition=FadeTransition(duration=0.12, clearcolor=theme.PAPER))
         self.sm.bind(current=self._keep_rotation)
         screens = (HomeScreen(name="home"), ExercisesScreen(name="exercises"),
-                   SetupScreen(name="setup"),
+                   SetupScreen(name="setup"), ExerciseOptionsScreen(name="exercise_options"),
                    ExerciseScreen(name="exercise"), ResultsScreen(name="results"),
                    StatsScreen(name="stats"), PlanScreen(name="plan"),
                    SettingsScreen(name="settings"), HelpScreen(name="help"),
