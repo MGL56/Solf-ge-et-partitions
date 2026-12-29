@@ -322,29 +322,6 @@ class HandsButton(AppButton):
                        theme.with_alpha(theme.WHITE, 0.4) if on else theme.HAND_IDLE)
 
 
-class IconTile(AppButton):
-    """Bouton : une icône à deux tons au-dessus d'un mot. ``glyphs`` : aplat et trait."""
-
-    def __init__(self, glyphs, text, on_release, main=False, **kw):
-        style = (dict(bg=theme.ACCENT, fg=theme.WHITE) if main else
-                 dict(bg=theme.CARD, fg=theme.INK, border_color=theme.BORDER))
-        # La marge du haut pousse le mot sous l'icône.
-        super().__init__(text=text, font_size="12sp", padding=(0, dp(34), 0, 0),
-                         height=dp(68), **style, **kw)
-        self.glyphs = glyphs
-        self.icon_color = theme.WHITE if main else theme.ACCENT
-        self.bind(on_release=lambda *_: on_release())
-        self.bind(pos=self._draw_icon, size=self._draw_icon)
-        self._draw_icon()
-
-    def _draw_icon(self, *_):
-        self.canvas.after.clear()
-        with self.canvas.after:
-            for char, alpha in zip(self.glyphs, (0.3, 1)):
-                draw_glyph(char, self.center_x, self.center_y + dp(10), dp(30),
-                           theme.with_alpha(self.icon_color, alpha))
-
-
 class Segmented(BoxLayout):
     """Sélecteur à choix unique (ou multiple avec ``multi=True``).
 

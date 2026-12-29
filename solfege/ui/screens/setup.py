@@ -177,7 +177,7 @@ class SetupScreen(ScrollScreen):
         groups = self._ready_scores()
         if not groups:
             card.add_widget(label("Aucune partition pour l'instant. Importez-en une ou ouvrez un "
-                                  "morceau fourni depuis « Mes partitions », sur l'accueil.",
+                                  "morceau du catalogue depuis « Morceaux », sur l'accueil.",
                                   size="13sp", color=MUTED))
             return
         for title, rows in groups:

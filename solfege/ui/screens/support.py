@@ -72,7 +72,7 @@ class SupportScreen(ScrollScreen):
 
     def _replay_screens(self):
         seen_tours().replay_screens()
-        confirm("C'est prêt", "Ouvrez par exemple Exercices de solfège ou Mes partitions : les "
+        confirm("C'est prêt", "Ouvrez par exemple Exercices de solfège ou Morceaux : les "
                 "explications s'afficheront.", [("OK", None, True)])
 
     def _write(self, topic):

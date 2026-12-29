@@ -1,30 +1,36 @@
-"""Partitions de l'utilisateur (celles fournies avec l'appli sont dans catalogue.py) :
-import par un seul bouton (photo prise sur place, ou fichier PDF, photo ou MusicXML ; photos
+"""Rubrique « Morceaux » : morceaux en cours, et partitions de l'utilisateur (celles fournies avec
+l'appli sont dans catalogue.py). Import par un seul bouton (photo prise sur place, ou fichier PDF, photo ou MusicXML ; photos
 et PDF sont convertis sur le téléphone ou par un serveur), suivi des conversions, ouverture d'une partition."""
 from __future__ import annotations
 
 import os
 import shutil
+from datetime import date
 
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
-from kivy.uix.modalview import ModalView
 
 from ...core import library as lib
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
 from ...core.page_reader import DOWNLOAD_MB
+from ...core.pieces import HAND_TITLES, is_due
+from ...core.practice import due_text
 from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
 from ..widgets import (
-    BusyBar, Card, GearButton, IconTile, LevelBar, ModeIcon, PencilButton, app, ask_text, confirm,
-    secondary,
+    AppButton, BusyBar, Card, GearButton, LevelBar, ModeIcon, PencilButton, app, ask_text,
+    confirm, draw_glyph, primary,
 )
-from .base import ScrollScreen, label
-from .catalogue import LevelTag, LinkCard
+from .base import ScrollScreen, label, section
+from .catalogue import LevelTag
+from .pieces import (
+    TapCard, ask_source, chevron, choose, choose_use, open_book, plain_passage_title,
+    progress_bars, text_column,
+)
 
 STATUS_TEXT = {
     lib.UPLOADING: "Envoi au serveur…",
@@ -95,48 +101,50 @@ class ScoreCard(ButtonBehavior, Card):
         return super().on_touch_up(touch)
 
 
-class ImportChoice(ButtonBehavior, Card):
-    """Une façon d'importer : icône, titre et détail."""
+class AddButton(AppButton):
+    """« Ajouter », à droite du titre « Mes partitions »."""
 
-    def __init__(self, icon, title, detail, on_choose, **kw):
-        super().__init__(orientation="horizontal", spacing=dp(12), padding=dp(12), **kw)
-        self.on_choose = on_choose
-        self.add_widget(ModeIcon(kind=icon, pos_hint={"center_y": 0.5}))
-        texts = BoxLayout(orientation="vertical", spacing=dp(2), size_hint_y=None,
-                          pos_hint={"center_y": 0.5})
-        texts.bind(minimum_height=texts.setter("height"))
-        texts.add_widget(label(title, size="16sp", bold=True))
-        texts.add_widget(label(detail, size="13sp", color=theme.MUTED))
-        self.add_widget(texts)
+    def __init__(self, on_release, **kw):
+        super().__init__(text="Ajouter", bg=theme.ACCENT_SOFT, fg=theme.ACCENT, bold=True,
+                         font_size="14sp", size_hint=(None, None), size=(dp(112), dp(44)),
+                         padding=(dp(36), 0, dp(10), 0), **kw)
+        self.bind(on_release=lambda *_: on_release(), pos=self._draw_icon, size=self._draw_icon)
 
-    def on_press(self):
-        self.bg = theme.ACCENT_SOFT
-
-    def on_release(self):
-        self.on_choose()
-
-    def on_touch_up(self, touch):
-        self.bg = theme.CARD
-        return super().on_touch_up(touch)
+    def _draw_icon(self, *_):
+        self.canvas.after.clear()
+        with self.canvas.after:
+            for char, alpha in zip(IMPORT_ICON, (0.3, 1)):
+                draw_glyph(char, self.x + dp(22), self.center_y, dp(24),
+                           theme.with_alpha(theme.ACCENT, alpha))
 
 
 class LibraryScreen(ScrollScreen):
-    title = "Mes partitions"
+    """Morceaux : ceux que l'on apprend, les partitions importées, et l'accès au catalogue."""
+
+    title = "Morceaux"
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        gear = GearButton()
-        gear.bind(on_release=lambda *_: open_server_settings(self.refresh))
-        self.topbar.add_widget(gear)
-        self.import_tile = IconTile(IMPORT_ICON, "Ajouter une partition", self.import_score,
-                                    main=True)
-        self.set_footer(self.import_tile)
-        link = self.provided_link = BoxLayout(size_hint_y=None, padding=(dp(16), dp(4), dp(16), dp(12)))
-        link.bind(minimum_height=link.setter("height"))
-        link.add_widget(LinkCard("Morceaux à apprendre", "29 morceaux fournis avec l'appli, "
-                                 "classés par niveau", lambda: app().go("catalogue")))
-        column = self.topbar.parent
-        column.add_widget(link, index=column.children.index(self.topbar))
+        self.gear = GearButton()
+        self.gear.bind(on_release=lambda *_: self._settings())
+        self.topbar.add_widget(self.gear)
+        self.content.padding = (dp(16), dp(4), dp(16), dp(12))
+        self.add_button = AddButton(self.import_score)
+        # Toujours visible, même avec beaucoup de partitions.
+        link = self.catalogue_link = TapCard(
+            lambda: app().go("catalogue"), orientation="horizontal", padding=(dp(14), dp(12)),
+            spacing=dp(12))
+        link.add_widget(ModeIcon(kind="score", pos_hint={"center_y": 0.5}))
+        count = len(app().catalogue.pieces)
+        link.add_widget(text_column(
+            label("Catalogue", size="16sp", bold=True),
+            label(f"{count} morceaux fournis, classés par niveau", size="13sp",
+                  color=theme.MUTED)))
+        link.add_widget(chevron())
+        self.footer.padding = (dp(16), dp(8), dp(16), dp(12))
+        self.footer.add_widget(link)
+        link.bind(height=lambda _w, h: setattr(self.footer, "height", h + dp(20)))
+        self._tour = {}
 
     def on_pre_enter(self, *_):
         self.refresh()
@@ -145,30 +153,94 @@ class LibraryScreen(ScrollScreen):
         a = app()
         c = self.content
         c.clear_widgets()
-        rows, _provided = a.library.split_scores()
-        if not rows:
+        self._tour = {"import": self.add_button, "catalogue": self.catalogue_link,
+                      "settings": self.gear}
+        book = open_book()
+        pieces = book.pieces()
+        if pieces:
+            self._fill_current(book, pieces)
+
+        head = BoxLayout(size_hint_y=None, height=dp(44))
+        title = section("Mes partitions")
+        title.height, title.valign = dp(44), "middle"
+        head.add_widget(title)
+        if self.add_button.parent:
+            self.add_button.parent.remove_widget(self.add_button)
+        head.add_widget(self.add_button)
+        c.add_widget(head)
+        mine = a.library.split_scores()[0]
+        learning = {p["score_id"] for p in pieces}
+        rows = [r for r in mine if r["id"] not in learning]
+        if not mine:
             c.add_widget(label(
                 "Aucune partition importée pour l'instant. Photographiez une partition imprimée "
                 "(pas manuscrite) ou importez-la en PDF : elle est convertie en partition "
-                "que vous pouvez écouter ici. " + (
+                "que vous pouvez écouter et apprendre ici. " + (
                     "Tout se passe sur le téléphone, sans connexion après le premier scan."
                     if a.reads_on_phone() else
                     "Cette conversion demande un serveur, à régler avec l'engrenage, en haut à "
                     "droite. Un fichier MusicXML s'importe et s'écoute sans serveur."),
                 size="14sp", color=theme.MUTED))
+        elif not rows:
+            c.add_widget(label("Toutes vos partitions sont en cours d'apprentissage.",
+                               size="14sp", color=theme.MUTED))
         for row in rows:
-            c.add_widget(ScoreCard(row, self._open, self._rename))
+            card = ScoreCard(row, self._open, self._rename)
+            self._tour.setdefault("first", card)
+            c.add_widget(card)
+
+    def _fill_current(self, book, pieces):
+        """Morceaux commencés ; celui à travailler maintenant vient en premier."""
+        today = date.today()
+        chosen = book.next(today)
+        if chosen:
+            pieces = sorted(pieces, key=lambda p: p["score_id"] != chosen["score_id"])
+        self.content.add_widget(section("En cours"))
+        for piece in pieces:
+            now = chosen if chosen and chosen["score_id"] == piece["score_id"] else None
+            card = self._piece_card(piece, book.tracks(piece["score_id"]), now, today)
+            self._tour.setdefault("piece", card)
+            self.content.add_widget(card)
+
+    def _piece_card(self, piece, tracks, now, today):
+        """Avancement d'un morceau. ``now`` : passage à travailler, lancé par « Continuer »."""
+        a = app()
+        score_id = piece["score_id"]
+        card = TapCard(lambda: choose_use(piece["title"], lambda: score_id))
+        texts = [label(piece["title"], size="16sp", bold=True)]
+        due = sum(1 for t in tracks if is_due(t, today))
+        if now:
+            texts.append(label(f"{HAND_TITLES[now['hand']]} · {due_text(now['due'], today)}",
+                               size="13sp", bold=True, color=theme.ACCENT))
+        elif due:
+            texts.append(label(f"{due} à revoir", size="13sp", bold=True, color=theme.ACCENT))
+        head = BoxLayout(size_hint_y=None, spacing=dp(8))
+        head.bind(minimum_height=head.setter("height"))
+        head.add_widget(text_column(*texts))
+        head.add_widget(chevron())
+        card.add_widget(head)
+        card.add_widget(progress_bars(tracks, piece["target_bpm"]))
+        if now:
+            verb = "Continuer" if now["due"] else "Commencer"
+            card.add_widget(primary(
+                f"{verb} : {plain_passage_title(now, a.load_score(score_id))}",
+                lambda: a.open_passage(now["id"], now["hand"]), height=dp(48), shorten=True))
+        return card
+
+    def _settings(self):
+        choose("Réglages des morceaux", [
+            ("piano", "Écouter mon piano", "Au micro ou par un câble MIDI", ask_source),
+            ("score", "Lecture des partitions", "Conversion des photos et des PDF",
+             lambda: open_server_settings(self.refresh)),
+        ])
 
     def tour_targets(self):
-        cards = [w for w in reversed(self.content.children) if isinstance(w, ScoreCard)]
-        return {"provided": self.provided_link.children, "import": self.import_tile,
-                "first": cards[:1]}
+        return self._tour
 
     # ------------------------------------------------------------ actions
     def _open(self, row):
-        a = app()
         if row["status"] == lib.READY:
-            a.open_score(row["id"])
+            choose_use(row["title"], lambda: row["id"])
         elif row["status"] == lib.FAILED:
             confirm(row["title"], row.get("error") or "La conversion a échoué.", [
                 ("Réessayer", lambda: self._retry(row), True),
@@ -205,23 +277,11 @@ class LibraryScreen(ScrollScreen):
         if not files.can_scan():
             self.import_file()
             return
-        view = ModalView(size_hint=(0.88, None), overlay_color=(0, 0, 0, 0.45),
-                         background_color=(0, 0, 0, 0))
-        card = Card()
-        card.bind(height=lambda _w, h: setattr(view, "height", h))
-        card.add_widget(label("Ajouter une partition", size="18sp", bold=True))
-
-        def choose(start):
-            view.dismiss()
-            start()
-
-        card.add_widget(ImportChoice("photo", "Prendre une photo", "Une partition imprimée, "
-                                     "page par page", lambda: choose(self.import_scan)))
-        card.add_widget(ImportChoice("file", "Choisir un fichier", "PDF, photo ou MusicXML",
-                                     lambda: choose(self.import_file)))
-        card.add_widget(secondary("Annuler", view.dismiss))
-        view.add_widget(card)
-        view.open()
+        choose("Ajouter une partition", [
+            ("photo", "Prendre une photo", "Une partition imprimée, page par page",
+             self.import_scan),
+            ("file", "Choisir un fichier", "PDF, photo ou MusicXML", self.import_file),
+        ])
 
     def _when_ready(self, start, cancel=lambda: None):
         """Appelle ``start`` si une conversion est possible, sinon ``cancel``. Sur le téléphone,

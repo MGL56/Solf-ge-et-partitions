@@ -1,5 +1,5 @@
 """Fenêtre des réglages de la lecture des photos et PDF (ouverte par l'engrenage
-de l'écran « Mes partitions »)."""
+de l'écran « Morceaux »)."""
 import threading
 
 from kivy.clock import Clock

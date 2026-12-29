@@ -29,7 +29,6 @@ from ...core.audio_sync import parse_mpos
 from ...core.exercise import COUNT, ExerciseConfig
 from ...core.musicxml import ScoreError
 from ...core.notes import NAMINGS
-from ...core.pieces import Notebook
 from ...core.playback import build_timeline
 from ...core.score_drill import extract
 from ...core.score_edit import ScoreEditor
@@ -42,7 +41,7 @@ from ..widgets import (
     primary, secondary,
 )
 from .base import fmt_clock
-from .pieces import ask_split
+from .pieces import learn
 
 ALTERS = {-2: "bb", -1: "b", 0: "", 1: "#", 2: "##"}  # la police n'a pas les signes ♯ et ♭
 ZOOMS = (0.75, 0.9, 1.0, 1.2, 1.45, 1.75)
@@ -549,7 +548,7 @@ class ScoreScreen(Screen):
             return
         if not a.omr_configured():
             self._show_message(f"Tempo {self.player.audio_tempo} : configurez le serveur "
-                               "(engrenage de l'écran « Mes partitions ») pour changer de tempo.")
+                               "(engrenage de l'écran « Morceaux ») pour changer de tempo.")
             return
         if self.row.get("audio_status") == lib.FAILED and self.row.get("audio_tempo") == wanted:
             self._audio_failed(versions)
@@ -809,7 +808,7 @@ class ScoreScreen(Screen):
                                                  audio_mime), False))
         actions.insert(0, ("S'entraîner à lire ses notes", self._drill, True))
         if self.score is not None:
-            actions.insert(1, ("Apprendre ce morceau", self._notebook, False))
+            actions.insert(1, ("Apprendre ce morceau", lambda: learn(self.row["id"]), False))
             actions.insert(2, ("Faire une copie", self._duplicate, False))
             if a.library.is_edited(self.row["id"]):
                 actions.append(("Revenir à la version d'origine", self._restore, False))
@@ -818,18 +817,6 @@ class ScoreScreen(Screen):
         actions.append(("Fermer", None, False))
         confirm(self.row["title"], "Les exports s'ouvrent dans un logiciel de partition sur "
                 "ordinateur.", actions)
-
-    def _notebook(self):
-        """Ouvre le carnet du morceau, en le créant au besoin."""
-        score_id = self.row["id"]
-
-        def show():
-            app().open_notebook(score_id)
-
-        if Notebook(app().storage).piece(score_id):
-            show()
-        else:
-            ask_split(score_id, show)
 
     def _drill(self):
         """Exercice de lecture sur les notes de cette partition."""
@@ -884,7 +871,7 @@ class ScoreScreen(Screen):
         text = f"« {row['title']} » sera retirée de ce téléphone."
         if (row["origin"] or "").startswith(lib.PIECE):
             text = ("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
-                    "« Morceaux à apprendre ».")
+                    "le catalogue.")
         confirm("Supprimer la partition ?", text,
                 [("Supprimer", do, True), ("Annuler", None, False)])
 

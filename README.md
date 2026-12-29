@@ -19,13 +19,13 @@ notes téléchargé au premier scan (156 Mo). Un serveur de conversion reste pos
 </p>
 <p align="center">
   <img src="docs/presentation/ecran16.png" width="30%" alt="Théorie : les leçons acquises et la prochaine à suivre">
-  <img src="docs/presentation/ecran12.png" width="30%" alt="Morceaux à apprendre, classés par niveau">
-  <img src="docs/presentation/ecran10.png" width="30%" alt="Mes partitions : partitions importées et boutons d'import">
+  <img src="docs/presentation/ecran12.png" width="30%" alt="Catalogue : morceaux livrés avec l'appli, classés par niveau">
+  <img src="docs/presentation/ecran10.png" width="30%" alt="Morceaux : le morceau en cours, les partitions importées et le catalogue">
 </p>
 
 ## Fonctionnalités
 
-L'accueil propose quatre rubriques : **Mes partitions**, **Apprendre un morceau**, **Exercices de
+L'accueil propose trois rubriques : **Morceaux** (à écouter ou à apprendre), **Exercices de
 solfège** et **Théorie** (un cours pas à pas, depuis zéro).
 Au-dessus : **Mon parcours** (la prochaine étape en solfège et au piano), l'objectif et la séance
 du jour, les notes à renforcer (exercice ciblé de 2 minutes) et la notion du jour (prochaine leçon
@@ -88,6 +88,10 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
+- **Morceaux** : une seule rubrique pour les morceaux en cours, avec leur avancement et un bouton
+  « Continuer » sur celui à travailler, les partitions importées (« Ajouter »), et le catalogue
+  des morceaux fournis. En touchant un morceau, on choisit « Écouter » ou « Apprendre ».
+  L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
 - **Apprendre un morceau** : une partition est découpée en passages (modifiables),
   travaillés en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,
   par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
@@ -95,7 +99,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   compte à rebours (3, 2, 1, Go !), puis une barre avance sur l'extrait gravé au tempo choisi ; « Écouter » joue
   seulement les mesures affichées.
   Pendant que la barre avance, le piano est écouté, au micro ou en MIDI (au choix avec
-  l'engrenage de la liste des morceaux) : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
+  l'engrenage de « Morceaux ») : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
   bilan à la fin. Au micro, les accords sont reconnus parmi les notes attendues, et le
   métronome se tait après le compte à rebours. Une fois le passage joué, le bouton devient une
   flèche en boucle pour le rejouer.
@@ -168,12 +172,12 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   Export `.mscz`, MusicXML ou audio `.ogg` vers le stockage du téléphone.
 
   Une partition d'exemple (`assets/examples/partition_piano/` : MusicXML, `.mscz` et audio
-  déjà rendus) est installée au premier lancement, dans « Morceaux à apprendre » : elle s'écoute
+  déjà rendus) est installée au premier lancement, dans le catalogue : elle s'écoute
   sans serveur.
-- **Morceaux à apprendre** (en haut de « Mes partitions ») : 29 morceaux libres de droits, livrés
+- **Catalogue** (en bas de « Morceaux ») : 29 morceaux libres de droits, livrés
   avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ils
-  ne se mélangent pas avec les partitions importées : « Apprendre un morceau » et la lecture
-  des notes d'un morceau les proposent dans une rubrique à part. Une copie faite par
+  ne se mélangent pas avec les partitions importées. Un morceau du catalogue que l'on apprend
+  s'affiche dans « En cours ». Une copie faite par
   l'utilisateur va dans « Mes partitions ». L'écran « Sources et droits » donne l'origine de
   chacun. Les nuances, les ornements et les doigtés ne sont pas affichés.
 - **Théorie** : 18 leçons courtes en 5 chapitres (clavier et portée, rythme, tonalités,
@@ -309,7 +313,7 @@ ordinateur, le serveur de conversion peut tourner en local :
 ```bash
 cd omr_server && docker build -t omr-server .
 docker run --rm -p 127.0.0.1:8000:8000 -e OMR_TOKEN=$(openssl rand -hex 16) omr-server
-# Dans l'appli, engrenage de l'écran « Mes partitions » : adresse http://127.0.0.1:8000, jeton ci-dessus
+# Dans l'appli, engrenage de l'écran « Morceaux », Lecture des partitions : adresse http://127.0.0.1:8000, jeton ci-dessus
 ```
 
 ## Tester sur le téléphone sans compiler
@@ -399,7 +403,7 @@ Police Bravura © Steinberg Media Technologies GmbH, SIL Open Font License 1.1
 (`assets/fonts/OFL.txt`). Exemple de partition rendu avec la banque de sons
 MuseScore_General © S. Christian Collins, licence MIT.
 
-Morceaux à apprendre (`assets/catalogue/`) : 24 pièces du projet
+Catalogue de morceaux (`assets/catalogue/`) : 24 pièces du projet
 [Mutopia](https://www.mutopiaproject.org/), dont les fichiers sont dans le domaine public (CC0),
 converties en MusicXML par `tools/ly2xml.py` ; `catalogue.json` donne pour chacune la page
 d'origine, l'édition et la personne qui l'a recopiée. Les 5 airs du niveau 1 sont arrangés pour

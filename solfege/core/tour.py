@@ -32,12 +32,9 @@ TOURS = {
         Step("suggestions", "Des idées pour maintenant",
              "L'appli propose ici des notes à revoir, choisies selon vos réponses, et la prochaine "
              "leçon de théorie."),
-        Step("library", "Mes partitions",
-             "Prenez une partition en photo ou importez un fichier : l'appli l'affiche et vous "
-             "la joue. Des morceaux prêts à jouer sont aussi fournis."),
-        Step("pieces", "Apprendre un morceau",
-             "Le morceau est découpé en courts passages, à travailler une main après l'autre. "
-             "L'appli retient où vous en êtes."),
+        Step("library", "Morceaux",
+             "Un morceau s'écoute ou s'apprend, par courts passages, une main après l'autre. "
+             "Choisissez-le dans le catalogue, ou importez votre partition."),
         Step("exercises", "Exercices de solfège",
              "Lire les notes, frapper un rythme, reconnaître à l'oreille : tous les exercices, "
              "à lancer quand vous voulez."),
@@ -76,14 +73,20 @@ TOURS = {
              "ou par un câble USB s'il est numérique."),
     ),
     "library": (
-        Step("provided", "Des morceaux prêts à jouer",
-             "Ils sont fournis avec l'appli et classés du plus facile au plus difficile."),
+        Step("piece", "Reprendre un morceau",
+             "« Continuer » lance le passage à travailler maintenant. Les barres montrent où vous "
+             "en êtes : une par main, puis une pour les deux ensemble."),
         Step("import", "Ajouter vos partitions",
              "Prenez une photo, ou choisissez un fichier : PDF, photo ou MusicXML. Pour une "
              "photo, prenez une partition imprimée, bien à plat et bien éclairée."),
-        Step("first", "Ouvrir ou renommer",
-             "Touchez une partition pour la voir et l'écouter. Le crayon change son nom. Son "
-             "niveau est estimé d'après ses notes."),
+        Step("first", "Écouter ou apprendre",
+             "Touchez une partition pour choisir. Le crayon change son nom. Son niveau est estimé "
+             "d'après ses notes."),
+        Step("catalogue", "Des morceaux prêts à jouer",
+             "Ils sont fournis avec l'appli et classés du plus facile au plus difficile."),
+        Step("settings", "L'appli vous écoute",
+             "L'engrenage règle l'écoute de votre piano (au micro, par câble ou sans écoute) et la "
+             "lecture des photos."),
     ),
     "score": (
         Step("page", "La partition",
@@ -96,19 +99,6 @@ TOURS = {
         Step("menu", "Aller plus loin",
              "Ce menu sert à apprendre le morceau, à s'entraîner à lire ses notes, ou à exporter "
              "la partition."),
-    ),
-    "pieces": (
-        Step("resume", "Reprendre",
-             "Le passage à travailler maintenant. L'appli le choisit pour que vous le revoyiez "
-             "au bon moment."),
-        Step("piece", "Votre avancement",
-             "Une barre par main, puis une pour les deux ensemble. Touchez le morceau pour voir "
-             "ses passages."),
-        Step("choose", "Choisir un morceau",
-             "Touchez un titre, puis choisissez la longueur des passages. Quatre mesures, c'est "
-             "bien pour commencer."),
-        Step("listen", "L'appli vous écoute",
-             "L'engrenage règle l'écoute de votre piano : au micro, par câble, ou sans écoute."),
     ),
     "notebook": (
         Step("hands", "Une main après l'autre",

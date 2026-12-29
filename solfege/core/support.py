@@ -54,8 +54,8 @@ FAQ = (
         "Réglages. Dans les exercices, le son se coupe exprès quand vous répondez au micro ou "
         "avec un clavier MIDI."),
     Faq("Comment ajouter une partition ?",
-        "Dans Mes partitions. « Morceaux à apprendre » propose des morceaux prêts à jouer, et un "
-        "fichier MusicXML s'ouvre directement. Une partition imprimée se photographie ou "
+        "Dans Morceaux, touchez « Ajouter ». Le catalogue propose aussi des morceaux prêts à "
+        "jouer. Un fichier MusicXML s'ouvre directement. Une partition imprimée se photographie ou "
         "s'importe en PDF : l'appli la lit, après un téléchargement au premier scan."),
     Faq("Comment garder mes progrès en changeant de téléphone ?",
         "Dans Réglages, « Données », enregistrez une sauvegarde, puis restaurez ce fichier sur "

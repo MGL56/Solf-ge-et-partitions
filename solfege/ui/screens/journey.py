@@ -82,7 +82,7 @@ def launch(kind, params, goal="", minutes=0):
     elif kind == PASSAGE:
         return a.open_passage(params["passage"], params["hand"], minutes, params.get("bpm"))
     elif open_book().pieces() and params["level"] <= 1:
-        a.go("pieces")
+        a.go("library")
     else:
         a.go("catalogue")
     return True
