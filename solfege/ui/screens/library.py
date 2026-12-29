@@ -7,6 +7,8 @@ import os
 import shutil
 from datetime import date
 
+from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -22,8 +24,8 @@ from ...platform import files
 from .. import theme
 from ..server_dialog import open_server_settings
 from ..widgets import (
-    BusyBar, Card, GearButton, LevelBar, ModeIcon, PencilButton, app, ask_text,
-    confirm, primary,
+    BusyBar, Card, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
+    ask_text, confirm, primary,
 )
 from .base import ScrollScreen, label, section
 from .catalogue import LevelTag
@@ -44,10 +46,11 @@ class ScoreCard(ButtonBehavior, Card):
         self.row = row
         self.on_open = on_open
         self.spacing = dp(4)
-        head = BoxLayout(size_hint_y=None, height=dp(24))
-        head.add_widget(label(row["title"], size="16sp", bold=True, height=dp(24),
-                              shorten=True, shorten_from="right"))
-        pencil = PencilButton(color=theme.MUTED)
+        head = self.head = BoxLayout(size_hint_y=None, height=dp(24))
+        self.name = label(row["title"], size="16sp", bold=True, height=dp(24),
+                          shorten=True, shorten_from="right")
+        head.add_widget(self.name)
+        pencil = self.pencil = PencilButton(color=theme.MUTED)
         pencil.bind(on_release=lambda *_: on_rename(row))
         head.add_widget(pencil)
         head.add_widget(Label(text="\u203A", color=theme.FAINT, font_size="24sp",
@@ -87,6 +90,15 @@ class ScoreCard(ButtonBehavior, Card):
             part = app().library.fractions.get(row["id"])
             self.add_widget(BusyBar(height=dp(6)) if part is None
                             else LevelBar(value=part, height=dp(6)))
+
+    def edit_name(self, on_done):
+        """Remplace le nom par un champ de saisie, que l'écran retire en refaisant la liste."""
+        field = NameField(self.row["title"], on_done, pos_hint={"center_y": 0.5})
+        self.head.remove_widget(self.name)
+        self.head.add_widget(field, index=len(self.head.children))
+        self.head.height = field.height
+        self.pencil.active = True
+        return field
 
     def on_press(self):
         self.bg = theme.ACCENT_SOFT
@@ -135,14 +147,23 @@ class LibraryScreen(ScrollScreen):
         self.footer.add_widget(row)
         row.bind(height=lambda _w, h: setattr(self.footer, "height", h + dp(20)))
         self._tour = {}
+        self._cards = {}
+        self._field = None  # nom en cours de saisie
 
     def on_pre_enter(self, *_):
         self.refresh()
 
+    def on_pre_leave(self, *_):
+        if self._field:
+            self._field.finish()
+
     def refresh(self):
+        if self._field:  # la liste sera refaite à la fin de la saisie
+            return
         a = app()
         c = self.content
         c.clear_widgets()
+        self._cards = {}
         self._tour = {"import": self.add_button, "catalogue": self.catalogue_link,
                       "settings": self.gear}
         book = open_book()
@@ -169,6 +190,7 @@ class LibraryScreen(ScrollScreen):
                                size="14sp", color=theme.MUTED))
         for row in rows:
             card = ScoreCard(row, self._open, self._rename)
+            self._cards[row["id"]] = card
             self._tour.setdefault("first", card)
             c.add_widget(card)
 
@@ -393,10 +415,31 @@ class LibraryScreen(ScrollScreen):
         self.refresh()
 
     def _rename(self, row):
+        """Le nom se change dans la carte, remontée si le clavier du téléphone risque de la cacher."""
+        card = self._cards.get(row["id"])
+        if card is None or self._field:
+            return
+        c, scroll = self.content, self.scroll
+        padding, scroll_y = list(c.padding), scroll.scroll_y
+
         def done(title):
-            app().library.rename(row["id"], title)
+            self._field = None
+            if title:
+                app().library.rename(row["id"], title)
+            c.padding = padding
+            scroll.scroll_y = scroll_y
             self.refresh()
-        ask_text("Renommer la partition", None, row["title"], done)
+
+        def lift(*_):
+            if self._field:
+                hidden = c.height - scroll.height
+                top = card.top + dp(8) - c.y
+                scroll.scroll_y = min(1, max(0, (top - scroll.height) / hidden))
+
+        self._field = card.edit_name(done)
+        if card.to_window(0, card.y)[1] < Window.height * 0.55:
+            c.padding = (*padding[:3], scroll.height)  # de quoi remonter même la dernière carte
+            Clock.schedule_once(lift, 0.05)
 
     def _import_musicxml(self, path, name):
         a = app()
