@@ -1,18 +1,25 @@
-"""Configuration d'un exercice : clés, étendue et paramètres propres au mode."""
+"""Configuration d'un exercice : l'essentiel d'abord, le reste dans « Paramètres avancés ».
+
+L'essentiel : la clé, l'étendue et le réglage propre au mode (durée, nombre de notes, tempo).
+"""
+from kivy.clock import Clock
 from kivy.metrics import dp
 
 from ...core.exercise import (
     CHORDS, COUNT, EAR, INTERVALS, MODE_TITLES, NOTES, READ, SCROLL, SCROLL_MAX_NPM, SCROLL_MIN_NPM,
-    SCROLL_NPM_STEP, TEMPO, TIMED, WRITE, ExerciseConfig,
+    SCROLL_NPM_STEP, TEMPO, TIMED, WRITE, ExerciseConfig, changed_options,
 )
 from ...core.keys import MINOR, key_short_name
 from ...core.library import READY
 from ...core.score_drill import ORDER_TITLES, available_orders, extract
 from ...core.notes import BASS, TREBLE, note_range, position_range, staff_position
+from ...platform.note_input import SCREEN
 from ..staff import StaffItem, StaffView
 from .. import theme
-from ..answer_input import InputChoice
-from ..widgets import Card, RotateButton, Segmented, Stepper, SwitchRow, app, primary, secondary
+from ..answer_input import TITLES as INPUT_TITLES, InputChoice
+from ..widgets import (
+    Card, FoldRow, RotateButton, Segmented, Stepper, SwitchRow, app, primary, secondary,
+)
 from .base import ScrollScreen, label, section
 
 CLEF_OPTIONS = [("treble", "Sol"), ("bass", "Fa"), ("both", "Les deux")]
@@ -38,6 +45,8 @@ ORDER_HELP = {0: "Les notes du morceau dans le désordre, les plus fréquentes p
               1: "La ligne du haut de la portée de sol, dans l'ordre, comme un déchiffrage.",
               2: "La ligne du bas de la portée de fa, dans l'ordre, comme un déchiffrage."}
 MIN_DRILL_NOTES = 4
+ADVANCED_HELP = {READ: "Répondre au piano, partition, accords, armure…",
+                 WRITE: "Notes par page, points faibles…"}
 MUTED = theme.MUTED
 
 
@@ -58,11 +67,13 @@ class SetupScreen(ScrollScreen):
         self.config = ExerciseConfig.from_dict(stored) if stored else ExerciseConfig(mode=mode)
         self.config.mode = mode
         self.config.task = task
+        self.advanced = False  # paramètres avancés : repliés à chaque ouverture
         self._drills = {}  # score_id → ScoreDrill (None : illisible)
         if task != READ or not self._drill(self.config.score_id):
             self.config.score_id = 0  # partition supprimée entre-temps, ou écriture
         self.source = "score" if self.config.score_id else "random"
         self.build()
+        self.scroll.scroll_y = 1
 
     def on_pre_enter(self, *_):
         # Retour d'un exercice où le tempo a été changé.
@@ -107,8 +118,72 @@ class SetupScreen(ScrollScreen):
     def build(self):
         c = self.content
         c.clear_widgets()
-        cfg = self.config
+        self.preview = None
+        if self.source == "score":  # clé, étendue, armure : celles du morceau
+            self._build_score_name(c)
+        else:
+            self._build_range(c)
+        self._build_mode_card(c)
+        self.fold = FoldRow("Paramètres avancés", "" if self.advanced else self._summary(),
+                            opened=self.advanced, on_toggle=self._toggle_advanced)
+        c.add_widget(self.fold)
+        if self.advanced:
+            self._build_advanced(c)
 
+    def _rebuild(self):
+        """Refait l'écran en laissant la ligne « Paramètres avancés » à la même place."""
+        scroll = self.scroll
+        above = self.content.top - self.fold.top
+        offset = (1 - scroll.scroll_y) * max(0, self.content.height - scroll.height) - above
+        self.build()
+
+        def restore(*_):
+            hidden = self.content.height - scroll.height
+            top = max(0, offset + self.content.top - self.fold.top)
+            scroll.scroll_y = 1 - min(1, top / hidden) if hidden > 0 else 1
+        # Après la mise en page : les textes donnent leur hauteur à l'image suivante.
+        Clock.schedule_once(restore, 0)
+        Clock.schedule_once(lambda *_: Clock.schedule_once(restore, 0), 0)
+
+    def _toggle_advanced(self):
+        self.advanced = not self.advanced
+        self._rebuild()
+
+    def _summary(self):
+        """Réglages avancés déjà changés, sinon ce qu'on y trouve."""
+        changed = changed_options(self.config)
+        source = app().settings_get("input", SCREEN)
+        if self.task == READ and source != SCREEN:
+            changed.insert(0, INPUT_TITLES[source])
+        return " · ".join(changed) or ADVANCED_HELP[self.task]
+
+    def _build_score_name(self, c):
+        row = app().library.get(self.config.score_id) if self.config.score_id else None
+        card = Card()
+        card.add_widget(section("Notes de la partition"))
+        card.add_widget(label(row["title"] if row else "Aucune partition choisie", bold=True))
+        c.add_widget(card)
+
+    def _build_range(self, c):
+        cfg = self.config
+        card = Card()
+        card.add_widget(section("Clé"))
+        clef_value = "both" if len(cfg.clefs) == 2 else cfg.clefs[0]
+        card.add_widget(self._segmented(CLEF_OPTIONS, clef_value, self._set_clef))
+        card.add_widget(section("Étendue"))
+        card.add_widget(self._segmented(OCTAVE_OPTIONS, cfg.octaves, self._set_octaves))
+        self.preview = StaffView(size_hint_y=None, height=dp(150), min_width_spaces=10, max_space=dp(11))
+        if self.task == READ:
+            self.preview.key_fifths = cfg.key
+        self.preview.bind(size=lambda *_: self._refresh_preview())
+        card.add_widget(self.preview)
+        self.range_label = label("", size="13sp", color=theme.MUTED, halign="center")
+        card.add_widget(self.range_label)
+        c.add_widget(card)
+        self._refresh_preview()
+
+    def _build_advanced(self, c):
+        cfg = self.config
         if self.task == READ:
             card = Card()
             card.add_widget(section("Répondre avec"))
@@ -121,62 +196,46 @@ class SetupScreen(ScrollScreen):
             if self.source == "score":
                 self._build_score_choice(card)
             c.add_widget(card)
+            if self.source != "score":
+                self._build_reading(c)
+        self._build_details(c)
 
-        if self.source == "score":  # clé, étendue, armure : celles du morceau
-            self._build_mode_card(c)
-            self.preview = None
-            return
-
+    def _build_reading(self, c):
+        """Contenu, dièses et bémols : en lecture seulement."""
+        cfg = self.config
         card = Card()
-        card.add_widget(section("Clé"))
-        clef_value = "both" if len(cfg.clefs) == 2 else cfg.clefs[0]
-        card.add_widget(self._segmented(CLEF_OPTIONS, clef_value, self._set_clef))
-        card.add_widget(section("Étendue"))
-        card.add_widget(self._segmented(OCTAVE_OPTIONS, cfg.octaves, self._set_octaves))
-        self.preview = StaffView(size_hint_y=None, height=dp(150), min_width_spaces=10, max_space=dp(11))
-        self.preview.bind(size=lambda *_: self._refresh_preview())
-        card.add_widget(self.preview)
-        self.range_label = label("", size="13sp", color=theme.MUTED, halign="center")
-        card.add_widget(self.range_label)
+        card.add_widget(section("À lire"))
+        card.add_widget(self._segmented(CONTENT_OPTIONS, cfg.content, self._set_content))
+        card.add_widget(label(CONTENT_HELP[cfg.content], size="12sp", color=theme.MUTED))
+        if cfg.content == EAR:
+            ref = SwitchRow("Note de référence", "Le Do4 est joué avant chaque note",
+                            active=cfg.reference)
+            ref.bind(active=lambda _w, v: setattr(cfg, "reference", v))
+            card.add_widget(ref)
+        if cfg.content == NOTES:
+            melodic = SwitchRow("Groupes de notes", "Chaque note suit la précédente de près, "
+                                "comme une mélodie", active=cfg.melodic)
+            melodic.bind(active=lambda _w, v: setattr(cfg, "melodic", v))
+            card.add_widget(melodic)
         c.add_widget(card)
 
-        if self.task == READ:  # contenu, dièses et bémols : en lecture seulement
-            card = Card()
-            card.add_widget(section("À lire"))
-            card.add_widget(self._segmented(CONTENT_OPTIONS, cfg.content, self._set_content))
-            card.add_widget(label(CONTENT_HELP[cfg.content], size="12sp", color=theme.MUTED))
-            if cfg.content == EAR:
-                ref = SwitchRow("Note de référence", "Le Do4 est joué avant chaque note",
-                                active=cfg.reference)
-                ref.bind(active=lambda _w, v: setattr(cfg, "reference", v))
-                card.add_widget(ref)
-            if cfg.content == NOTES:
-                melodic = SwitchRow("Groupes de notes", "Chaque note suit la précédente de près, "
-                                    "comme une mélodie", active=cfg.melodic)
-                melodic.bind(active=lambda _w, v: setattr(cfg, "melodic", v))
-                card.add_widget(melodic)
-            c.add_widget(card)
-
-            card = Card()
-            card.add_widget(section("Armure"))
-            key = Stepper(value=cfg.key, minimum=-7, maximum=7, step=1,
-                          fmt=lambda v: key_short_name(int(v)))
-            key.bind(value=lambda _w, v: self._set_key(int(v)))
-            card.add_widget(key)
-            self.key_label = label("", size="13sp", color=theme.MUTED, halign="center")
-            card.add_widget(self.key_label)
-            if cfg.content in (NOTES, EAR):  # intervalles et accords : l'armure seulement
-                card.add_widget(section("Altérations accidentelles"))
-                card.add_widget(self._segmented(ACCIDENTAL_RATES, cfg.accidentals,
-                                                lambda v: setattr(cfg, "accidentals", v)))
-                card.add_widget(label("Une altération vaut pour toute la page (une mesure). Les "
-                                      "touches noires du clavier servent aux dièses et aux bémols.",
-                                      size="12sp", color=theme.MUTED))
-            c.add_widget(card)
-            self._set_key(cfg.key)
-
-        self._build_mode_card(c)
-        self._refresh_preview()
+        card = Card()
+        card.add_widget(section("Armure"))
+        key = Stepper(value=cfg.key, minimum=-7, maximum=7, step=1,
+                      fmt=lambda v: key_short_name(int(v)))
+        key.bind(value=lambda _w, v: self._set_key(int(v)))
+        card.add_widget(key)
+        self.key_label = label("", size="13sp", color=theme.MUTED, halign="center")
+        card.add_widget(self.key_label)
+        if cfg.content in (NOTES, EAR):  # intervalles et accords : l'armure seulement
+            card.add_widget(section("Altérations accidentelles"))
+            card.add_widget(self._segmented(ACCIDENTAL_RATES, cfg.accidentals,
+                                            lambda v: setattr(cfg, "accidentals", v)))
+            card.add_widget(label("Une altération vaut pour toute la page (une mesure). Les "
+                                  "touches noires du clavier servent aux dièses et aux bémols.",
+                                  size="12sp", color=theme.MUTED))
+        c.add_widget(card)
+        self._set_key(cfg.key)
 
     def _build_score_choice(self, card):
         cfg = self.config
@@ -230,28 +289,26 @@ class SetupScreen(ScrollScreen):
                     if self._drill(sid):
                         self.config.score_id = sid
                         break
-            self.build()
+            self._rebuild()
 
     def _set_score(self, score_id):
         if score_id != self.config.score_id:
             self.config.score_id = score_id
             self.config.score_order = 0
-            self.build()
+            self._rebuild()
 
     def _set_order(self, value):
         self.config.score_order = value
         self.order_label.text = ORDER_HELP[value]
 
     def _build_mode_card(self, c):
+        """Le réglage principal de l'exercice."""
         cfg = self.config
         card = Card()
         m = self.mode
         if m in (TIMED, SCROLL):
             card.add_widget(section("Durée"))
             card.add_widget(self._segmented(DURATIONS, cfg.duration_s, lambda v: setattr(cfg, "duration_s", v)))
-        if m in (TIMED, COUNT, TEMPO):
-            card.add_widget(section("Notes par page"))
-            card.add_widget(self._segmented(PAGE_SIZES, cfg.page_size, lambda v: setattr(cfg, "page_size", v)))
         if m == COUNT:
             card.add_widget(section("Nombre de notes à trouver"))
             card.add_widget(self._segmented(COUNTS, cfg.note_count, lambda v: setattr(cfg, "note_count", v)))
@@ -268,6 +325,21 @@ class SetupScreen(ScrollScreen):
             st = Stepper(value=cfg.bpm, minimum=30, maximum=200, step=5, fmt=lambda v: f"{int(v)} bpm")
             st.bind(value=lambda _w, v: setattr(cfg, "bpm", int(v)))
             card.add_widget(st)
+            best = app().storage.best_score(TEMPO, task=self.task)
+            if best is not None:
+                card.add_widget(label(f"Record actuel : {best} notes", size="13sp",
+                                      color=theme.MUTED, halign="center"))
+        c.add_widget(card)
+
+    def _build_details(self, c):
+        """Déroulement de l'exercice : page, vies, points faibles…"""
+        cfg = self.config
+        card = Card()
+        m = self.mode
+        if m in (TIMED, COUNT, TEMPO):
+            card.add_widget(section("Notes par page"))
+            card.add_widget(self._segmented(PAGE_SIZES, cfg.page_size, lambda v: setattr(cfg, "page_size", v)))
+        if m == TEMPO:
             card.add_widget(section("Temps pour chaque note"))
             card.add_widget(self._segmented(BEATS, cfg.beats_per_note, lambda v: setattr(cfg, "beats_per_note", v)))
             card.add_widget(section("Nombre de vies"))
@@ -289,13 +361,8 @@ class SetupScreen(ScrollScreen):
                                  active=cfg.adaptive)
             adaptive.bind(active=lambda _w, v: setattr(cfg, "adaptive", v))
             card.add_widget(adaptive)
-        c.add_widget(card)
-
-        if m == TEMPO:
-            best = app().storage.best_score(TEMPO, task=self.task)
-            if best is not None:
-                c.add_widget(label(f"Record actuel : {best} notes", size="13sp",
-                                   color=theme.MUTED, halign="center"))
+        if card.children:
+            c.add_widget(card)
 
     def _set_clef(self, value):
         self.config.clefs = (TREBLE, BASS) if value == "both" else (value,)
@@ -304,7 +371,7 @@ class SetupScreen(ScrollScreen):
     def _set_content(self, value):
         if value != self.config.content:
             self.config.content = value
-            self.build()
+            self._rebuild()
 
     def _set_key(self, value):
         self.config.key = value
