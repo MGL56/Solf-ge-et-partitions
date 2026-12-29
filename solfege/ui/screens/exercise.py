@@ -752,8 +752,8 @@ class ExerciseScreen(Screen):
 
     @staticmethod
     def _score_text(found, errors):
-        good = "[color=2E8B57]" + str(found) + " juste" + ("s" if found > 1 else "") + "[/color]"
-        bad = "[color=C8463C]" + str(errors) + " erreur" + ("s" if errors > 1 else "") + "[/color]"
+        good = f"[color={theme.markup(theme.GOOD)}]" + str(found) + " juste" + ("s" if found > 1 else "") + "[/color]"
+        bad = f"[color={theme.markup(theme.BAD)}]" + str(errors) + " erreur" + ("s" if errors > 1 else "") + "[/color]"
         return f"{good}\n{bad}"
 
     def _item(self, q, x, alpha=1.0, accidental=None):

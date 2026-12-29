@@ -192,6 +192,8 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   fichier `.zip`, et le restaurer sur un autre téléphone. Une copie est aussi confiée à la
   sauvegarde Google du téléphone (limitée à 25 Mo : seul ce fichier y est inclus) et reprise à
   la réinstallation. Le jeton du serveur, les sons, les PDF et les photos n'y sont pas.
+- **Mode sombre** (Réglages > Apparence) : fond presque noir et boutons ambre, partitions comprises.
+  Le changement redémarre l'appli, car les couleurs sont lues au démarrage (`solfege/ui/theme.py`).
 - **Rapport d'erreur** : après un arrêt inattendu, l'appli propose de l'envoyer à l'ouverture
   suivante ; rien ne part sans l'accord de l'utilisateur.
 - **Visite guidée** : au premier lancement, chaque partie de l'accueil est éclairée tour à tour et

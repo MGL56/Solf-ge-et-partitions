@@ -30,7 +30,7 @@ STATUS_STYLE = {
     planning.EXTRA: (theme.GOOD_SOFT, theme.GOOD),
     planning.PARTIAL: (theme.with_alpha(theme.WARN, 0.25), theme.WARN),
     planning.MISSED: (theme.BAD_SOFT, theme.BAD),
-    planning.PENDING: (theme.CARD, theme.ACCENT),
+    planning.PENDING: (theme.CARD, theme.BLUE),
     planning.REST: (theme.PAPER, theme.BORDER),
 }
 
@@ -326,7 +326,7 @@ class HomeScreen(Screen):
             b.text = part_label(session, part)
             quiet = beginner or daily.next_step(session, part) is None
             b.bg, b.fg, b.border_color = ((theme.CARD, theme.INK, theme.BORDER) if quiet else
-                                          (theme.ACCENT, theme.WHITE, (0, 0, 0, 0)))
+                                          (theme.ACCENT, theme.ON_ACCENT, (0, 0, 0, 0)))
         today = date.today()
         plan = a.plan
         done = minutes.get(today.isoformat(), 0.0)

@@ -34,10 +34,10 @@ def _staff(mode, pairs, naming, height, highlight=None, scroll_width=None):
         items = []
         for i, (clef, note) in enumerate(pairs):
             special = highlight is not None and note == highlight
-            color = theme.ACCENT if special else theme.INK
+            color = theme.BLUE if special else theme.INK
             items.append(StaffItem(clef, staff_position(note, clef), sv.slot_x(i, len(pairs)),
                                    color=color, label=note.label(naming),
-                                   label_color=theme.ACCENT if special else theme.MUTED))
+                                   label_color=theme.BLUE if special else theme.MUTED))
         sv.items = items
 
     sv.bind(size=fill)

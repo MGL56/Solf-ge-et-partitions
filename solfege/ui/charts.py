@@ -102,7 +102,7 @@ class _Chart(Widget):
         ty = min(y + dp(12), self.top - h)
         Color(*theme.INK)
         RoundedRectangle(pos=(tx, ty), size=(w, h), radius=[dp(6)])
-        Color(1, 1, 1, 1)
+        Color(*theme.CARD)
         Rectangle(texture=tex, pos=(tx + dp(7), ty + dp(4)), size=tex.size)
 
     def _draw_empty(self):

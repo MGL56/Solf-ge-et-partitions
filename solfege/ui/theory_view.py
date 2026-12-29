@@ -172,7 +172,7 @@ class LessonKeyboard(PianoKeyboard):
                 tex = self._label_cache[cache]
                 Color(*(theme.ACCENT if on else theme.ACCENT_SOFT))
                 RoundedRectangle(pos=(cx - w / 2, y), size=(w, h), radius=[min(w, h) / 2])
-                Color(*(theme.WHITE if on else theme.ACCENT))
+                Color(*(theme.ON_ACCENT if on else theme.ACCENT))
                 Rectangle(texture=tex, size=tex.size,
                           pos=(cx - tex.width / 2, y + (h - tex.height) / 2))
 

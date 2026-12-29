@@ -39,7 +39,7 @@ class LessonBadge(Widget):
             Color(*(theme.GOOD if self.done else theme.OCHRE_SOFT))
             Ellipse(pos=self.pos, size=self.size)
             if self.done:
-                Color(*theme.WHITE)
+                Color(*theme.ON_ACCENT)
                 Line(points=[cx - dp(7), cy, cx - dp(2), cy - dp(5), cx + dp(7), cy + dp(6)],
                      width=dp(1.3), joint="round", cap="round")
             else:
@@ -224,9 +224,9 @@ class QuizScreen(SoundScreen):
         ok = i == q.answer
         for k, b in enumerate(self.buttons):
             if k == q.answer:
-                b.bg, b.fg, b.border_color = theme.GOOD, theme.WHITE, (0, 0, 0, 0)
+                b.bg, b.fg, b.border_color = theme.GOOD, theme.ON_ACCENT, (0, 0, 0, 0)
             elif k == i:
-                b.bg, b.fg, b.border_color = theme.BAD, theme.WHITE, (0, 0, 0, 0)
+                b.bg, b.fg, b.border_color = theme.BAD, theme.ON_ACCENT, (0, 0, 0, 0)
         self._feedback(ok)
 
     def _answer_key(self, step, alter):

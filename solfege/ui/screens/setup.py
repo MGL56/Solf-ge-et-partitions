@@ -38,7 +38,7 @@ ORDER_HELP = {0: "Les notes du morceau dans le désordre, les plus fréquentes p
               1: "La ligne du haut de la portée de sol, dans l'ordre, comme un déchiffrage.",
               2: "La ligne du bas de la portée de fa, dans l'ordre, comme un déchiffrage."}
 MIN_DRILL_NOTES = 4
-MUTED = (0.43, 0.42, 0.41, 1)
+MUTED = theme.MUTED
 
 
 class SetupScreen(ScrollScreen):
@@ -130,7 +130,7 @@ class SetupScreen(ScrollScreen):
         self.preview = StaffView(size_hint_y=None, height=dp(150), min_width_spaces=10, max_space=dp(11))
         self.preview.bind(size=lambda *_: self._refresh_preview())
         card.add_widget(self.preview)
-        self.range_label = label("", size="13sp", color=(0.43, 0.42, 0.41, 1), halign="center")
+        self.range_label = label("", size="13sp", color=theme.MUTED, halign="center")
         card.add_widget(self.range_label)
         c.add_widget(card)
 
@@ -138,7 +138,7 @@ class SetupScreen(ScrollScreen):
             card = Card()
             card.add_widget(section("À lire"))
             card.add_widget(self._segmented(CONTENT_OPTIONS, cfg.content, self._set_content))
-            card.add_widget(label(CONTENT_HELP[cfg.content], size="12sp", color=(0.43, 0.42, 0.41, 1)))
+            card.add_widget(label(CONTENT_HELP[cfg.content], size="12sp", color=theme.MUTED))
             if cfg.content == EAR:
                 ref = SwitchRow("Note de référence", "Le Do4 est joué avant chaque note",
                                 active=cfg.reference)
@@ -157,7 +157,7 @@ class SetupScreen(ScrollScreen):
                           fmt=lambda v: key_short_name(int(v)))
             key.bind(value=lambda _w, v: self._set_key(int(v)))
             card.add_widget(key)
-            self.key_label = label("", size="13sp", color=(0.43, 0.42, 0.41, 1), halign="center")
+            self.key_label = label("", size="13sp", color=theme.MUTED, halign="center")
             card.add_widget(self.key_label)
             if cfg.content in (NOTES, EAR):  # intervalles et accords : l'armure seulement
                 card.add_widget(section("Altérations accidentelles"))
@@ -165,7 +165,7 @@ class SetupScreen(ScrollScreen):
                                                 lambda v: setattr(cfg, "accidentals", v)))
                 card.add_widget(label("Une altération vaut pour toute la page (une mesure). Les "
                                       "touches noires du clavier servent aux dièses et aux bémols.",
-                                      size="12sp", color=(0.43, 0.42, 0.41, 1)))
+                                      size="12sp", color=theme.MUTED))
             c.add_widget(card)
             self._set_key(cfg.key)
 
@@ -270,8 +270,8 @@ class SetupScreen(ScrollScreen):
             card.add_widget(label(
                 "Hauteur exacte exigée (ex. Sol4)." if exact else
                 "Toute hauteur acceptée (Sol sur n'importe quelle octave).",
-                size="13sp", color=(0.43, 0.42, 0.41, 1)))
-            card.add_widget(label("Modifiable dans Réglages.", size="12sp", color=(0.43, 0.42, 0.41, 1)))
+                size="13sp", color=theme.MUTED))
+            card.add_widget(label("Modifiable dans Réglages.", size="12sp", color=theme.MUTED))
         if self.source != "score":  # un morceau : ses propres notes, pas les points faibles
             adaptive = SwitchRow("Insister sur mes points faibles",
                                  "Les notes souvent ratées reviennent plus souvent",
@@ -284,7 +284,7 @@ class SetupScreen(ScrollScreen):
             best = app().storage.best_score(TEMPO, task=self.task)
             if best is not None:
                 c.add_widget(label(f"Record actuel : {best} notes", size="13sp",
-                                   color=(0.43, 0.42, 0.41, 1), halign="center"))
+                                   color=theme.MUTED, halign="center"))
 
     def _set_clef(self, value):
         self.config.clefs = (TREBLE, BASS) if value == "both" else (value,)

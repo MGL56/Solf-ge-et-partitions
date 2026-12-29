@@ -123,7 +123,7 @@ class Card(BoxLayout):
 
 class AppButton(ButtonBehavior, Label):
     bg = ColorProperty(theme.ACCENT)
-    fg = ColorProperty(theme.WHITE)
+    fg = ColorProperty(theme.ON_ACCENT)
     border_color = ColorProperty((0, 0, 0, 0))
     radius = NumericProperty(dp(12))
     _shade = ColorProperty(theme.ACCENT)
@@ -343,7 +343,7 @@ class Segmented(BoxLayout):
         for b in self._buttons:
             on = b.value in self.values if self.multi else b.value == self.value
             b.bg = theme.ACCENT if on else theme.CARD
-            b.fg = theme.WHITE if on else theme.INK
+            b.fg = theme.ON_ACCENT if on else theme.INK
             b.border_color = (0, 0, 0, 0) if on else theme.BORDER
 
 
@@ -806,7 +806,7 @@ class PencilButton(ButtonBehavior, Widget):
             if self.active or self.state == "down":
                 Color(*(theme.ACCENT if self.active else theme.with_alpha(theme.INK, 0.08)))
                 Ellipse(pos=(cx - dp(18), cy - dp(18)), size=(dp(36), dp(36)))
-            Color(*(theme.WHITE if self.active else self.color))
+            Color(*(theme.ON_ACCENT if self.active else self.color))
             draw_pencil(Line, cx, cy)
 
 

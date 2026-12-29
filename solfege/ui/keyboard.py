@@ -93,7 +93,7 @@ class PianoKeyboard(Widget):
         gap = dp(2.5)
         r = dp(7)
         with self.canvas:
-            Color(*theme.INK)
+            Color(*theme.KEY)
             RoundedRectangle(pos=(self.x, self.y), size=self.size, radius=[dp(4), dp(4), dp(10), dp(10)])
             for i in range(self.white_count):
                 step = self.first_step + i
@@ -106,11 +106,11 @@ class PianoKeyboard(Widget):
                 if text:
                     tex = self._label(text)
                     flashed = (step, 0) in self._flash
-                    Color(*(theme.WHITE if flashed else theme.MUTED))
+                    Color(*(theme.ON_ACCENT if flashed else theme.KEY_LABEL))
                     Rectangle(texture=tex, pos=(x + (kw - gap - tex.width) / 2, self.y + dp(12)),
                               size=tex.size)
             for step, bx, by, bw, bh in self._black_rects():
-                Color(*self._flash.get((step, 1), theme.INK))
+                Color(*self._flash.get((step, 1), theme.KEY))
                 RoundedRectangle(pos=(bx, by), size=(bw, bh), radius=[0, 0, dp(5), dp(5)])
                 Color(1, 1, 1, 0.12)
                 Rectangle(pos=(bx + bw * 0.15, by + dp(6)), size=(bw * 0.7, dp(3)))

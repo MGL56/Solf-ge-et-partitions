@@ -57,7 +57,7 @@ def mastery_colors(m, fresh):
     if is_mastered(m):
         return theme.GOOD
     if fresh:
-        return theme.ACCENT
+        return theme.BLUE
     if m is None:
         return theme.FAINT
     return theme.WARN if m.error_rate <= 0.4 else theme.BAD
@@ -159,7 +159,7 @@ class PathScreen(ScrollScreen):
         hs.add_widget(sv)
         card.add_widget(hs)
         card.add_widget(DotRow(height=dp(30), dot_size=dp(12), dots=[
-            (theme.ACCENT, theme.ACCENT, "nouvelle"), (theme.GOOD, theme.GOOD, "maîtrisée"),
+            (theme.BLUE, theme.BLUE, "nouvelle"), (theme.GOOD, theme.GOOD, "maîtrisée"),
             (theme.WARN, theme.WARN, "presque"), (theme.BAD, theme.BAD, "à revoir"),
         ]))
         progress = level_progress(track, index, mastery)
