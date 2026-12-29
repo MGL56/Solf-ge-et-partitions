@@ -1241,7 +1241,7 @@ MODE_ICONS = {
     "scales": ("\ue298", "\ue299", theme.PLUM, theme.PLUM_SOFT),  # main : les doigtés
     "book": ("\ue0e6", "\ue0e7", theme.OCHRE, theme.OCHRE_SOFT),  # livre ouvert
     "score": ("\ue6aa", "\ue6ab", theme.PLUM, theme.PLUM_SOFT),  # partition
-    "stats": ("\ue150", "\ue151", theme.BLUE, theme.BLUE_SOFT),  # histogramme
+    "stats": ("\ue156", "\ue157", theme.BLUE, theme.BLUE_SOFT),  # courbe qui monte
     "plan": ("\ue006", "\ue007", theme.PLUM, theme.PLUM_SOFT),  # réveil
     "settings": ("\ue272", "\ue273", theme.OCHRE, theme.OCHRE_SOFT),  # engrenage
     "help": ("\ue63a", "\ue63b", theme.BLUE, theme.BLUE_SOFT),  # bouée
