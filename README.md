@@ -171,7 +171,7 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   clé, nuances, soufflets, accents), et un curseur suit la musique pendant la lecture. Le son est
   fabriqué sur le téléphone, sans connexion, avec des notes de piano embarquées, plus ou moins
   fort selon les nuances et les accents (sans pédale). Sur une photo ou un PDF, les mots
-  (« cresc. », « dim. ») ne sont pas lus. Si le serveur est configuré, il rend aussi l'audio
+  (« cresc. », « dim. ») ne sont pas lus. Si le serveur est choisi pour les lire, il rend aussi l'audio
   avec MuseScore, utilisé dès qu'il est prêt. Changer le tempo agit tout de suite, même en cours de
   lecture : le son est étiré sur l'appareil, sans changer la hauteur des notes, pendant qu'une
   version exacte se prépare, utilisée à la pause suivante. Les 6 derniers tempos
