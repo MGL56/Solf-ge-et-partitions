@@ -146,3 +146,69 @@ class PianoKeyboard(Widget):
         index = min(self.white_count - 1, max(0, int((touch.x - self.x) / self._key_width())))
         self.dispatch("on_key", self.first_step + index, 0)
         return True
+
+
+class PianoOverview(Widget):
+    """Piano entier en miniature : la partie que montre le clavier y est encadrée. Toucher ou
+    glisser la déplace, d'octave en octave."""
+
+    LOW, HIGH = 5, 56  # la0 … do8
+    first_step = NumericProperty(28)
+    white_count = NumericProperty(8)
+
+    __events__ = ("on_move",)
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self._trigger = Clock.create_trigger(self._draw, -1)
+        self.bind(pos=self._trigger, size=self._trigger, first_step=self._trigger,
+                  white_count=self._trigger)
+
+    def on_move(self, first_step):
+        """``first_step`` : do à placer à gauche du clavier."""
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        kw = self.width / (self.HIGH - self.LOW + 1)
+        shown = range(int(self.first_step), int(self.first_step + self.white_count))
+        frame = dp(2.5)
+        y, h = self.y + frame, self.height - 2 * frame
+        left = self.x + (shown[0] - self.LOW) * kw
+        with self.canvas:
+            Color(*theme.ACCENT)
+            RoundedRectangle(pos=(left - frame, self.y), radius=[dp(4)],
+                             size=(kw * len(shown) + 2 * frame, self.height))
+            for step in range(self.LOW, self.HIGH + 1):
+                Color(*(theme.WHITE if step in shown else theme.GREY_SOFT))
+                Rectangle(pos=(self.x + (step - self.LOW) * kw + 0.5, y), size=(kw - 1, h))
+            for step in range(self.LOW, self.HIGH):
+                if step % 7 in BLACK_AFTER:
+                    Color(*(theme.KEY if step in shown and step + 1 in shown else theme.FAINT))
+                    Rectangle(pos=(self.x + (step - self.LOW + 0.7) * kw, y + h * 0.42),
+                              size=(kw * 0.6, h * 0.58))
+
+    def _move(self, touch):
+        step = self.LOW + (touch.x - self.x) / self.width * (self.HIGH - self.LOW + 1)
+        first = 7 * round((step - self.white_count / 2) / 7)
+        first = max(7, min(self.HIGH + 1 - self.white_count, first))
+        if first != self.first_step:
+            self.dispatch("on_move", first)
+
+    def on_touch_down(self, touch):
+        if self.disabled or not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
+        touch.grab(self)
+        self._move(touch)
+        return True
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is not self:
+            return super().on_touch_move(touch)
+        self._move(touch)
+        return True
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is not self:
+            return super().on_touch_up(touch)
+        touch.ungrab(self)
+        return True

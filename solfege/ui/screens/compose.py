@@ -27,7 +27,7 @@ from ...core.notes import NAMINGS
 from ...core.pieces import Notebook, hand_measures
 from ...core.playback import build_timeline
 from .. import theme
-from ..keyboard import PianoKeyboard
+from ..keyboard import PianoKeyboard, PianoOverview
 from ..score_view import ScoreView
 from ..widgets import Segmented, Stepper, TopBar, app, confirm, primary, secondary
 from .base import ScrollScreen, section
@@ -219,7 +219,8 @@ class ComposeScreen(Screen):
             base: IconButton(icon, lambda base=base: self._change("set_base", base), height=ROW)
             for base, icon in LENGTH_ICONS}
         text = dict(height=ROW, font_size="13sp")
-        self.dot_button = secondary("pointée", lambda: self._change("toggle_dot"), **text)
+        self.dot_button = secondary("pointée", lambda: self._change("toggle_dot"),
+                                    size_hint_x=1.25, **text)
         self.rest_button = IconButton("rest", lambda: self._change("rest"), height=ROW)
         self.chord_button = secondary("Accord", self._toggle_chord, **text)
         self.spell_button = secondary("# / b", self._respell, **text)
@@ -227,32 +228,37 @@ class ComposeScreen(Screen):
         self.lengths = [*self.length_buttons.values(), self.dot_button]
         self.actions = [self.rest_button, self.chord_button, self.spell_button, self.erase_button]
 
-        arrow = dict(height=ROW, size_hint_x=None, width=dp(52), font_size="24sp")
-        self.lower = secondary("\u2039", lambda: self._shift(-7), **arrow)
-        self.higher = secondary("\u203A", lambda: self._shift(7), **arrow)
+        side = dict(height=dp(36), size_hint_x=None, width=dp(78), font_size="13sp")
+        self.lower = secondary("\u2039 Grave", lambda: self._shift(-7), **side)
+        self.higher = secondary("Aigu \u203A", lambda: self._shift(7), **side)
+        self.overview = PianoOverview(size_hint_y=None, height=dp(36))
+        self.overview.bind(on_move=lambda _w, first: self._show_from(first))
         self.hands = Segmented(options=[(LEFT, "Main gauche"), (RIGHT, "Main droite")],
                                value=RIGHT, height=ROW)
         self.hands.bind(value=self._on_hand)
         self.one_hand = Label(text="Main droite", color=theme.MUTED, font_size="14sp")
 
     def _layout(self):
-        """En portrait, une ligne par groupe de boutons ; en paysage, deux lignes en tout."""
+        """En portrait, une ligne par groupe de boutons ; en paysage, deux lignes en tout
+        (le piano miniature y suffit, sans « Grave » ni « Aigu »)."""
         wide = Window.width > Window.height
-        for w in (*self.lengths, *self.actions, self.lower, self.higher, self.hands,
-                  self.one_hand, self.info, self.info_row):
+        for w in (*self.lengths, *self.actions, self.lower, self.higher, self.overview,
+                  self.hands, self.one_hand, self.info, self.info_row):
             if w.parent:
                 w.parent.remove_widget(w)
         self.panel.clear_widgets()
         two = self.composer is None or self.composer.comp.hands == 2
-        place = [self.lower, self.hands if two else self.one_hand, self.higher]
-        groups = ([[self.info_row, *place], self.lengths + self.actions] if wide else
-                  [[self.info_row], self.lengths, self.actions, place])
+        hands = self.hands if two else self.one_hand
+        octaves = [self.lower, self.overview, self.higher]
+        self.info_row.size_hint_x = 1.5 if wide else 1
+        groups = ([[self.info_row, hands, self.overview], self.lengths + self.actions] if wide
+                  else [[self.info_row], self.lengths, self.actions, *([[hands]] if two else []), octaves])
         for widgets in groups:
             row = BoxLayout(size_hint_y=None, height=ROW, spacing=dp(6))
             for w in widgets:
                 row.add_widget(w)
-            if widgets == [self.info_row]:
-                row.height = self.info_row.height
+            if widgets in ([self.info_row], octaves):
+                row.height = dp(36)
             self.panel.add_widget(row)
         self.keyboard.height = min(dp(160), Window.height * (0.27 if wide else 0.19))
         self.keyboard.white_count = 15 if wide else 8
@@ -355,7 +361,7 @@ class ComposeScreen(Screen):
             self.end_button.text = "Fini"
         elif c.current:
             names = " ".join(self._name(n) for n in c.current.notes) or "Silence"
-            text = f"{names} : à remplacer au clavier"
+            text = f"{names} : à remplacer"
             buttons = [self.before_button, self.end_button]
             self.end_button.text = "Fini"
         elif c.insert_at is not None:
@@ -398,12 +404,15 @@ class ComposeScreen(Screen):
         """Octave affichée, sans dépasser le dernier do du piano."""
         highest = composer.MAX_STEP - self.keyboard.white_count + 1
         first = min(self._first[self.composer.hand], highest)
-        self.keyboard.first_step = first
+        self.keyboard.first_step = self.overview.first_step = first
+        self.overview.white_count = self.keyboard.white_count
         self._enable(self.lower, first > 7)
         self._enable(self.higher, first < highest)
 
     def _shift(self, steps):
-        first = self.keyboard.first_step + steps
+        self._show_from(self.keyboard.first_step + steps)
+
+    def _show_from(self, first):
         self._first[self.composer.hand] = int(max(7, min(49, first)))
         self._show_keys()
         self._load_sounds()
