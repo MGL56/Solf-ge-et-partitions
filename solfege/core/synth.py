@@ -16,11 +16,13 @@ import struct
 import wave
 
 RATE = 22050
+COUNTDOWN_LEVEL = 0.45  # plus discret que les notes et le métronome (0.8)
 
 
-def _write(path: str, samples: list[float]):
+def _write(path: str, samples: list[float], level: float = 0.8):
+    """``level`` : amplitude de la crête, entre 0 et 1."""
     peak = max(1e-9, max(abs(s) for s in samples))
-    scale = 0.8 * 32767 / peak
+    scale = level * 32767 / peak
     frames = b"".join(struct.pack("<h", int(s * scale)) for s in samples)
     tmp = path + ".tmp"
     with wave.open(tmp, "wb") as w:
@@ -66,12 +68,23 @@ def click_samples(accent: bool = False) -> list[float]:
     return [math.sin(2 * math.pi * freq * i / RATE) * math.exp(-90 * i / RATE) for i in range(n)]
 
 
-def countdown_samples(duration: float = 0.16) -> list[float]:
-    """Bip rond du compte à rebours, distinct du clic sec du métronome. Sa hauteur est entre
-    deux notes (la5 et la#5) : le micro ne doit pas le prendre pour le piano."""
+def countdown_samples(duration: float = 0.32) -> list[float]:
+    """Petite lame de bois (marimba) du compte à rebours : douce, distincte du clic sec du
+    métronome. Sa hauteur est entre deux notes (la4 et la#4) : le micro ne doit pas la prendre
+    pour le piano."""
+    freq = 440.0 * 2 ** (0.5 / 12)
     n = int(RATE * duration)
-    return [math.sin(2 * math.pi * 906 * i / RATE) * min(1.0, i / (RATE * 0.005))
-            * min(1.0, (n - i) / (RATE * 0.06)) for i in range(n)]
+    # (rang, force, décroissance) : le partiel 4 donne le bois, il s'éteint tout de suite.
+    partials = [(1, 1.0, 14.0), (4, 0.16, 55.0)]
+    out = []
+    for i in range(n):
+        t = i / RATE
+        s = sum(a * math.exp(-decay * t) * math.sin(2 * math.pi * freq * k * t)
+                for k, a, decay in partials)
+        # Attaque arrondie : une montée trop raide claque dans le haut-parleur du téléphone.
+        attack = 0.5 - 0.5 * math.cos(math.pi * min(1.0, t / 0.008))
+        out.append(s * attack * min(1.0, (n - i) / (RATE * 0.05)))
+    return out
 
 
 class SoundCache:
@@ -82,14 +95,14 @@ class SoundCache:
         self.bundled = bundled
         os.makedirs(folder, exist_ok=True)
 
-    def _get(self, name: str, make) -> str:
+    def _get(self, name: str, make, level: float = 0.8) -> str:
         if self.bundled:
             packaged = os.path.join(self.bundled, name)
             if os.path.exists(packaged):
                 return packaged
         path = os.path.join(self.folder, name)
         if not os.path.exists(path):
-            _write(path, make())
+            _write(path, make(), level)
         return path
 
     def note(self, midi: int) -> str:
@@ -102,4 +115,4 @@ class SoundCache:
         return self._get(f"click_{int(accent)}.wav", lambda: click_samples(accent))
 
     def countdown(self) -> str:
-        return self._get("countdown.wav", countdown_samples)
+        return self._get("countdown.wav", countdown_samples, COUNTDOWN_LEVEL)

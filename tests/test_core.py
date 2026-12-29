@@ -395,6 +395,23 @@ def test_sound_cache_prefers_bundled(tmp_path):
     assert generated.startswith(str(tmp_path / "cache")) and (tmp_path / "cache" / "note_61.wav").exists()
 
 
+def test_bundled_countdown_is_soft():
+    import os
+    import struct
+    import wave
+
+    folder = os.path.join(os.path.dirname(__file__), "..", "assets", "sounds")
+
+    def samples(name):
+        with wave.open(os.path.join(folder, name)) as w:
+            return struct.unpack(f"<{w.getnframes()}h", w.readframes(w.getnframes()))
+
+    count = samples("countdown.wav")
+    peak = max(map(abs, count))
+    assert peak < 0.6 * max(map(abs, samples("click_0.wav")))  # plus discret que le métronome
+    assert max(map(abs, count[-200:])) < 0.02 * peak  # s'éteint sans coupure
+
+
 def test_bundled_sounds_cover_all_notes():
     import os
     from solfege.core.notes import CLEFS, note_range
