@@ -7,7 +7,7 @@ fichiers: solfege/ui/widgets.py solfege/ui/screens/plan.py solfege/core/planning
 maj: 2026-12-29 12:25
 ---
 
-# 078 · Planning : choisir l'heure du rappel avec des molettes
+# 079 · Planning : choisir l'heure du rappel avec des molettes
 
 **Fait** · évolution · mis à jour le 2026-12-29 12:25
 
