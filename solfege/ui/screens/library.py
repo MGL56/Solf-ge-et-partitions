@@ -18,10 +18,12 @@ from ...core import library as lib
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
 from ...core.page_reader import DOWNLOAD_MB
+from ...core.page_stack import PageStack
 from ...core.pieces import is_due
 from ...core.practice import due_text
 from ...platform import files
 from .. import theme
+from ..pages_dialog import PagesDialog
 from ..server_dialog import open_server_settings
 from ..widgets import (
     NAME_HINT, BusyBar, Card, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
@@ -307,9 +309,10 @@ class LibraryScreen(ScrollScreen):
         choices = [("write", "Écrire une partition", "Note par note, avec un clavier de piano",
                     app().new_composition)]
         if files.can_scan():
-            choices.append(("photo", "Prendre une photo", "Une partition imprimée, page par page",
+            choices.append(("photo", "Prendre une photo", "Une ou plusieurs pages d'une partition imprimée",
                             self.import_scan))
-        choices.append(("file", "Choisir un fichier", "PDF, photo ou MusicXML", self.import_file))
+        choices.append(("file", "Choisir un fichier", "PDF, MusicXML, une ou plusieurs photos",
+                        self.import_file))
         choose("Ajouter une partition", choices)
 
     def _when_ready(self, start, cancel=lambda: None):
@@ -413,14 +416,44 @@ class LibraryScreen(ScrollScreen):
             if message:
                 confirm("Import impossible", message, [("OK", None, True)])
             return
+        stack = PageStack(os.path.join(app().data_dir, "import_pages"))
+        try:
+            extra = stack.add(paths)
+        except (OmrError, OSError) as exc:
+            confirm("Import impossible", str(exc), [("OK", None, True)])
+            return
+        finally:
+            self._clean()
+
+        def add(paths, message, then):
+            """Suite d'un ajout ; sans photo ni message, il a été annulé."""
+            if paths:
+                then(paths)
+                self._clean()
+            elif message:
+                confirm("Ajout impossible", message, [("OK", None, True)])
+
+        def pick(then):
+            files.pick_import(self._import_dir(), lambda p, _name, m: add(p, m, then))
+
+        def shoot(then):
+            files.scan(self._import_dir(), lambda p, m: add(p, m, then))
+
+        PagesDialog(stack, pick, shoot if files.can_scan() else None,
+                    lambda pages: self._name_photos(pages, stack.clear), stack.clear).open()
+        if extra:
+            confirm("Trop de pages", f"Seules les {len(stack.pages)} premières photos sont "
+                    "gardées.", [("OK", None, True)])
+
+    def _name_photos(self, paths, clean):
         pages = f"{len(paths)} page{'s' if len(paths) > 1 else ''}"
         ask_text("Nom de la partition", f"{pages} à convertir.", "",
-                 lambda title: self._import_photos(paths, title), ok_label="Convertir",
+                 lambda title: self._import_photos(paths, title, clean), ok_label="Convertir",
                  cancel_label="Annuler l'import",
-                 on_cancel=self._clean, hint=NAME_HINT,
+                 on_cancel=clean, hint=NAME_HINT,
                  missing="Donnez un nom à la partition.")
 
-    def _import_photos(self, paths, title):
+    def _import_photos(self, paths, title, clean):
         a = app()
         try:
             score_id = a.library.add_photos(paths, title)
@@ -428,7 +461,7 @@ class LibraryScreen(ScrollScreen):
             confirm("Import impossible", str(exc), [("OK", None, True)])
             return
         finally:
-            self._clean()
+            clean()
         a.start_conversion(score_id)
         self.refresh()
 
