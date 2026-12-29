@@ -9,6 +9,7 @@ from kivy.uix.label import Label
 
 from ...core.catalogue import LEVELS
 from ...core.difficulty import NAMES
+from ...core.i18n import tr, trn
 from ...core.library import EXAMPLE
 from ...core.musicxml import ScoreError
 from .. import theme
@@ -76,7 +77,7 @@ class CatalogueScreen(ScrollScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.set_footer(secondary("Sources et droits", lambda: app().go("catalogue_sources"),
+        self.set_footer(secondary(tr("Sources et droits"), lambda: app().go("catalogue_sources"),
                                   height=dp(48), icon="info"))
 
     def on_pre_enter(self, *_):
@@ -90,22 +91,23 @@ class CatalogueScreen(ScrollScreen):
             head.add_widget(LevelTag(level, LEVELS[level]))
             c.add_widget(head)
             for piece in pieces:
-                detail = f"{piece['composer']} · {piece['measures']} mesures"
+                detail = (tr(piece["composer"]) + " · "
+                          + trn("{n} mesure", "{n} mesures", piece["measures"]))
                 score_id = opened.get(piece["id"])
                 if score_id is not None and score_id not in learning:
-                    detail += "\nDéjà ouvert"
+                    detail += "\n" + tr("Déjà ouvert")
                 c.add_widget(LinkCard(
-                    piece["title"], detail,
-                    lambda p=piece: choose_use(p["title"], lambda: self._find(p)),
-                    note="En cours" if score_id in learning else None))
+                    tr(piece["title"]), detail,
+                    lambda p=piece: choose_use(tr(p["title"]), lambda: self._find(p)),
+                    note=tr("En cours") if score_id in learning else None))
         examples = [r for r in a.library.split_scores()[1] if r["origin"].startswith(EXAMPLE)]
         if examples:
-            c.add_widget(section("Exemple"))
+            c.add_widget(section(tr("Exemple")))
         for row in examples:
             c.add_widget(LinkCard(
-                row["title"], f"{row['measures']} mesures",
+                row["title"], trn("{n} mesure", "{n} mesures", row["measures"]),
                 lambda r=row: choose_use(r["title"], lambda: r["id"]),
-                note="En cours" if row["id"] in learning else None))
+                note=tr("En cours") if row["id"] in learning else None))
 
     def _find(self, piece):
         """Partition du morceau, copiée dans la bibliothèque la première fois."""
@@ -113,7 +115,7 @@ class CatalogueScreen(ScrollScreen):
         try:
             return a.catalogue.open(a.library, piece)
         except (ScoreError, OSError) as exc:
-            confirm("Ouverture impossible", f"{piece['title']} : {exc}", [("OK", None, True)])
+            confirm(tr("Ouverture impossible"), f"{piece['title']} : {exc}", [("OK", None, True)])
             return None
 
 
@@ -124,23 +126,23 @@ class CatalogueSourcesScreen(ScrollScreen):
         c = self.content
         c.clear_widgets()
         c.add_widget(label(
-            "Tous ces morceaux sont dans le domaine public. Les pièces du répertoire ont été "
-            "recopiées par les bénévoles du projet Mutopia (mutopiaproject.org), qui ont placé "
-            "leurs fichiers dans le domaine public (CC0). Les airs « Premiers pas » ont été "
-            "arrangés pour cette appli.\n\nLes nuances, les ornements et les doigtés ne sont pas "
-            "affichés.", size="14sp", color=theme.MUTED))
+            tr("Tous ces morceaux sont dans le domaine public. Les pièces du répertoire ont été "
+               "recopiées par les bénévoles du projet Mutopia (mutopiaproject.org), qui ont placé "
+               "leurs fichiers dans le domaine public (CC0). Les airs « Premiers pas » ont été "
+               "arrangés pour cette appli.\n\nLes nuances, les ornements et les doigtés ne sont pas "
+               "affichés."), size="14sp", color=theme.MUTED))
         for _level, pieces in app().catalogue.by_level():
             for piece in pieces:
                 card = Card(spacing=dp(4))
-                card.add_widget(label(piece["title"], size="15sp", bold=True))
-                lines = [piece["composer"]]
+                card.add_widget(label(tr(piece["title"]), size="15sp", bold=True))
+                lines = [tr(piece["composer"])]
                 if piece.get("url"):
                     who = piece["typesetter"]
-                    lines.append("Mutopia" + (f", copie de {who}" if who != "Anonymous" else ""))
+                    lines.append("Mutopia" + (", " + tr("copie de {who}", who=who) if who != "Anonymous" else ""))
                     if piece.get("edition"):
-                        lines.append(f"Édition d'origine : {piece['edition']}")
+                        lines.append(tr("Édition d'origine : {edition}", edition=tr(piece["edition"])))
                     lines.append(piece["url"].split("//www.")[1])
                 else:
-                    lines.append(piece["source"])
+                    lines.append(tr(piece["source"]))
                 card.add_widget(label("\n".join(lines), size="13sp", color=theme.MUTED))
                 c.add_widget(card)

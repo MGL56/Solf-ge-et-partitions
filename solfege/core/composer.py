@@ -16,6 +16,7 @@ from fractions import Fraction
 from typing import Optional
 
 from . import musicxml
+from .i18n import tr
 from .keys import key_alters
 from .musicxml import LETTERS, SEMITONES, Score
 
@@ -103,9 +104,9 @@ class Composition:
                         MIN_STEP <= s <= MAX_STEP and -1 <= a <= 1 for s, a in e.notes)
                         for v in voices for e in v))
         except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("Composition illisible") from exc
+            raise ValueError(tr("Composition illisible")) from exc
         if not good:
-            raise ValueError("Composition illisible")
+            raise ValueError(tr("Composition illisible"))
         return out
 
 

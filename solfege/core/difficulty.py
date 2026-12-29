@@ -9,9 +9,10 @@ from __future__ import annotations
 from math import log2
 from typing import Optional
 
+from .i18n import Table
 from .musicxml import Score
 
-NAMES = {1: "Premiers pas", 2: "Débutant", 3: "Intermédiaire", 4: "Avancé"}
+NAMES = Table({1: "Premiers pas", 2: "Débutant", 3: "Intermédiaire", 4: "Avancé"})
 UNKNOWN = 0  # partition sans note, ou illisible
 
 # Points ajoutés au plus par chaque critère, au-dessus de ``BASE``.

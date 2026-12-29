@@ -18,6 +18,7 @@ from typing import Callable, Iterable, Optional
 
 from . import theory
 from .exercise import NOTES as NOTES_CONTENT, READ, SCROLL, TEMPO, TIMED, WRITE
+from .i18n import Table, tr, translated, trn
 from .library import PIECE as CATALOGUE_PIECE
 from .mastery import note_mastery
 from .notes import BASS, TREBLE
@@ -28,8 +29,8 @@ from .pieces import BOTH, Notebook, progress
 from .practice import GOOD
 
 SOLFEGE, PIANO = "solfege", "piano"
-SUBJECT_TITLES = {SOLFEGE: "Solfège", PIANO: "Piano"}
-TITLES = ("Découverte", "Premiers pas", "Débutant", "Intermédiaire", "Avancé")
+SUBJECT_TITLES = Table({SOLFEGE: "Solfège", PIANO: "Piano"})
+TITLES = Table(enumerate(("Découverte", "Premiers pas", "Débutant", "Intermédiaire", "Avancé")))
 
 # Ce que travaille un objectif.
 LESSON, NOTES, SPEED, PASSAGE, PIECE = "lesson", "notes", "speed", "passage", "piece"
@@ -147,6 +148,7 @@ class Facts:
                     if lv >= level and share < 1), default=(0.0, None))[1]
 
 
+@translated("title", "hint")
 @dataclass(frozen=True)
 class Goal:
     id: str  # enregistré : ne pas changer
@@ -154,7 +156,7 @@ class Goal:
     hint: str
     total: int
     count: Callable[[Facts], float]  # atteint quand le résultat vaut ``total``
-    unit: str = ""  # singulier ; vide : l'avancement s'affiche en pourcentage
+    unit: str = ""  # voir ``progress_text`` ; vide : l'avancement s'affiche en pourcentage
     # Ce qu'il faut travailler (voir ``journey.py``), selon ``kind``.
     kind: str = ""
     task: str = READ  # notes
@@ -171,17 +173,17 @@ def _lessons(index: int) -> Goal:
     ids = {lesson.id for lesson in chapter.lessons}
     return Goal(f"theory{index + 1}", f"Théorie : {chapter.title[0].lower()}{chapter.title[1:]}",
                 "Les leçons du chapitre, avec leurs questions.", len(ids),
-                lambda f: len(ids & f.lessons), "leçon", LESSON, level=index)
+                lambda f: len(ids & f.lessons), LESSON, LESSON, level=index)
 
 
 def _notes(goal_id: str, title: str, hint: str, notes: Iterable[tuple], octaves: int,
            clefs: tuple[str, ...], task: str = READ) -> Goal:
     notes = frozenset(notes)
-    return Goal(goal_id, title, hint, len(notes), lambda f: len(notes & f.notes(task)), "note",
+    return Goal(goal_id, title, hint, len(notes), lambda f: len(notes & f.notes(task)), NOTES,
                 NOTES, task=task, clefs=clefs, octaves=octaves)
 
 
-CLEF_TITLES = {TREBLE: "clé de sol", BASS: "clé de fa"}
+CLEF_TITLES = Table({TREBLE: "clé de sol", BASS: "clé de fa"})
 
 
 def _landmarks(clef: str) -> Goal:
@@ -204,7 +206,7 @@ SPEED_HINTS = {
 def _speed(goal_id: str, title: str, mode: str, clefs: tuple[str, ...], octaves: int, target: int,
            after: tuple[str, ...], landmarks: bool = False) -> Goal:
     goal = Goal(goal_id, title, SPEED_HINTS[mode], target, lambda f: f.speed(goal),
-                "note" if mode == TEMPO else "note par minute", SPEED, clefs=clefs,
+                NOTES if mode == TEMPO else SPEED, SPEED, clefs=clefs,
                 octaves=octaves, mode=mode, landmarks=landmarks, after=after)
     return goal
 
@@ -216,7 +218,7 @@ def _piece(level: int, title: str, hint: str) -> Goal:
 
 def _pieces(level: int, total: int, title: str, hint: str) -> Goal:
     return Goal(f"pieces{level}x{total}", title, hint, total,
-                lambda f: sum(lv >= level and share >= 1 for lv, share, _ in f.pieces), "morceau",
+                lambda f: sum(lv >= level and share >= 1 for lv, share, _ in f.pieces), PIECE,
                 PIECE, level=level)
 
 
@@ -260,9 +262,9 @@ GOALS: dict[str, tuple[tuple[Goal, ...], ...]] = {
     ),
     PIANO: (
         (Goal("passage", "Réussir un premier passage", "Quelques mesures, une main à la fois.",
-              1, lambda f: f.passages, "passage", PASSAGE, level=1),
+              1, lambda f: f.passages, PASSAGE, PASSAGE, level=1),
          Goal("together", "Un passage mains ensemble", "À tempo lent pour commencer.",
-              1, lambda f: f.together, "passage", PASSAGE, level=1)),
+              1, lambda f: f.together, PASSAGE, PASSAGE, level=1)),
         (_piece(1, "Un morceau facile en entier",
                 "Au tempo, « Premiers pas » ou une partition importée."),),
         (_piece(2, "Un morceau « Débutant » en entier", "Au tempo, mains ensemble."),
@@ -280,6 +282,20 @@ SUBJECT_OF = {goal.id: subject for subject, levels in GOALS.items()
               for goals in levels for goal in goals}
 
 
+def progress_text(unit: str, n: int, total: int) -> str:
+    """« 3 notes sur 9 ». ``unit`` : celle d'un objectif."""
+    if unit == LESSON:
+        return trn("{n} leçon sur {total}", "{n} leçons sur {total}", n, total=total)
+    if unit == NOTES:
+        return trn("{n} note sur {total}", "{n} notes sur {total}", n, total=total)
+    if unit == SPEED:
+        return trn("{n} note par minute sur {total}", "{n} notes par minute sur {total}", n,
+                   total=total)
+    if unit == PASSAGE:
+        return trn("{n} passage sur {total}", "{n} passages sur {total}", n, total=total)
+    return trn("{n} morceau sur {total}", "{n} morceaux sur {total}", n, total=total)
+
+
 @dataclass(frozen=True)
 class GoalState:
     goal: Goal
@@ -295,11 +311,9 @@ class GoalState:
     def text(self) -> str:
         """Avancement en toutes lettres : « 3 notes sur 9 », « 45 % »."""
         if not self.goal.unit:
-            return f"{int(self.share * 100)} %"
+            return tr("{n} %", n=int(self.share * 100))
         n = self.goal.total if self.done else int(self.count)
-        word, _, rest = self.goal.unit.partition(" ")  # « notes par minute »
-        unit = f"{word}{'s' if n > 1 else ''}{' ' + rest if rest else ''}"
-        return f"{n} {unit} sur {self.goal.total}"
+        return progress_text(self.goal.unit, n, self.goal.total)
 
 
 @dataclass(frozen=True)

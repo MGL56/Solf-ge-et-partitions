@@ -26,10 +26,11 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.screenmanager import FadeTransition, ScreenManager
 
-from solfege.core import backup, crash, dev_code, library, planning, support, theory
+from solfege.core import backup, crash, dev_code, i18n, library, planning, support, theory
 from solfege.core.catalogue import Catalogue
 from solfege.core.crash import CrashLog
 from solfege.core.exercise import SessionSummary
+from solfege.core.i18n import lower_first, tr
 from solfege.core.journey import Journey
 from solfege.core.library import Library
 from solfege.core.musicxml import ScoreError
@@ -38,7 +39,7 @@ from solfege.core.planning import PracticePlan
 from solfege.core.practice import PIECE
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import crash_report, dev_mode, display, page_reading, reminders, sounds
+from solfege.platform import crash_report, dev_mode, device, display, page_reading, reminders, sounds
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
@@ -54,6 +55,7 @@ from solfege.ui.screens.home import HomeScreen  # noqa: E402
 from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
 from solfege.ui.screens.catalogue import CatalogueScreen, CatalogueSourcesScreen  # noqa: E402
 from solfege.ui.screens.journey import JourneyScreen  # noqa: E402
+from solfege.ui.screens.language import LanguageScreen  # noqa: E402
 from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.composer import Composition  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
@@ -94,6 +96,7 @@ class PianoNotesApp(App):
             Logger.warning(f"Sauvegarde : restauration impossible ({exc})")
         self.storage = Storage(os.path.join(data_dir, "solfege.db"))
         theme.apply(self.settings_get("dark", False))
+        self._apply_language()
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
         self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
         self.note_input = NoteInput()  # clavier MIDI ou micro (Android)
@@ -120,7 +123,7 @@ class PianoNotesApp(App):
 
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
-        self._create_screens()
+        self._create_screens("home" if self.settings_get(i18n.SETTING) else "language")
         Window.bind(size=lambda *_: Clock.schedule_once(self._apply_insets, 0.25))
         return self.root_box
 
@@ -146,6 +149,8 @@ class PianoNotesApp(App):
                    PassageScreen(name="passage"), DailyScreen(name="daily"),
                    InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
                    LessonScreen(name="lesson"), QuizScreen(name="quiz"))
+        if first == "language":
+            screens = (LanguageScreen(name="language"), *screens)
         for screen in sorted(screens, key=lambda s: s.name != first):  # le premier est affiché
             self.sm.add_widget(screen)
         self.tours = TourGuide(self.sm)
@@ -160,11 +165,40 @@ class PianoNotesApp(App):
         self.settings_set("dark", dark)
         theme.apply(dark)
         display.match_system_icons(dark)
+        self._recreate_screens()
+
+    def _recreate_screens(self):
+        """Refait les écrans et réaffiche celui où l'on est, au même endroit."""
         current = self.sm.current_screen
         scroll = getattr(current, "scroll", None)
         self._create_screens(first=current.name)
         if scroll:
             self.sm.current_screen.scroll.scroll_y = scroll.scroll_y
+
+    # --------------------------------------------------------------- langue
+    def _apply_language(self):
+        """Langue choisie, ou celle du téléphone tant qu'aucune ne l'est."""
+        i18n.set_language(self.settings_get(i18n.SETTING)
+                          or i18n.device_language(device.language()))
+        i18n.set_naming(self.naming)
+
+    def set_language(self, code):
+        """Change la langue tout de suite, comme ``set_dark``."""
+        if code != self.settings_get(i18n.SETTING):
+            self._save_language(code)
+            self._recreate_screens()
+
+    def choose_language(self, code):
+        """Premier lancement : la langue choisie, l'accueil s'ouvre, puis sa visite guidée."""
+        self._save_language(code)
+        self._create_screens()
+        Clock.schedule_once(lambda *_: self.tours.start_when_ready(), 0.6)
+
+    def _save_language(self, code):
+        self.settings_set(i18n.SETTING, code)
+        self._apply_language()
+        reminders.apply_plan(self.plan)  # le texte des rappels est préparé d'avance
+        reminders.apply_piece_plan(self.piece_plan)
 
     def _apply_insets(self, *_):
         left, top, right, bottom = display.system_insets()
@@ -223,14 +257,14 @@ class PianoNotesApp(App):
             return
 
         def send():
-            if crash_report.share("Clair de Note : rapport d'erreur", crash.as_text(report)):
+            if crash_report.share(tr("Clair de Note : rapport d'erreur"), crash.as_text(report)):
                 self.crashes.clear()
 
-        confirm("L'appli a eu un problème",
-                "Voulez-vous envoyer le rapport d'erreur ? Il contient la version de l'appli, le "
-                "modèle du téléphone et l'erreur, mais ni vos statistiques ni vos partitions.",
-                [("Envoyer le rapport", send, True, "send"),
-                 ("Ne pas envoyer", self.crashes.clear, False)])
+        confirm(tr("L'appli a eu un problème"),
+                tr("Voulez-vous envoyer le rapport d'erreur ? Il contient la version de l'appli, le "
+                   "modèle du téléphone et l'erreur, mais ni vos statistiques ni vos partitions."),
+                [(tr("Envoyer le rapport"), send, True, "send"),
+                 (tr("Ne pas envoyer"), self.crashes.clear, False)])
 
     def write_to_support(self, topic) -> bool:
         """Prépare un message sur ``topic`` (voir ``core/support.py``). Faux si rien ne s'ouvre."""
@@ -239,7 +273,7 @@ class PianoNotesApp(App):
         except Exception as exc:  # le message compte plus que la version
             Logger.warning(f"Aide : version inconnue ({exc})")
             version = "Version inconnue"
-        return crash_report.share(f"{self.title} : {topic.subject.lower()}",
+        return crash_report.share(f"{self.title} : {lower_first(topic.subject)}",
                                   support.message(topic, version))
 
     # ----------------------------------------------------------- sauvegarde
@@ -294,10 +328,13 @@ class PianoNotesApp(App):
 
     def settings_set(self, key, value):
         self.storage.set(f"setting_{key}", value)
+        if key == "naming":
+            i18n.set_naming(value)
 
     @property
     def naming(self):
-        return self.settings_get("naming", "latin")
+        """Notation choisie, sinon la plus courante dans la langue de l'appli."""
+        return self.settings_get("naming") or i18n.NAMINGS[i18n.language]
 
     def save_plan(self, plan):
         self.plan = plan
@@ -369,7 +406,7 @@ class PianoNotesApp(App):
         if key == 27:  # bouton retour Android / Échap
             if self.tours.back():
                 return True
-            if self.sm.current == "home":
+            if self.sm.current in ("home", "language"):
                 return False  # quitte l'application
             self.go_back()
             return True
@@ -518,7 +555,7 @@ class PianoNotesApp(App):
         try:
             comp = self.library.composition(score_id)
         except (OSError, ValueError) as exc:
-            confirm("Ouverture impossible", str(exc), [("OK", None, True)])
+            confirm(tr("Ouverture impossible"), str(exc), [("OK", None, True)])
             return
         self.sm.get_screen("compose").open(comp, score_id)
         self.go("compose")
@@ -614,7 +651,7 @@ class PianoNotesApp(App):
                      should_stop=lambda: self._stopping)
             except Exception as exc:  # ne jamais laisser un travail « en cours » à tort
                 Logger.exception(f"Partitions: travail {key} interrompu")
-                self.library.update(score_id, **failure(f"Erreur inattendue ({exc})"))
+                self.library.update(score_id, **failure(tr("Erreur inattendue ({exc})", exc=exc)))
                 self._library_changed()
             finally:
                 self.library.close_thread_connection()

@@ -13,6 +13,7 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 
+from ..core.i18n import tr, trn
 from ..core.omr_client import OmrError
 from ..core.page_stack import PageStack, thumbnail
 from . import theme
@@ -33,7 +34,7 @@ class PagesDialog(ModalView):
         self.stack, self.on_done, self.on_cancel = stack, on_done, on_cancel
         self._images = {}
         card = Card()
-        card.add_widget(label("Pages de la partition", size="18sp", bold=True, halign="center"))
+        card.add_widget(label(tr("Pages de la partition"), size="18sp", bold=True, halign="center"))
         self.info = label("", size="14sp", color=theme.MUTED, halign="center")
         card.add_widget(self.info)
         self.rows = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(6))
@@ -43,13 +44,13 @@ class PagesDialog(ModalView):
         card.add_widget(self.scroll)
         self.adders = []
         if shoot:
-            self.adders.append(secondary("Prendre une autre photo", lambda: shoot(self.add)))
-        self.adders.append(secondary("Ajouter des photos du téléphone" if shoot else
-                                     "Ajouter des photos", lambda: pick(self.add)))
-        self.read = primary("Lire la partition", self._finish)
+            self.adders.append(secondary(tr("Prendre une autre photo"), lambda: shoot(self.add)))
+        self.adders.append(secondary(tr("Ajouter des photos du téléphone") if shoot else
+                                     tr("Ajouter des photos"), lambda: pick(self.add)))
+        self.read = primary(tr("Lire la partition"), self._finish)
         self.buttons = GridLayout(cols=1, size_hint_y=None, spacing=dp(10))
         self.buttons.bind(minimum_height=self.buttons.setter("height"))
-        for button in (*self.adders, self.read, secondary("Annuler l'import", self._cancel)):
+        for button in (*self.adders, self.read, secondary(tr("Annuler l'import"), self._cancel)):
             button.disabled_color = button.color
             self.buttons.add_widget(button)
         card.add_widget(self.buttons)
@@ -65,12 +66,14 @@ class PagesDialog(ModalView):
         try:
             extra = self.stack.add(paths)
         except (OmrError, OSError) as exc:
-            confirm("Ajout impossible", str(exc), [("OK", None, True)])
+            confirm(tr("Ajout impossible"), str(exc), [("OK", None, True)])
             return
         if extra:
-            confirm("Trop de pages", f"Une partition a {len(self.stack.pages)} pages au plus : "
-                    + (f"les {extra} dernières photos n'ont" if extra > 1 else
-                       "la dernière photo n'a") + " pas été ajoutée" + ("s." if extra > 1 else "."),
+            confirm(tr("Trop de pages"),
+                    trn("Une partition a {total} pages au plus : la dernière photo n'a pas été "
+                        "ajoutée.",
+                        "Une partition a {total} pages au plus : les {n} dernières photos n'ont pas "
+                        "été ajoutées.", extra, total=len(self.stack.pages)),
                     [("OK", None, True)])
         self._fill()
         if self.rows.height > self.scroll.height:
@@ -78,8 +81,8 @@ class PagesDialog(ModalView):
 
     def _fill(self):
         pages = self.stack.pages
-        self.info.text = ("Une seule page. Ajoutez les suivantes s'il y en a." if len(pages) == 1
-                          else f"{len(pages)} pages, lues dans cet ordre comme un seul morceau.")
+        self.info.text = trn("Une seule page. Ajoutez les suivantes s'il y en a.",
+                             "{n} pages, lues dans cet ordre comme un seul morceau.", len(pages))
         self.rows.clear_widgets()
         for number, page in enumerate(pages, start=1):
             self.rows.add_widget(self._row(number, page))
@@ -100,14 +103,14 @@ class PagesDialog(ModalView):
         picture.page = page
         row.picture = picture
         row.add_widget(picture)
-        row.add_widget(label(f"Page {number}", size="16sp", bold=True,
+        row.add_widget(label(tr("Page {n}", n=number), size="16sp", bold=True,
                              pos_hint={"center_y": 0.5}))
         if number > 1:
             up = ChevronButton(up=True, color=theme.INK)
             up.bind(on_release=lambda *_: (self.stack.move_up(page), self._fill()))
             row.add_widget(up)
         if len(self.stack.pages) > 1:
-            row.add_widget(secondary("Retirer", lambda: (self.stack.remove(page), self._fill()),
+            row.add_widget(secondary(tr("Retirer"), lambda: (self.stack.remove(page), self._fill()),
                                      size_hint_x=None, width=dp(84), height=dp(40),
                                      font_size="14sp", pos_hint={"center_y": 0.5}))
         else:

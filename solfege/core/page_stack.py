@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 
+from .i18n import tr
 from .library import MAX_PHOTOS, PHOTOS, import_kind
 from .omr_client import OmrError
 
@@ -23,7 +24,7 @@ class PageStack:
         """Ajoute des photos à la suite ; renvoie le nombre de celles qui dépassent la limite.
         Lève ``OmrError`` si un fichier n'est pas une photo : rien n'est alors ajouté."""
         if import_kind(paths) != PHOTOS:
-            raise OmrError("Choisissez des photos (JPEG ou PNG), une par page.")
+            raise OmrError(tr("Choisissez des photos (JPEG ou PNG), une par page."))
         kept = paths[:MAX_PHOTOS - len(self.pages)]
         os.makedirs(self.folder, exist_ok=True)
         for path in kept:

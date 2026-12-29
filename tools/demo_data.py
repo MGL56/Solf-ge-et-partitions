@@ -12,6 +12,7 @@ from datetime import date, datetime, time, timedelta
 
 from solfege.core import exercise as ex
 from solfege.core import levels, theory, tour
+from solfege.core.i18n import tr
 from solfege.core.listening import PlayJudge
 from solfege.core.notes import BASS, TREBLE, NoteGenerator
 from solfege.core.pieces import BOTH, LEFT, RIGHT, Notebook, hand_measures, written_tempo
@@ -209,6 +210,6 @@ def _played(screen):
     from solfege.ui import theme
     screen.view.set_marks({i: theme.GOOD if ok else theme.BAD for i, ok in judge.marks().items()})
     screen.start_button.mode = "stop"
-    screen._say(f"À vous · {int(bpm)} bpm", theme.ACCENT)
+    screen._say(tr("À vous · {n} bpm", n=int(bpm)), theme.ACCENT)
     screen._follow_bounds = None
     screen._bar(*screen.clock.locate(q))

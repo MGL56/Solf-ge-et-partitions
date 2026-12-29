@@ -7,13 +7,14 @@ from kivy.uix.label import Label
 from ...core.exercise import (
     EAR, MODE_DESCRIPTIONS, MODE_TITLES, MODES, READ, WRITE, WRITE_DESCRIPTIONS, WRITE_MODES,
 )
+from ...core.i18n import N_, tr
 from ...platform.note_input import SCREEN
 from .. import theme
 from ..answer_input import SUMMARY, ask_input
 from ..widgets import Card, GearButton, ModeIcon, Segmented, app
 from .base import ScrollScreen, label, section
 
-UNAVAILABLE_IN_WRITE = "Pas disponible en écriture."
+UNAVAILABLE_IN_WRITE = N_("Pas disponible en écriture.")
 
 
 class ModeCard(ButtonBehavior, Card):
@@ -59,9 +60,9 @@ class ModeCard(ButtonBehavior, Card):
         self.task = task
         available = task != WRITE or self.mode in WRITE_MODES
         variants = [MODE_DESCRIPTIONS[self.mode],
-                    WRITE_DESCRIPTIONS.get(self.mode, UNAVAILABLE_IN_WRITE)]
+                    WRITE_DESCRIPTIONS.get(self.mode, tr(UNAVAILABLE_IN_WRITE))]
         if not available:
-            desc = UNAVAILABLE_IN_WRITE
+            desc = tr(UNAVAILABLE_IN_WRITE)
         else:
             desc = WRITE_DESCRIPTIONS[self.mode] if task == WRITE else MODE_DESCRIPTIONS[self.mode]
         self.set_texts(MODE_TITLES[self.mode], desc, variants)
@@ -116,14 +117,14 @@ class ExercisesScreen(ScrollScreen):
         self.gear.bind(on_release=lambda *_: app().go("exercise_options"))
         self.topbar.add_widget(self.gear)
         c = self.content
-        c.add_widget(section("Les notes", "note"))
-        self.task_choice = Segmented(options=[(READ, "Lecture"), (WRITE, "Écriture")],
+        c.add_widget(section(tr("Les notes"), "note"))
+        self.task_choice = Segmented(options=[(READ, tr("Lecture")), (WRITE, tr("Écriture"))],
                                      value=app().settings_get("home_task", READ))
         self.task_choice.bind(value=lambda _w, v: self._set_task(v))
         c.add_widget(self.task_choice)
         self.path_card = link_card(
-            "path", "Apprendre les notes",
-            "Étape par étape, à partir de notes repères.",
+            "path", tr("Apprendre les notes"),
+            tr("Étape par étape, à partir de notes repères."),
             lambda: app().open_path(self.task_choice.value))
         c.add_widget(self.path_card)
         # Les cartes sont créées une fois pour toutes : passer de Lecture à Écriture ne fait
@@ -132,23 +133,23 @@ class ExercisesScreen(ScrollScreen):
         for card in self.mode_cards:
             c.add_widget(card)
 
-        c.add_widget(section("Rythme et oreille", "rhythm"))
+        c.add_widget(section(tr("Rythme et oreille"), "rhythm"))
         c.add_widget(link_card(
-            "rhythm", "Lecture rythmique",
-            "Frappez les rythmes en suivant le métronome.",
+            "rhythm", tr("Lecture rythmique"),
+            tr("Frappez les rythmes en suivant le métronome."),
             lambda: app().open_rhythm()))
         c.add_widget(link_card(
-            "ear", "Reconnaître à l'oreille",
-            "Retrouvez au clavier la note que vous entendez.",
+            "ear", tr("Reconnaître à l'oreille"),
+            tr("Retrouvez au clavier la note que vous entendez."),
             lambda: app().open_path(EAR)))
 
-        c.add_widget(section("Au piano", "piano"))
+        c.add_widget(section(tr("Au piano"), "piano"))
         self.input_card = link_card(
-            "piano", "Répondre sur mon piano", "", lambda: ask_input(self._show_input))
+            "piano", tr("Répondre sur mon piano"), "", lambda: ask_input(self._show_input))
         c.add_widget(self.input_card)
         c.add_widget(link_card(
-            "scales", "Gammes et arpèges",
-            "Avec les doigtés et le métronome.",
+            "scales", tr("Gammes et arpèges"),
+            tr("Avec les doigtés et le métronome."),
             lambda: app().go("scales")))
 
     def on_pre_enter(self, *_):
@@ -160,7 +161,7 @@ class ExercisesScreen(ScrollScreen):
 
     def _show_input(self):
         self.input_card.set_texts(
-            "Répondre sur mon piano", "Au micro ou par câble, sans toucher l'écran. "
+            tr("Répondre sur mon piano"), tr("Au micro ou par câble, sans toucher l'écran. ")
             + SUMMARY[app().settings_get("input", SCREEN)])
 
     def _set_task(self, task):

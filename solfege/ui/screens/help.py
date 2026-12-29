@@ -2,13 +2,14 @@
 from kivy.metrics import dp
 from kivy.uix.scrollview import ScrollView
 
+from ...core.i18n import Options, note_names, tr
 from ...core.notes import BASS, TREBLE, Note, note_at, note_range, staff_position
 from .. import theme
 from ..staff import StaffItem, StaffView
 from ..widgets import Card, Segmented, app
 from .base import ScrollScreen, label, section
 
-VIEWS = [(TREBLE, "Clé de sol"), (BASS, "Clé de fa"), ("grand", "Les deux")]
+VIEWS = Options([(TREBLE, "Clé de sol"), (BASS, "Clé de fa"), ("grand", "Les deux")])
 MIDDLE_C = Note.parse("C4")
 NOTE_WIDTH = dp(42)  # largeur horizontale par note sur les portées défilantes
 
@@ -64,8 +65,8 @@ class HelpScreen(ScrollScreen):
 
         # Toutes les notes, sur une portée qui défile horizontalement.
         card = Card()
-        card.add_widget(section("Toutes les notes sur 3 octaves" if self.view != "grand"
-                                else "Système de piano, du Do2 au Do6"))
+        card.add_widget(section(tr("Toutes les notes sur 3 octaves") if self.view != "grand"
+                                else note_names(tr("Système de piano, du {C2} au {C6}"))))
         pairs = _sequence(self.view)
         mode = self.view
         height = dp(330) if mode == "grand" else dp(210)
@@ -73,40 +74,41 @@ class HelpScreen(ScrollScreen):
         scroller.add_widget(_staff(mode, pairs, naming, height, highlight=MIDDLE_C,
                                    scroll_width=NOTE_WIDTH * len(pairs) + dp(90)))
         card.add_widget(scroller)
-        card.add_widget(label("Faites défiler la portée horizontalement. Le do central (Do4) est "
-                              "en bleu.", size="12sp", color=theme.MUTED))
+        card.add_widget(label(note_names(tr("Faites défiler la portée horizontalement. Le do central ({C4}) est "
+                                            "en bleu.")), size="12sp", color=theme.MUTED))
         c.add_widget(card)
 
         # Repères : lignes et interlignes de chaque clé affichée.
         for clef in ((TREBLE, BASS) if self.view == "grand" else (self.view,)):
             card = Card()
-            title = "Clé de sol" if clef == TREBLE else "Clé de fa"
-            card.add_widget(section(f"Repères · {title}"))
+            title = tr("Clé de sol") if clef == TREBLE else tr("Clé de fa")
+            card.add_widget(section(tr("Repères · {title}", title=title)))
             lines = [(clef, note_at(clef, p)) for p in range(0, 9, 2)]
             spaces = [(clef, note_at(clef, p)) for p in range(1, 8, 2)]
-            card.add_widget(label("Sur les lignes, de bas en haut : "
+            card.add_widget(label(tr("Sur les lignes, de bas en haut :") + " "
                                   + " · ".join(n.name(naming) for _, n in lines), size="14sp"))
             card.add_widget(_staff(clef, lines, naming, dp(130)))
-            card.add_widget(label("Dans les interlignes : "
+            card.add_widget(label(tr("Dans les interlignes :") + " "
                                   + " · ".join(n.name(naming) for _, n in spaces), size="14sp"))
             card.add_widget(_staff(clef, spaces, naming, dp(130)))
-            anchor = "Sol4, sur la 2e ligne" if clef == TREBLE else "Fa3, sur la 4e ligne"
-            card.add_widget(label(f"La clé indique où se trouve le {anchor} : la clé de "
-                                  f"{'sol' if clef == TREBLE else 'fa'} s'enroule autour de cette "
-                                  "ligne.", size="13sp", color=theme.MUTED))
+            anchor = (tr("La clé indique où se trouve le {G4}, sur la 2e ligne : la clé de sol "
+                         "s'enroule autour de cette ligne.") if clef == TREBLE else
+                      tr("La clé indique où se trouve le {F3}, sur la 4e ligne : la clé de fa "
+                         "s'enroule autour de cette ligne."))
+            card.add_widget(label(note_names(anchor), size="13sp", color=theme.MUTED))
             c.add_widget(card)
 
         # Le do central et la numérotation des octaves.
         card = Card()
-        card.add_widget(section("Le do central et les octaves"))
-        card.add_widget(label("Le do central (Do4) se trouve sur une ligne supplémentaire, juste "
-                              "sous la clé de sol et juste au-dessus de la clé de fa : c'est la "
-                              "même note, écrite de deux façons.", size="14sp"))
+        card.add_widget(section(tr("Le do central et les octaves")))
+        card.add_widget(label(note_names(tr(
+            "Le do central ({C4}) se trouve sur une ligne supplémentaire, juste sous la clé de sol "
+            "et juste au-dessus de la clé de fa : c'est la même note, écrite de deux façons.")), size="14sp"))
         card.add_widget(_staff("grand", [(TREBLE, MIDDLE_C), (BASS, MIDDLE_C)], naming, dp(230),
                                highlight=MIDDLE_C))
-        card.add_widget(label("Le chiffre après le nom est l'octave. Il augmente à chaque Do : "
-                              "Si3 est juste sous Do4, Ré4 juste au-dessus. Le La4 est le la du "
-                              "diapason (440 Hz).", size="14sp"))
+        card.add_widget(label(note_names(tr(
+            "Le chiffre après le nom est l'octave. Il augmente à chaque {C} : {B3} est juste sous "
+            "{C4}, {D4} juste au-dessus. Le {A4} est le la du diapason (440 Hz).")), size="14sp"))
         c.add_widget(card)
         self.scroll.scroll_y = 1
 

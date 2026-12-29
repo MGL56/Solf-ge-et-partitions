@@ -5,6 +5,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 
 from ...core.exercise import COUNT, EAR, NOTES, READ, TASK_TITLES, ExerciseConfig
+from ...core.i18n import N_, Options, Table, note_names, tr, trn
 from ...core.keys import displayed_accidentals
 from ...core.mastery import note_mastery
 from ...core.notes import Note, position_range, staff_position
@@ -18,14 +19,14 @@ from ..widgets import Card, DotRow, LevelBar, Segmented, app, primary, secondary
 from .base import ScrollScreen, label, section
 
 SESSION_NOTES = 20
-OCTAVE_OPTIONS = [(1, "1 octave"), (2, "2 octaves"), (3, "3 octaves")]
-OCTAVE_HELP = {1: "La portée seule, sans ligne supplémentaire.",
+OCTAVE_OPTIONS = Options([(1, "1 octave"), (2, "2 octaves"), (3, "3 octaves")])
+OCTAVE_HELP = Table({1: "La portée seule, sans ligne supplémentaire.",
                2: "Avec le do central et 1 ligne supplémentaire au-dessus et en dessous.",
-               3: "Jusqu'à 3 lignes supplémentaires au-dessus et en dessous."}
-INTRO = ("On apprend d'abord quelques notes repères, puis leurs voisines deux par deux. "
+               3: "Jusqu'à 3 lignes supplémentaires au-dessus et en dessous."})
+INTRO = N_("On apprend d'abord quelques notes repères, puis leurs voisines deux par deux. "
          "L'étape suivante se débloque quand toutes les notes vues sont trouvées justes "
          "et sans hésiter.")
-EAR_INTRO = ("Une note est jouée après le Do4 : retrouvez-la au clavier. On commence par trois "
+EAR_INTRO = N_("Une note est jouée après le {C4} : retrouvez-la au clavier. On commence par trois "
              "notes bien distinctes, puis on complète la gamme et on ajoute les touches noires. L'étape suivante se débloque "
              "quand toutes les notes entendues sont reconnues sans hésiter.")
 
@@ -72,8 +73,8 @@ class PathScreen(ScrollScreen):
 
     def open(self, task=READ):
         self.task = task
-        self.topbar.title = ("Reconnaître à l'oreille" if task == EAR
-                             else f"Apprendre les notes · {TASK_TITLES[task]}")
+        self.topbar.title = (tr("Reconnaître à l'oreille") if task == EAR
+                             else tr("Apprendre les notes · {task}", task=TASK_TITLES[task]))
         self.scroll.scroll_y = 1
 
     def _set_octaves(self, value):
@@ -92,10 +93,10 @@ class PathScreen(ScrollScreen):
         octaves = path_octaves(self.task)
         update_progress(self.task, octaves)
         mastery = note_mastery(a.storage.answer_rows(task=self.task))
-        c.add_widget(label(EAR_INTRO if self.task == EAR else INTRO, size="13sp", color=theme.MUTED))
+        c.add_widget(label(note_names(tr(EAR_INTRO if self.task == EAR else INTRO)), size="13sp", color=theme.MUTED))
         if self.task != EAR:
             card = Card()
-            card.add_widget(section("Étendue", "height"))
+            card.add_widget(section(tr("Étendue"), "height"))
             choice = Segmented(options=OCTAVE_OPTIONS, value=octaves)
             choice.bind(value=lambda _w, v: self._set_octaves(v))
             card.add_widget(choice)
@@ -112,8 +113,8 @@ class PathScreen(ScrollScreen):
                                   halign="right", height=dp(30), size_hint_x=None, width=dp(60)))
             card.add_widget(head)
             if not state.available:
-                card.add_widget(label("Terminez les parcours en clé de sol et en clé de fa "
-                                      "pour débloquer celui-ci.", size="13sp", color=theme.MUTED))
+                card.add_widget(label(tr("Terminez les parcours en clé de sol et en clé de fa "
+                                         "pour débloquer celui-ci."), size="13sp", color=theme.MUTED))
                 card.opacity = 0.6
                 c.add_widget(card)
                 continue
@@ -125,7 +126,7 @@ class PathScreen(ScrollScreen):
                 for i in range(len(track.levels))
             ]))
             if state.completed:
-                card.add_widget(label("Parcours terminé. Vous pouvez revoir chaque étape.",
+                card.add_widget(label(tr("Parcours terminé. Vous pouvez revoir chaque étape."),
                                       size="13sp", color=theme.GOOD))
             else:
                 self._current_level(card, track, state.current, mastery, naming)
@@ -135,7 +136,7 @@ class PathScreen(ScrollScreen):
 
     def _current_level(self, card, track, index, mastery, naming):
         level = track.levels[index]
-        card.add_widget(label(f"Étape {index + 1} · {level.title}", size="16sp", bold=True))
+        card.add_widget(label(tr("Étape {number} · {title}", number=index + 1, title=level.title), size="16sp", bold=True))
         card.add_widget(label(level.tip, size="13sp", color=theme.MUTED))
         notes = sorted(level_notes(track, index), key=lambda k: (k[0] != "bass", Note(*k[1:]).midi))
         pairs = [(clef, Note(*note)) for clef, *note in notes]
@@ -159,16 +160,16 @@ class PathScreen(ScrollScreen):
         hs.add_widget(sv)
         card.add_widget(hs)
         card.add_widget(DotRow(height=dp(30), dot_size=dp(12), dots=[
-            (theme.BLUE, theme.BLUE, "nouvelle"), (theme.GOOD, theme.GOOD, "maîtrisée"),
-            (theme.WARN, theme.WARN, "presque"), (theme.BAD, theme.BAD, "à revoir"),
+            (theme.BLUE, theme.BLUE, tr("nouvelle")), (theme.GOOD, theme.GOOD, tr("maîtrisée")),
+            (theme.WARN, theme.WARN, tr("presque")), (theme.BAD, theme.BAD, tr("à revoir")),
         ]))
         progress = level_progress(track, index, mastery)
         card.add_widget(LevelBar(value=progress))
         mastered = round(progress * len(notes))
-        card.add_widget(label(f"{mastered} note{'s' if mastered > 1 else ''} maîtrisée"
-                              f"{'s' if mastered > 1 else ''} sur {len(notes)}",
+        card.add_widget(label(trn("{n} note maîtrisée sur {total}", "{n} notes maîtrisées sur {total}",
+                                  mastered, total=len(notes)),
                               size="13sp", color=theme.MUTED))
-        card.add_widget(primary("S'entraîner", lambda: self._start(track.key, index), height=dp(50),
+        card.add_widget(primary(tr("S'entraîner"), lambda: self._start(track.key, index), height=dp(50),
                                 icon="play"))
 
     def _done_row(self, track, index, naming):
@@ -177,7 +178,7 @@ class PathScreen(ScrollScreen):
         news = ", ".join(Note(*note).label(naming) for _, *note in new_notes(track, index))
         text = f"{index + 1}. {level.title}" + (f" · {news}" if news else "")
         row.add_widget(label(text, size="13sp", height=dp(44), shorten=True))
-        row.add_widget(secondary("Revoir", lambda: self._start(track.key, index),
+        row.add_widget(secondary(tr("Revoir"), lambda: self._start(track.key, index),
                                  size_hint_x=None, width=dp(104), height=dp(40), icon="again"))
         return row
 

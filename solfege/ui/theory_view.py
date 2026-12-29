@@ -8,6 +8,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.widget import Widget
 
 from ..core import theory
+from ..core.i18n import tr
 from ..core.notes import Note, staff_position
 from ..core.scales import key_of
 from . import theme
@@ -324,7 +325,7 @@ class ListenButton(BoxLayout):
         super().__init__(size_hint_y=None, height=dp(44), **kw)
         self.start = start
         self.sequence = None
-        self.button = secondary("Écouter", self.toggle, height=dp(44), fg=theme.ACCENT,
+        self.button = secondary(tr("Écouter"), self.toggle, height=dp(44), fg=theme.ACCENT,
                                 icon="sound")
         self.add_widget(self.button)
 
@@ -333,11 +334,11 @@ class ListenButton(BoxLayout):
             self.sequence.stop()
             return
         self.sequence = self.start(self._ended)
-        self.button.text, self.button.icon = "Arrêter", "stop"
+        self.button.text, self.button.icon = tr("Arrêter"), "stop"
 
     def _ended(self):
         self.sequence = None
-        self.button.text, self.button.icon = "Écouter", "sound"
+        self.button.text, self.button.icon = tr("Écouter"), "sound"
 
 
 def block_widgets(block, naming, sound=True, listen=True):

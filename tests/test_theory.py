@@ -61,11 +61,11 @@ def test_questions(lesson):
 
 
 def test_signature_questions_name_the_right_key():
-    from solfege.core.keys import MAJOR, MINOR
+    from solfege.core.keys import MINOR, tonic as key_tonic
     for fifths, tonic in theory.MAJOR_TONICS.items():
-        assert theory.fill(f"{{{tonic}}}") == MAJOR[fifths]
+        assert theory.fill(f"{{{tonic}}}") == key_tonic(fifths)
     for fifths, tonic in theory.MINOR_TONICS.items():
-        assert theory.fill(f"{{{tonic}}}") == MINOR[fifths]
+        assert theory.fill(f"{{{tonic}}}") == key_tonic(fifths, MINOR)
     for fifths in theory.MAJOR_TONICS:
         midis = [n.midi for n in theory.major_scale(fifths)]
         assert [b - a for a, b in zip(midis, midis[1:])] == [2, 2, 1, 2, 2, 2, 1]

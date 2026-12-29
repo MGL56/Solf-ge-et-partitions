@@ -12,6 +12,7 @@ from datetime import date
 from kivy.logger import Logger
 from kivy.utils import platform
 
+from ..core.i18n import tr
 from ..core.planning import PracticePlan
 
 IS_ANDROID = platform == "android"
@@ -61,10 +62,10 @@ def _apply(plan: PracticePlan, enabled: bool, texts: tuple, *slot) -> bool:
 def apply_plan(plan: PracticePlan) -> bool:
     """Programme (ou annule) les rappels de solfège. Retourne True si c'est effectif."""
     return _apply(plan, plan.enabled, (
-        "C'est l'heure de votre séance de solfège",
-        f"Objectif du jour : {plan.goal_minutes} min de lecture de notes.",
-        "Séance pas encore faite",
-        f"Il reste à faire vos {plan.goal_minutes} min aujourd'hui. On s'y met ?",
+        tr("C'est l'heure de votre séance de solfège"),
+        tr("Objectif du jour : {n} min de lecture de notes.", n=plan.goal_minutes),
+        tr("Séance pas encore faite"),
+        tr("Il reste à faire vos {n} min aujourd'hui. On s'y met ?", n=plan.goal_minutes),
     ))
 
 
@@ -72,10 +73,10 @@ def apply_piece_plan(plan: PracticePlan) -> bool:
     """Programme (ou annule) les rappels des morceaux. Un APK d'avant ce planning ne connaît
     qu'un rappel : l'erreur est notée et celui du solfège continue."""
     return _apply(plan, plan.enabled and bool(plan.since), (
-        "C'est l'heure de travailler votre morceau",
-        f"Objectif du jour : {plan.goal_minutes} min au piano.",
-        "Votre morceau vous attend",
-        f"Il reste à faire vos {plan.goal_minutes} min au piano. On s'y met ?",
+        tr("C'est l'heure de travailler votre morceau"),
+        tr("Objectif du jour : {n} min au piano.", n=plan.goal_minutes),
+        tr("Votre morceau vous attend"),
+        tr("Il reste à faire vos {n} min au piano. On s'y met ?", n=plan.goal_minutes),
     ), PIECES)
 
 

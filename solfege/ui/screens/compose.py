@@ -21,24 +21,30 @@ from kivy.uix.textinput import TextInput
 from ...core import composer
 from ...core.composer import LEFT, RIGHT, Composer, Composition
 from ...core.engrave import Glyph
-from ...core.keys import MAJOR, MINOR
+from ...core.i18n import tr
+from ...core.keys import MINOR, tonic
 from ...core.musicxml import ScoreError
-from ...core.notes import NAMINGS
+from ...core.notes import letter_names, note_name
 from ...core.pieces import Notebook, hand_measures
 from ...core.playback import build_timeline
 from .. import theme
 from ..keyboard import PianoKeyboard, PianoOverview
 from ..score_view import ScoreView
 from ..widgets import (
-    NAME_HINT, RequiredNote, Segmented, Stepper, TopBar, app, confirm, primary,
-    required_star, secondary,
+    NAME_HINT, RequiredNote, Segmented, Stepper, TopBar, app, confirm, fit_words,
+    primary, required_star, secondary,
 )
 from .base import ScrollScreen, section
-from .score import ALTERS, IconButton
+from .score import IconButton
 
 LENGTH_ICONS = ((16, "whole"), (8, "half"), (4, "quarter"), (2, "eighth"), (1, "16th"))
 FIRST_KEYS = {RIGHT: 28, LEFT: 21}  # Do4 et Do3
 ROW = dp(42)
+
+
+def key_choice(key):
+    """Tonalité majeure et sa relative mineure, l'une sous l'autre."""
+    return f"{tonic(key)}\n{tonic(key, MINOR)} m"
 
 
 class ComposeSetupScreen(ScrollScreen):
@@ -53,41 +59,42 @@ class ComposeSetupScreen(ScrollScreen):
 
     def open(self, comp: Composition, writing=False):
         self.comp, self.writing = comp, writing
-        self.topbar.title = "Réglages de la partition" if writing else self.title
+        self.topbar.title = tr("Réglages de la partition") if writing else tr(self.title)
         self.scroll.scroll_y = 1
         c = self.content
         c.clear_widgets()
-        head = section("Titre", "write")
+        head = section(tr("Titre"), "write")
         head.markup = True
         head.text += required_star()
         c.add_widget(head)
-        self.field = TextInput(text=comp.title, hint_text=NAME_HINT, hint_text_color=theme.FAINT, multiline=False, write_tab=False,
+        self.field = TextInput(text=comp.title, hint_text=tr(NAME_HINT),
+                               hint_text_color=theme.FAINT, multiline=False, write_tab=False,
                                size_hint_y=None, height=dp(46), font_size="16sp",
                                padding=(dp(10), dp(12)), background_color=theme.CARD,
                                background_normal="", background_active="", foreground_color=theme.INK,
                                cursor_color=theme.ACCENT)
         c.add_widget(self.field)
-        self.note = RequiredNote(self.field, "Donnez un titre à votre partition.")
+        self.note = RequiredNote(self.field, tr("Donnez un titre à votre partition."))
         c.add_widget(self.note)
         self.hands = None
         if not comp.voices[LEFT]:  # sinon des notes disparaîtraient
-            c.add_widget(section("Portées", "clefs"))
-            self.hands = Segmented(options=[(2, "Deux mains"), (1, "Main droite seule")],
+            c.add_widget(section(tr("Portées"), "clefs"))
+            self.hands = Segmented(options=[(2, tr("Deux mains")), (1, tr("Main droite seule"))],
                                    value=comp.hands)
             c.add_widget(self.hands)
-        c.add_widget(section("Mesure", "rhythm"))
+        c.add_widget(section(tr("Mesure"), "rhythm"))
         self.time = Segmented(options=[(t, f"{t[0]}/{t[1]}") for t in composer.TIMES],
                               value=comp.time)
         c.add_widget(self.time)
-        c.add_widget(section("Tonalité", "sharp"))
-        self.key = Segmented(options=[(k, f"{MAJOR[k]}\n{MINOR[k]} m") for k in composer.KEYS],
+        c.add_widget(section(tr("Tonalité"), "sharp"))
+        self.key = Segmented(options=[(k, key_choice(k)) for k in composer.KEYS],
                              value=comp.key, height=dp(54))
         c.add_widget(self.key)
-        c.add_widget(section("Tempo", "speed"))
+        c.add_widget(section(tr("Tempo"), "speed"))
         self.tempo = Stepper(minimum=composer.MIN_TEMPO, maximum=composer.MAX_TEMPO, step=5,
-                             value=comp.tempo, fmt=lambda v: f"{int(v)} noires par minute")
+                             value=comp.tempo, fmt=lambda v: tr("{n} noires par minute", n=int(v)))
         c.add_widget(self.tempo)
-        self.set_footer(primary("Reprendre" if writing else "Commencer à écrire", self._submit,
+        self.set_footer(primary(tr("Reprendre") if writing else tr("Commencer à écrire"), self._submit,
                                 height=dp(54), icon="write"))
 
     def _submit(self):
@@ -196,7 +203,7 @@ class ComposeScreen(Screen):
         self.play_button = IconButton("play", self._toggle_play, **square)
         self.topbar.add_widget(self.undo_button)
         self.topbar.add_widget(self.play_button)
-        finish = primary("Terminer", lambda: app().go_back(), height=dp(42), size_hint_x=None,
+        finish = primary(tr("Terminer"), lambda: app().go_back(), height=dp(42), size_hint_x=None,
                          width=dp(94), pos_hint={"center_y": 0.5})
         self.topbar.add_widget(finish)
         self.finish_buttons = [self.undo_button, self.play_button, finish]
@@ -226,32 +233,32 @@ class ComposeScreen(Screen):
                           shorten=True, shorten_from="right")
         self.info.bind(size=lambda w, s: setattr(w, "text_size", s))
         small = dict(height=dp(36), font_size="13sp", size_hint_x=None)
-        self.before_button = secondary("Insérer avant", self._insert_before, width=dp(110), **small)
-        self.end_button = secondary("Fini", self._to_end, width=dp(56), **small)
+        self.before_button = secondary(tr("Insérer avant"), self._insert_before, width=dp(110), **small)
+        self.end_button = secondary(tr("Fini"), self._to_end, width=dp(56), **small)
         self.info_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
 
         self.length_buttons = {
             base: IconButton(icon, lambda base=base: self._change("set_base", base), height=ROW)
             for base, icon in LENGTH_ICONS}
         text = dict(height=ROW, font_size="13sp")
-        self.dot_button = secondary("pointée", lambda: self._change("toggle_dot"),
-                                    size_hint_x=1.25, **text)
+        self.dot_button = fit_words(secondary(tr("pointée"), lambda: self._change("toggle_dot"),
+                                              size_hint_x=1.25, **text), margin=dp(12))
         self.rest_button = IconButton("rest", lambda: self._change("rest"), height=ROW)
-        self.chord_button = secondary("Accord", self._toggle_chord, **text)
+        self.chord_button = secondary(tr("Accord"), self._toggle_chord, **text)
         self.spell_button = secondary("# / b", self._respell, **text)
-        self.erase_button = secondary("Effacer", lambda: self._change("erase"), **text)
+        self.erase_button = secondary(tr("Effacer"), lambda: self._change("erase"), **text)
         self.lengths = [*self.length_buttons.values(), self.dot_button]
         self.actions = [self.rest_button, self.chord_button, self.spell_button, self.erase_button]
 
         side = dict(height=dp(36), size_hint_x=None, width=dp(78), font_size="13sp")
-        self.lower = secondary("\u2039 Grave", lambda: self._shift(-7), **side)
-        self.higher = secondary("Aigu \u203A", lambda: self._shift(7), **side)
+        self.lower = secondary("\u2039 " + tr("Grave"), lambda: self._shift(-7), **side)
+        self.higher = secondary(tr("Aigu") + " \u203A", lambda: self._shift(7), **side)
         self.overview = PianoOverview(size_hint_y=None, height=dp(36))
         self.overview.bind(on_move=lambda _w, first: self._show_from(first))
-        self.hands = Segmented(options=[(LEFT, "Main gauche"), (RIGHT, "Main droite")],
+        self.hands = Segmented(options=[(LEFT, tr("Main gauche")), (RIGHT, tr("Main droite"))],
                                value=RIGHT, height=ROW)
         self.hands.bind(value=self._on_hand)
-        self.one_hand = Label(text="Main droite", color=theme.MUTED, font_size="14sp")
+        self.one_hand = Label(text=tr("Main droite"), color=theme.MUTED, font_size="14sp")
 
     def _layout(self, *_):
         """En portrait, une ligne par groupe de boutons ; en paysage, deux lignes en tout
@@ -297,7 +304,7 @@ class ComposeScreen(Screen):
         if self.composer is None:
             return
         self.topbar.title = self.composer.comp.title
-        self.keyboard.labels = NAMINGS[app().naming]
+        self.keyboard.labels = letter_names(app().naming)
         self._layout()
         self._refresh()
         self._load_sounds()
@@ -375,20 +382,20 @@ class ComposeScreen(Screen):
 
         buttons = []
         if c.chord:
-            text, buttons = "Accord : touchez les notes à ajouter", [self.end_button]
-            self.end_button.text = "Fini"
+            text, buttons = tr("Accord : touchez les notes à ajouter"), [self.end_button]
+            self.end_button.text = tr("Fini")
         elif c.current:
-            names = " ".join(self._name(n) for n in c.current.notes) or "Silence"
-            text = f"{names} : à remplacer"
+            names = " ".join(self._name(n) for n in c.current.notes) or tr("Silence")
+            text = tr("{names} : à remplacer", names=names)
             buttons = [self.before_button, self.end_button]
-            self.end_button.text = "Fini"
+            self.end_button.text = tr("Fini")
         elif c.insert_at is not None:
-            text, buttons = "Insertion au milieu", [self.end_button]
-            self.end_button.text = "Aller à la fin"
+            text, buttons = tr("Insertion au milieu"), [self.end_button]
+            self.end_button.text = tr("Aller à la fin")
         elif any(c.comp.voices):
-            text = "Touchez une note pour la corriger"
+            text = tr("Touchez une note pour la corriger")
         else:
-            text = "Choisissez une durée, puis touchez le clavier"
+            text = tr("Choisissez une durée, puis touchez le clavier")
         self.end_button.width = dp(110) if len(self.end_button.text) > 4 else dp(56)
         self.info.text = text
         self.info_row.clear_widgets()
@@ -398,7 +405,7 @@ class ComposeScreen(Screen):
     @staticmethod
     def _name(note):
         octave, letter = divmod(note[0], 7)
-        return f"{NAMINGS[app().naming][letter]}{ALTERS[note[1]]}{octave}"
+        return f"{note_name(letter, note[1], app().naming)}{octave}"
 
     def _follow(self, *_):
         """Garde visible la ligne où l'on écrit."""
@@ -586,16 +593,16 @@ class ComposeScreen(Screen):
         if self.composer is None:
             return False
         if self.composer.comp.empty and self.score_id is not None:
-            confirm("La partition est vide", "Voulez-vous la supprimer ?", [
-                ("Continuer à écrire", None, True, "write"),
-                ("Supprimer la partition", self._delete, False, "delete")])
+            confirm(tr("La partition est vide"), tr("Voulez-vous la supprimer ?"), [
+                (tr("Continuer à écrire"), None, True, "write"),
+                (tr("Supprimer la partition"), self._delete, False, "delete")])
             return True
         try:
             self.save()
         except (OSError, ScoreError) as exc:
-            confirm("Enregistrement impossible", str(exc), [
-                ("Continuer à écrire", None, True, "write"),
-                ("Quitter sans enregistrer", self._quit, False, "leave")])
+            confirm(tr("Enregistrement impossible"), str(exc), [
+                (tr("Continuer à écrire"), None, True, "write"),
+                (tr("Quitter sans enregistrer"), self._quit, False, "leave")])
             return True
         if self.score_id is not None and a.history and a.history[-1] == "score":
             a.sm.get_screen("score").open(self.score_id)

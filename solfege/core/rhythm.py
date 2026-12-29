@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Optional, Sequence
 
+from .i18n import Table
+
 BEATS_PER_MEASURE = 4
 F = Fraction
 
@@ -52,7 +54,7 @@ CELLS = [
     (_cell((F(1, 2), True), (F(1, 2), False)), 1, 3, None),
     (_cell((3, False)), 3, 3, (0,)),
 ]
-LEVEL_TITLES = {1: "Noires et blanches", 2: "Avec croches", 3: "Avec points"}
+LEVEL_TITLES = Table({1: "Noires et blanches", 2: "Avec croches", 3: "Avec points"})
 CELL_WEIGHTS = {1: 3.0, 2: 1.5, 4: 0.6, 3: 0.8}  # par durée de cellule
 
 

@@ -19,6 +19,8 @@ from kivy.clock import Clock
 from kivy.logger import Logger
 from kivy.utils import platform
 
+from ..core.i18n import tr
+
 IS_ANDROID = platform == "android"
 HELPER = "org.solfege.pianonotes.FileHelper"
 SCANNER = "org.solfege.pianonotes.ScanHelper"
@@ -85,13 +87,13 @@ def _on_activity_result(request_code, result_code, intent):
             _later(callback, dest, name)
         else:
             helper.copyFileToUri(activity, args, uri)
-            _later(callback, True, "Fichier enregistré")
+            _later(callback, True, tr("Fichier enregistré"))
     except Exception as exc:
         Logger.warning(f"Fichiers: copie impossible ({exc})")
         if kind == "open":
             _later(callback, None, None)
         else:
-            _later(callback, False, f"Enregistrement impossible ({exc})")
+            _later(callback, False, tr("Enregistrement impossible ({exc})", exc=exc))
 
 
 def _android_open(dest: str, callback):
@@ -139,10 +141,11 @@ def _pages_result(kind, result_code, intent, dest_dir, callback):
                 activity, _Intent, helper = _android()
                 name = helper.displayName(activity, uris[0])
         paths = _copy_uris(uris, dest_dir)
-        done(paths or None, name, None if paths else "Aucune page")
+        done(paths or None, name, None if paths else tr("Aucune page"))
     except Exception as exc:
         Logger.warning(f"Fichiers: import illisible ({exc})")
-        done(None, None, f"{'Photos' if kind == 'scan' else 'Fichiers'} illisibles ({exc})")
+        done(None, None, tr("Photos illisibles ({exc})", exc=exc) if kind == "scan"
+             else tr("Fichiers illisibles ({exc})", exc=exc))
 
 
 def _android_import(dest_dir: str, callback):
@@ -175,7 +178,7 @@ def _android_scan(dest_dir: str, callback):
         error = scanner.lastError()
         if error:
             _pending.pop(REQUEST_SCAN, None)
-            callback(None, f"Scanner indisponible sur ce téléphone ({error})")
+            callback(None, tr("Scanner indisponible sur ce téléphone ({error})", error=error))
             return False
         return not scanner.started() and state["waited"] < 15
 
@@ -236,8 +239,8 @@ def _desktop_open(kind: str, dest: str, callback):
             Logger.warning(f"Fichiers: copie impossible ({exc})")
             callback(*cancelled)
 
-    row.add_widget(secondary("Annuler", lambda: done(None)))
-    row.add_widget(primary("Ouvrir", lambda: done(list(chooser.selection))))
+    row.add_widget(secondary(tr("Annuler"), lambda: done(None)))
+    row.add_widget(primary(tr("Ouvrir"), lambda: done(list(chooser.selection))))
     box.add_widget(row)
     view.background_color = theme.PAPER
     view.add_widget(box)
@@ -251,9 +254,9 @@ def _desktop_save(src: str, name: str, callback):
     dest = os.path.join(folder, name)
     try:
         shutil.copyfile(src, dest)
-        _later(callback, True, f"Enregistré dans {dest}")
+        _later(callback, True, tr("Enregistré dans {dest}", dest=dest))
     except OSError as exc:
-        _later(callback, False, f"Enregistrement impossible ({exc})")
+        _later(callback, False, tr("Enregistrement impossible ({exc})", exc=exc))
 
 
 # ---------------------------------------------------------------- API
@@ -287,7 +290,7 @@ def scan(dest_dir: str, callback: Callable[[Optional[list], Optional[str]], None
         _android_scan(dest_dir, callback)
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Fichiers: scanner indisponible ({exc})")
-        _later(callback, None, f"Scanner indisponible sur ce téléphone ({exc})")
+        _later(callback, None, tr("Scanner indisponible sur ce téléphone ({exc})", exc=exc))
 
 
 def pick_import(dest_dir: str, callback: Callable[
@@ -316,4 +319,4 @@ def save(src: str, name: str, mime: str, callback: Callable[[bool, Optional[str]
             _desktop_save(src, name, callback)
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Fichiers: enregistrement indisponible ({exc})")
-        _later(callback, False, f"Enregistrement impossible ({exc})")
+        _later(callback, False, tr("Enregistrement impossible ({exc})", exc=exc))

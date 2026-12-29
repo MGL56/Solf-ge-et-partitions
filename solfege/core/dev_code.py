@@ -17,6 +17,7 @@ import zipfile
 from typing import NamedTuple, Optional
 from urllib import error, parse, request
 
+from .i18n import tr
 from .omr_client import _ssl_context
 
 REPO = "MGL56/Solf-ge-et-partitions"
@@ -46,12 +47,12 @@ def _get(url: str, timeout: float = 60.0) -> bytes:
             return resp.read()
     except error.HTTPError as exc:
         if exc.code == 404:
-            raise DevCodeError("Branche introuvable sur GitHub (supprimée ?).") from exc
+            raise DevCodeError(tr("Branche introuvable sur GitHub (supprimée ?).")) from exc
         if exc.code in (403, 429):
-            raise DevCodeError("GitHub limite les demandes : réessayez dans une heure.") from exc
-        raise DevCodeError(f"Erreur de GitHub ({exc.code}).") from exc
+            raise DevCodeError(tr("GitHub limite les demandes : réessayez dans une heure.")) from exc
+        raise DevCodeError(tr("Erreur de GitHub ({code}).", code=exc.code)) from exc
     except OSError as exc:
-        raise DevCodeError(f"GitHub injoignable ({getattr(exc, 'reason', exc)}).") from exc
+        raise DevCodeError(tr("GitHub injoignable ({reason}).", reason=getattr(exc, "reason", exc))) from exc
 
 
 class Branch(NamedTuple):
@@ -77,13 +78,13 @@ def branches() -> list[Branch]:
         found.sort(key=lambda f: (f[0] != MAIN, -f[1]["number"] if f[1] else float("-inf"), f[0]))
         return [Branch(n, _pull_label(p) if p else n) for n, p in found]
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise DevCodeError("Réponse de GitHub illisible.") from exc
+        raise DevCodeError(tr("Réponse de GitHub illisible.")) from exc
 
 
 def _pull_label(pull: dict) -> str:
     # Le numéro de ticket en fin de titre se confondrait avec celui de la branche.
     title = re.sub(r"\s*\(tickets? [^)]*\)$", "", pull["title"])
-    state = "" if pull["state"] == "open" else " (fusionnée)" if pull["merged_at"] else " (fermée)"
+    state = "" if pull["state"] == "open" else f" ({tr('fusionnée')})" if pull["merged_at"] else f" ({tr('fermée')})"
     return f"n° {pull['number']} · {title}{state}"
 
 
@@ -136,12 +137,12 @@ def unpack(archive: bytes) -> tuple[str, dict[str, bytes]]:
                 if info.is_dir() or not name.startswith(CODE + NATIVE):
                     continue
                 if ".." in name.split("/"):
-                    raise DevCodeError("Archive de GitHub invalide.")
+                    raise DevCodeError(tr("Archive de GitHub invalide."))
                 files[name] = z.read(info)
     except zipfile.BadZipFile as exc:
-        raise DevCodeError("Téléchargement incomplet : réessayez.") from exc
+        raise DevCodeError(tr("Téléchargement incomplet : réessayez.")) from exc
     if "main.py" not in files or not sha.isalnum():
-        raise DevCodeError("Archive de GitHub invalide.")
+        raise DevCodeError(tr("Archive de GitHub invalide."))
     return sha, files
 
 
@@ -194,13 +195,13 @@ class DevCode:
     def install(self, branch: str, sha: str, files: dict[str, bytes], label: str = ""):
         """Prépare ce code pour le prochain lancement ; celui qui tourne n'est pas touché."""
         if "solfege/core/dev_code.py" not in files:  # on ne pourrait plus en revenir
-            raise DevCodeError("Cette branche est trop ancienne pour le mode test.")
+            raise DevCodeError(tr("Cette branche est trop ancienne pour le mode test."))
         for name, data in files.items():
             if name.endswith(".py") and name.startswith(CODE):
                 try:
                     compile(data, name, "exec")
                 except (SyntaxError, ValueError) as exc:
-                    raise DevCodeError(f"Ce code contient une erreur ({name} : {exc}).") from exc
+                    raise DevCodeError(tr("Ce code contient une erreur ({name} : {exc}).", name=name, exc=exc)) from exc
         folder = f"{sha[:12]}-{time.time_ns()}"
         tmp = os.path.join(self.root, folder + ".tmp")
         try:
@@ -213,7 +214,7 @@ class DevCode:
             os.replace(tmp, os.path.join(self.root, folder))
         except OSError as exc:
             shutil.rmtree(tmp, ignore_errors=True)
-            raise DevCodeError(f"Enregistrement impossible ({exc}).") from exc
+            raise DevCodeError(tr("Enregistrement impossible ({exc}).", exc=exc)) from exc
         self._write({"dir": folder, "sha": sha, "branch": branch, "label": label or branch,
                      "time": time.time(), "apk": self._read_app("private.version")})
 

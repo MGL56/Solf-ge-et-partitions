@@ -12,6 +12,7 @@ from typing import Optional
 from kivy.logger import Logger
 from kivy.utils import platform
 
+from ..core.i18n import tr
 from ..core.page_reader import MAX_PAGES, Models, PageReader, ReaderError
 
 IS_ANDROID = platform == "android"
@@ -61,13 +62,13 @@ def reader(data_dir: str) -> PageReader:
 def pdf_pages(pdf: str, folder: str) -> list[str]:
     """Pages du PDF en images, dans ``folder``."""
     if _pdf_pages is None:
-        raise ReaderError("Les PDF ne se lisent sans serveur que sur Android.")
+        raise ReaderError(tr("Les PDF ne se lisent sans serveur que sur Android."))
     try:
         count = _pdf_pages.render(pdf, folder, PDF_WIDTH, MAX_PAGES)
     except Exception as exc:  # PDF abîmé ou protégé par un mot de passe
-        raise ReaderError("Ce PDF ne s'ouvre pas : il est abîmé ou protégé.") from exc
+        raise ReaderError(tr("Ce PDF ne s'ouvre pas : il est abîmé ou protégé.")) from exc
     if count > MAX_PAGES:
-        raise ReaderError(f"Ce PDF a {count} pages : {MAX_PAGES} au plus par partition.")
+        raise ReaderError(tr("Ce PDF a {count} pages : {max} au plus par partition.", count=count, max=MAX_PAGES))
     return [os.path.join(folder, name) for name in sorted(os.listdir(folder))]
 
 

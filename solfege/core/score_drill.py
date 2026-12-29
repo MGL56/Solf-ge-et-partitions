@@ -17,6 +17,7 @@ import random
 from dataclasses import dataclass, field
 from typing import Optional
 
+from .i18n import Table
 from .musicxml import Score
 from .notes import BASS, OCTAVE_HALF_SPAN, TREBLE, MIDDLE_LINE, Note, staff_position
 
@@ -136,7 +137,7 @@ class ScoreGenerator:
         return [self.next() for _ in range(count)]
 
 
-ORDER_TITLES = {0: "Au hasard", 1: "Main droite", 2: "Main gauche"}
+ORDER_TITLES = Table({0: "Au hasard", 1: "Main droite", 2: "Main gauche"})
 
 
 def available_orders(drill: ScoreDrill) -> list[int]:

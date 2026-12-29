@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Iterable, Mapping, Optional
 
+from .i18n import Table, note_names, tr
 from .notes import BASS, TREBLE, Note, note_key, note_range, same_sound
 
 # (clef, step, day ISO, correct 0/1, response_ms, wrong_given, task, alter, wrong_alter)
@@ -217,29 +218,30 @@ def diagnose(rows: Iterable[AnswerRow], min_count: int = 3, min_share: float = 0
     for (kind, clef), n in sorted(kinds.items(), key=lambda kv: -kv[1]):
         if n < min_count or n / errors[clef] < min_share:
             continue
+        total = errors[clef]
         if kind == CLEF_SWAP:
-            other = "clé de sol" if clef == BASS else "clé de fa"
-            here = "clé de fa" if clef == BASS else "clé de sol"
-            anchor = ("en clé de fa, la 4e ligne est le Fa3 (sous le do central)" if clef == BASS
-                      else "en clé de sol, la 2e ligne est le Sol4 (au-dessus du do central)")
-            msg = (f"En {here}, {n} de vos erreurs sur {errors[clef]} viennent d'une lecture "
-                   f"comme en {other}. Repère : {anchor}.")
+            if clef == BASS:
+                msg = tr("En clé de fa, {n} de vos erreurs sur {total} viennent d'une lecture comme "
+                         "en clé de sol. Repère : en clé de fa, la 4e ligne est le {F3} (sous le do "
+                         "central).", n=n, total=total)
+            else:
+                msg = tr("En clé de sol, {n} de vos erreurs sur {total} viennent d'une lecture comme "
+                         "en clé de fa. Repère : en clé de sol, la 2e ligne est le {G4} (au-dessus "
+                         "du do central).", n=n, total=total)
         elif kind == ACCIDENTAL:
-            name = "clé de fa" if clef == BASS else "clé de sol"
-            msg = (f"En {name}, {n} de vos erreurs sur {errors[clef]} sont la bonne note avec "
-                   "la mauvaise altération : pensez à l'armure, et une altération vaut pour "
-                   "toute la mesure.")
+            msg = tr("En {clef}, {n} de vos erreurs sur {total} sont la bonne note avec la mauvaise "
+                     "altération : pensez à l'armure, et une altération vaut pour toute la mesure.",
+                     clef=CLEF_NAMES[clef], n=n, total=total)
         elif kind == OCTAVE:
-            name = "clé de fa" if clef == BASS else "clé de sol"
-            msg = (f"En {name}, {n} de vos erreurs sur {errors[clef]} sont la bonne note à la "
-                   "mauvaise octave. Repère : le do central (Do4) est sur la ligne supplémentaire "
-                   "entre les deux portées.")
+            msg = tr("En {clef}, {n} de vos erreurs sur {total} sont la bonne note à la mauvaise "
+                     "octave. Repère : le do central ({C4}) est sur la ligne supplémentaire entre "
+                     "les deux portées.", clef=CLEF_NAMES[clef], n=n, total=total)
         else:
-            name = "clé de fa" if clef == BASS else "clé de sol"
-            msg = (f"En {name}, {n} de vos erreurs sur {errors[clef]} donnent la note voisine : "
-                   "vérifiez si la note est sur une ligne ou dans un interligne.")
-        out.append(Diagnosis(kind, clef, n, errors[clef], msg))
+            msg = tr("En {clef}, {n} de vos erreurs sur {total} donnent la note voisine : vérifiez "
+                     "si la note est sur une ligne ou dans un interligne.",
+                     clef=CLEF_NAMES[clef], n=n, total=total)
+        out.append(Diagnosis(kind, clef, n, total, note_names(msg)))
     return out
 
 
-CLEF_NAMES = {TREBLE: "clé de sol", BASS: "clé de fa"}
+CLEF_NAMES = Table({TREBLE: "clé de sol", BASS: "clé de fa"})
