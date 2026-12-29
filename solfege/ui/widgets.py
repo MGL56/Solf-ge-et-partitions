@@ -1243,6 +1243,40 @@ class ChevronButton(ButtonBehavior, Widget):
                  cap="round")
 
 
+class FullscreenButton(ButtonBehavior, Widget):
+    """Quatre coins : vers l'extérieur, ou vers l'intérieur une fois en plein écran (``active``)."""
+
+    active = BooleanProperty(False)
+    color = ColorProperty()
+
+    def __init__(self, **kw):
+        kw.setdefault("color", theme.MUTED)
+        kw.setdefault("size_hint", (None, None))
+        kw.setdefault("size", (dp(44), dp(36)))
+        kw.setdefault("pos_hint", {"center_y": 0.5})
+        super().__init__(**kw)
+        self.bind(pos=self._draw, size=self._draw, active=self._draw, color=self._draw,
+                  state=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        from kivy.graphics import Line
+        self.canvas.clear()
+        cx, cy = self.center
+        # Distance au centre de l'angle de chaque coin et du bout de ses branches.
+        corner, end = (dp(3), dp(8)) if self.active else (dp(8), dp(3))
+        with self.canvas:
+            if self.state == "down":
+                Color(*theme.with_alpha(theme.INK, 0.08))
+                RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
+            Color(*self.color)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    Line(points=[cx + sx * end, cy + sy * corner, cx + sx * corner,
+                                 cy + sy * corner, cx + sx * corner, cy + sy * end],
+                         width=dp(1.6), joint="round", cap="round")
+
+
 class FoldRow(ButtonBehavior, BoxLayout):
     """Ligne à toucher d'un ``FoldPanel`` : titre, résumé et chevron."""
 

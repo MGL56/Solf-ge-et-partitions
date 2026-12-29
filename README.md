@@ -178,7 +178,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   rendus sont gardés sur le téléphone.
 
   Toucher une note, ou glisser sur la barre de progression, y place la lecture ; reprises et cases de 1re/2e fois sont respectées.
-  Le bandeau du haut s'efface pendant la lecture et revient à la pause.
+  Le bandeau du haut s'efface pendant la lecture et revient à la pause. Le bouton plein écran
+  (quatre coins, dans la barre de lecture) le masque aussi à l'arrêt, avec les barres d'Android ;
+  le même bouton, ou le retour du téléphone, le fait revenir.
   **Corriger les notes** (crayon en haut de la partition) rattrape les erreurs de reconnaissance :
   toucher une note pour la monter, la descendre, l'altérer ou la supprimer, compléter un
   accord, mettre une note à la place d'un silence. Les corrections s'enregistrent sur la

@@ -22,6 +22,7 @@ EDGE_TO_EDGE_API = 35
 
 # WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS / _NAVIGATION_BARS
 _LIGHT_BARS = 0x8 | 0x10
+_TRANSIENT_BARS = 2  # WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
 
 def _sdk_int() -> int:
@@ -71,6 +72,35 @@ def match_system_icons(dark: bool):
         apply()
     except Exception as exc:  # pragma: no cover
         Logger.warning(f"Affichage: couleur des barres système non modifiée ({exc})")
+
+
+def hide_system_bars(hidden: bool):
+    """Masque les barres d'Android (heure, navigation) ou les remet. Masquées, elles reviennent
+    un instant quand on glisse depuis le bord. Sans effet sur desktop et avant Android 11."""
+    if not IS_ANDROID:
+        return
+    try:
+        if _sdk_int() < 30:
+            return
+        from android.runnable import run_on_ui_thread  # type: ignore
+        from jnius import autoclass  # type: ignore
+
+        bars = autoclass("android.view.WindowInsets$Type").systemBars()
+
+        @run_on_ui_thread
+        def apply():
+            controller = _activity().getWindow().getInsetsController()
+            if controller is None:
+                return
+            if hidden:
+                controller.setSystemBarsBehavior(_TRANSIENT_BARS)
+                controller.hide(bars)
+            else:
+                controller.show(bars)
+
+        apply()
+    except Exception as exc:  # pragma: no cover - dépend de l'appareil
+        Logger.warning(f"Affichage: barres système non modifiées ({exc})")
 
 
 # ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE / _SENSOR_PORTRAIT

@@ -170,6 +170,12 @@ class PianoNotesApp(App):
         left, top, right, bottom = display.system_insets()
         self.root_box.padding = [left, top, right, bottom]
 
+    def hide_system_bars(self, hidden):
+        """Plein écran : masque les barres d'Android et donne leur place à l'interface."""
+        display.hide_system_bars(hidden)
+        for delay in (0.1, 0.5):  # les marges changent avec l'animation des barres
+            Clock.schedule_once(self._apply_insets, delay)
+
     def safe_area(self):
         """Zone de la fenêtre hors barres système : gauche, bas, droite, haut."""
         left, top, right, bottom = self.root_box.padding
