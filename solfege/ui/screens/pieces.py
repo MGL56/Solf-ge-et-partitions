@@ -23,6 +23,8 @@ from ...core.pieces import (
     progress, timeline_place, written_tempo,
 )
 from ...core.playback import build_timeline
+from ...core.print_score import READY_TITLE, to_html
+from ...platform import printing
 from ...platform.note_input import MIC, MIDI, SCREEN
 from .. import theme
 from ..player import AudioTrackPlayer, phone_player, phone_renderer
@@ -258,8 +260,27 @@ def learn(score_id):
         ask_split(score_id, lambda: a.open_notebook(score_id))
 
 
+def print_score(score_id):
+    """Imprime une partition de la bibliothèque, sous le nom qu'elle y porte."""
+    a = app()
+    row, score = a.library.get(score_id), a.load_score(score_id)
+    if row is None or score is None or not score.measure_count:
+        confirm("Impression impossible", "Cette partition est vide ou illisible.",
+                [("OK", None, True)])
+        return
+    title = row["title"]
+    wait = confirm("Impression", "Préparation des pages…", [])
+
+    def done(error):
+        wait.dismiss()
+        if error:
+            confirm("Impression impossible", error, [("OK", None, True)])
+
+    printing.print_html(lambda: to_html(score, title), title, READY_TITLE, done)
+
+
 def choose_use(title, find, composed=None):
-    """« Écouter » ou « Apprendre ». ``find`` donne l'identifiant de la partition, ou ``None``
+    """« Écouter », « Apprendre » ou « Imprimer ». ``find`` donne l'identifiant de la partition, ou ``None``
     si elle ne peut pas être ouverte ; ``composed`` est celui d'une partition écrite dans l'appli."""
     def then(action):
         score_id = find()
@@ -275,6 +296,8 @@ def choose_use(title, find, composed=None):
     if composed is not None:
         choices.append(("write", "Continuer à écrire", "Ajouter ou corriger des notes",
                         lambda: app().continue_composition(composed)))
+    choices.append(("print", "Imprimer", "Sur papier, ou dans un fichier PDF",
+                    lambda: then(print_score)))
     choose(title, choices)
 
 

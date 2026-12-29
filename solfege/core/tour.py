@@ -97,8 +97,8 @@ TOURS = {
         Step("edit", "Corriger une note",
              "Une photo peut être mal lue. Touchez le crayon, puis la note à changer."),
         Step("menu", "Aller plus loin",
-             "Ce menu sert à apprendre le morceau, à s'entraîner à lire ses notes, ou à exporter "
-             "la partition."),
+             "Ce menu sert à apprendre le morceau, à s'entraîner à lire ses notes, à "
+             "l'imprimer ou à l'exporter."),
     ),
     "notebook": (
         Step("hands", "Une main après l'autre",
