@@ -9,7 +9,7 @@ from kivy.graphics import Color, Ellipse, Rectangle, RoundedRectangle
 from kivy.lang import Builder
 from kivy.metrics import dp, sp
 from kivy.properties import (
-    BooleanProperty, ColorProperty, ListProperty, NumericProperty, ObjectProperty,
+    BooleanProperty, ColorProperty, DictProperty, ListProperty, NumericProperty, ObjectProperty,
     StringProperty,
 )
 from kivy.uix.behaviors import ButtonBehavior
@@ -234,35 +234,38 @@ class DoneMark(Widget):
             draw_check(self.center_x, self.center_y, dp(24), theme.GOOD, theme.ON_ACCENT)
 
 
-class CheckButton(AppButton):
-    """Bouton avec une coche à droite du texte quand ``checked`` est vrai."""
+class IconButton(AppButton):
+    """Bouton avec une icône à gauche du texte (``icon`` : une clé de ``MODE_ICONS``, dans la
+    couleur du texte) et une coche à droite quand ``checked`` est vrai."""
 
+    icon = StringProperty("")
     checked = BooleanProperty(False)
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.bind(pos=self._draw_check, size=self._draw_check, bg=self._draw_check,
-                  fg=self._draw_check, text=self._draw_check, font_size=self._draw_check,
-                  checked=self._draw_check)
-        self._draw_check()
+        self.bind(**dict.fromkeys(("pos", "size", "bg", "fg", "text", "font_size", "icon",
+                                   "checked"), self._draw_marks))
+        self._draw_marks()
 
-    def _draw_check(self, *_):
+    def _draw_marks(self, *_):
         from kivy.core.text import Label as CoreLabel
 
         self.canvas.after.clear()
-        # La marge droite décale le texte pour que l'ensemble texte + coche soit centré.
-        self.padding = (0, 0, dp(26) if self.checked else 0, 0)
-        if not self.checked:
-            return
-        text_w = CoreLabel(font_size=self.font_size, bold=self.bold,
-                           font_name=self.font_name).get_extents(self.text)[0]
-        # Coche de 18 dp de large, séparée du texte par 8 dp.
-        cx = self.center_x - dp(13) + text_w / 2 + dp(17)
-        # Sur un bouton de couleur, le vert se verrait mal : la coche prend la couleur du texte.
-        plain = self.bg == list(theme.CARD)
+        # Les marges décalent le texte pour que l'ensemble icône + texte + coche soit centré.
+        left, right = dp(28) if self.icon else 0, dp(26) if self.checked else 0
+        self.padding = (left, 0, right, 0)
+        half = CoreLabel(font_size=self.font_size, bold=self.bold,
+                         font_name=self.font_name).get_extents(self.text)[0] / 2
+        cx = self.center_x + (left - right) / 2  # milieu du texte
         with self.canvas.after:
-            draw_check(cx, self.center_y, dp(18), theme.GOOD if plain else self.fg,
-                       theme.ON_ACCENT if plain else self.bg)
+            if self.icon:  # 20 dp de large, séparée du texte par 8 dp
+                draw_mode_icon(self.icon, cx - half - dp(18), self.center_y, dp(22), self.fg)
+            if self.checked:  # 18 dp de large, séparée du texte par 8 dp
+                # Sur un bouton de couleur, le vert se verrait mal : la coche prend la couleur
+                # du texte.
+                plain = self.bg == list(theme.CARD)
+                draw_check(cx + half + dp(17), self.center_y, dp(18),
+                           theme.GOOD if plain else self.fg, theme.ON_ACCENT if plain else self.bg)
 
 
 class RunButton(AppButton):
@@ -366,13 +369,15 @@ def draw_glyph(char, cx, cy, size, color):
 class Segmented(BoxLayout):
     """Sélecteur à choix unique (ou multiple avec ``multi=True``).
 
-    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône.
+    Les valeurs ``read`` et ``write`` (Lecture / Écriture) reçoivent une icône. ``icons`` en
+    donne une aux autres : ``{valeur: clé de MODE_ICONS}``.
     """
 
     options = ListProperty([])  # [(valeur, libellé), …]
     value = ObjectProperty(None)
     values = ListProperty([])  # mode multiple
     multi = BooleanProperty(False)
+    icons = DictProperty({})
 
     def __init__(self, **kw):
         kw.setdefault("spacing", dp(6))
@@ -412,6 +417,8 @@ class Segmented(BoxLayout):
             kw = dict(text=label, font_size="14sp", radius=dp(10), height=self.height)
             if val in TaskButton.ICONS:
                 b = TaskButton(icon=val, **kw)
+            elif val in self.icons:
+                b = IconButton(icon=self.icons[val], **kw)
             else:
                 b = AppButton(**kw)
             b.bind(on_release=lambda _b, v=val: self._select(v))
@@ -1255,6 +1262,16 @@ MODE_ICONS = {
     "question": ("\ue3e8", "\ue3eb", theme.BLUE, theme.BLUE_SOFT),  # point d'interrogation
 }
 
+# Icône des onglets et boutons « Solfège », « Piano » et « Morceaux ».
+SUBJECT_ICONS = {"solfege": "notes", "piano": "piano", "piece": "piano"}
+
+
+def draw_mode_icon(kind, cx, cy, size, color):
+    """Icône à deux tons de la police Icons, sans pastille."""
+    fill, stroke, *_colors = MODE_ICONS[kind]
+    for char, alpha in ((fill, 0.28), (stroke, 1)):
+        draw_glyph(char, cx, cy, size, theme.with_alpha(color, alpha))
+
 
 class ModeIcon(Widget):
     """Icône à deux tons sur une pastille arrondie. ``kind`` : une clé de ``MODE_ICONS``.
@@ -1278,7 +1295,7 @@ class ModeIcon(Widget):
         self.canvas.clear()
         if self.kind not in MODE_ICONS:
             return
-        fill, stroke, color, tile = MODE_ICONS[self.kind]
+        *_glyphs, color, tile = MODE_ICONS[self.kind]
         color = self.color or color
         with self.canvas:
             Color(*(self.tile or tile))
@@ -1289,5 +1306,4 @@ class ModeIcon(Widget):
                 Color(*color)
                 drawn(Line, *self.center)
                 return
-            for char, alpha in ((fill, 0.28), (stroke, 1)):
-                draw_glyph(char, *self.center, self.width * 0.64, theme.with_alpha(color, alpha))
+            draw_mode_icon(self.kind, *self.center, self.width * 0.64, color)

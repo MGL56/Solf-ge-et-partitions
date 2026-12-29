@@ -19,7 +19,9 @@ from ...core.storage import SOLFEGE
 from .. import theme
 from ..charts import BarChart, LineChart
 from ..staff import StaffItem, StaffView
-from ..widgets import Card, DotRow, FoldRow, LevelBar, Segmented, StatTile, app, primary
+from ..widgets import (
+    SUBJECT_ICONS, Card, DotRow, FoldRow, LevelBar, Segmented, StatTile, app, primary,
+)
 from .base import ScrollScreen, fmt_duration, label, section
 from .pieces import (
     TapCard, by_hand, chevron, hands_legend, open_book, passage_title, progress_bars, text_column,
@@ -76,7 +78,7 @@ class StatsScreen(ScrollScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.tab = Segmented(options=TABS, value=SOLFEGE)
+        self.tab = Segmented(options=TABS, icons=SUBJECT_ICONS, value=SOLFEGE)
         self.tab.bind(value=self._tab_changed)
         self.content.add_widget(self.tab)
         self.period = Segmented(options=PERIODS, value=30, height=dp(36))

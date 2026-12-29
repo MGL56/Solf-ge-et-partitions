@@ -18,7 +18,9 @@ from ...core.path import level_notes, track_for
 from ...core.practice import PIECE
 from .. import theme
 from ..staff import NoteColumns, StaffItem, StaffView
-from ..widgets import MODE_ICONS, Card, CheckButton, DotRow, LevelBar, ModeIcon, app, primary
+from ..widgets import (
+    MODE_ICONS, SUBJECT_ICONS, Card, DotRow, IconButton, LevelBar, ModeIcon, app, primary,
+)
 from .daily import part_done, todays_session
 from .journey import announce, open_journey
 from .base import label
@@ -166,7 +168,8 @@ class HomeScreen(Screen):
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         self.daily_buttons = {}
         for part in daily.PARTS:
-            button = self.daily_buttons[part] = CheckButton(text=SUBJECT_TITLES[part], height=dp(48))
+            button = self.daily_buttons[part] = IconButton(
+                text=SUBJECT_TITLES[part], icon=SUBJECT_ICONS[part], height=dp(48))
             button.bind(on_release=lambda _b, p=part: app().open_daily(p))
             row.add_widget(button)
         goal_card.add_widget(row)
