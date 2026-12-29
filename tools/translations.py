@@ -122,8 +122,6 @@ def keys() -> dict:
     pieces = json.loads((ROOT / "assets/catalogue/catalogue.json").read_text(encoding="utf-8"))
     pieces = pieces["pieces"] if isinstance(pieces, dict) else pieces
     shown = {p[f] for p in pieces for f in CATALOGUE_FIELDS if isinstance(p.get(f), str)}
-    shown |= {json.loads(p.read_text(encoding="utf-8"))["title"]
-              for p in (ROOT / "assets/examples").glob("*/example.json")}
     for text in sorted(i18n.sources | _in_lessons() | shown | {"{day}/{month}", i18n.LABELLED}):
         found.setdefault(text, None)
     return {k: v for k, v in found.items() if any(c.isalpha() for c in i18n._NOTE.sub("", k))}

@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import check_play  # noqa: E402
 
+from solfege.core import edition, i18n  # noqa: E402
+
 
 def elf(align):
     header = b"\x7fELF\x02" + bytes(27) + struct.pack("<Q", 64) + bytes(14) + struct.pack("<HH", 56, 1)
@@ -56,10 +58,12 @@ def test_app_works_without_the_test_mode(tmp_path):
     for path in [tmp_path / "main.py", *(tmp_path / "solfege").rglob("*.py")]:
         assert not pattern.search(path.read_text(encoding="utf-8")), path
     out = subprocess.run(
-        [sys.executable, "-c", "from solfege.core import edition; print(edition.dev_code())"],
+        [sys.executable, "-c",
+         "from solfege.core import edition; print(edition.dev_code(), edition.play_store())"],
         cwd=tmp_path, capture_output=True, text=True,
         env={"ANDROID_PRIVATE": "/x", "ANDROID_ARGUMENT": "/x"})
-    assert out.stdout.strip() == "None", out.stderr
+    assert out.stdout.strip() == "None True", out.stderr
+    assert not edition.play_store()
 
 
 @pytest.fixture
@@ -78,3 +82,11 @@ def test_play_app_has_its_own_id(hook, tmp_path, monkeypatch, app_id):
     hook._patch_gradle(tmp_path)
     hook._patch_gradle(tmp_path)
     assert gradle.read_text().count("applicationId") == (1 if app_id else 0)
+
+
+def test_privacy_policy_is_published():
+    page = (ROOT / "docs/confidentialite/index.html").read_text(encoding="utf-8")
+    assert edition.PRIVACY_URL.endswith("/confidentialite/")
+    for language in i18n.LANGUAGES:
+        anchor = edition.privacy_url(language).partition("#")[2]
+        assert not anchor or f'id="{anchor}"' in page

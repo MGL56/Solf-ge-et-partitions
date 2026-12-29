@@ -11,7 +11,7 @@ from solfege.core.storage import Storage
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "sample_piano.musicxml")
-EXAMPLE = os.path.join(ROOT, "assets", "examples", "partition_piano")
+EXAMPLE = os.path.join(ROOT, "assets", "catalogue", "bach-prelude-do-majeur.mxl")
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def test_add_to_chord_and_rest_to_note(ed):
     assert new.position == 4
 
 
-@pytest.mark.parametrize("path", [FIXTURE, os.path.join(EXAMPLE, "score.mxl")])
+@pytest.mark.parametrize("path", [FIXTURE, EXAMPLE])
 def test_every_operation_on_every_note(path):
     """Chaque opération garde la durée des mesures, se relit, se grave et s'annule."""
     with open(path, "rb") as f:
@@ -149,7 +149,11 @@ def test_page_finds_notes_and_rests(ed):
 @pytest.fixture
 def library(tmp_path):
     lib = Library(Storage(":memory:"), str(tmp_path / "scores"))
-    lib.install_examples(os.path.dirname(EXAMPLE))
+    sid = lib.import_musicxml(EXAMPLE)
+    for name in ("score.mscz", "score.ogg", "score.mpos"):  # rendus par MuseScore
+        with open(os.path.join(lib.folder(sid), name), "wb") as f:
+            f.write(b"x")
+    lib.update(sid, has_mscz=1, has_audio=1, audio_status=READY)
     return lib
 
 

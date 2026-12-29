@@ -1,10 +1,9 @@
 """Captures d'écran de l'appli pour le README et la présentation (docs/presentation/).
 
 Lance l'appli dans une fenêtre virtuelle (Xvfb) au format téléphone (412×860, comme
-les captures existantes), avec une base de données neuve : seuls les exemples de
-assets/examples/ sont présents. Chaque argument NOM=ECRAN[:ARG] produit NOM.png.
+les captures existantes), avec une base de données neuve, sans partition. Chaque argument NOM=ECRAN[:ARG] produit NOM.png.
 
-    .venv/bin/python tools/screenshots.py ecran10=library ecran11=score:1
+    .venv/bin/python tools/screenshots.py ecran10=library ecran12=catalogue
     .venv/bin/python tools/screenshots.py --out /tmp/x --list   # écrans disponibles
 
 ECRAN est le nom d'un écran du ScreenManager (home, library, stats, plan, help...).

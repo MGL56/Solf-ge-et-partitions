@@ -381,44 +381,6 @@ class Library:
         self.update(score_id, score_file="score" + ext, **_facts(score))
         return score_id
 
-    def install_examples(self, examples_dir: str) -> list[int]:
-        """Copie dans la bibliothèque les partitions d'exemple livrées avec
-        l'appli (un dossier par exemple, décrit par ``example.json``). Chaque
-        exemple n'est installé qu'une fois : supprimé, il ne revient pas."""
-        if not os.path.isdir(examples_dir):
-            return []
-        done = set(self.storage.get("examples_installed") or [])
-        added = []
-        for name in sorted(os.listdir(examples_dir)):
-            src = os.path.join(examples_dir, name)
-            meta_path = os.path.join(src, "example.json")
-            if name in done or not os.path.isfile(meta_path):
-                continue
-            try:
-                with open(meta_path, encoding="utf-8") as f:
-                    meta = json.load(f)
-                score_file = meta["score_file"]
-                if not os.path.isfile(os.path.join(src, score_file)):
-                    continue
-            except (OSError, ValueError, KeyError):
-                continue
-            score_id = self._insert(meta.get("title") or name, READY)
-            dest = self.folder(score_id)
-            for item in os.listdir(src):
-                if item != "example.json" and os.path.isfile(os.path.join(src, item)):
-                    shutil.copyfile(os.path.join(src, item), os.path.join(dest, item))
-            has_audio = bool(self.audio_versions({"id": score_id}))
-            self.update(score_id, score_file=score_file,
-                        has_mscz=int(os.path.exists(os.path.join(dest, "score.mscz"))),
-                        measures=meta.get("measures"), tempo=meta.get("tempo"),
-                        has_audio=int(has_audio),
-                        audio_status=READY if has_audio else None, origin=EXAMPLE + name)
-            done.add(name)
-            added.append(score_id)
-        if added:
-            self.storage.set("examples_installed", sorted(done))
-        return added
-
     def add_pdf(self, path: str, title: Optional[str] = None) -> int:
         with open(path, "rb") as f:
             if f.read(5) != b"%PDF-":

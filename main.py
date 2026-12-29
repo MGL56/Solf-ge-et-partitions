@@ -103,10 +103,8 @@ class PianoNotesApp(App):
         self.library = Library(self.storage, os.path.join(data_dir, "scores"))
         self.catalogue = Catalogue(os.path.join(theme.ROOT, "assets", "catalogue"))
         self.note_input = NoteInput()  # clavier MIDI ou micro (Android)
-        examples = os.path.join(theme.ROOT, "assets", "examples")
         try:
-            self.catalogue.sort_existing(self.library, examples)
-            self.library.install_examples(examples)
+            self.catalogue.sort_existing(self.library)
             self.library.shorten_dated_titles()
         except OSError:
             pass
@@ -539,7 +537,7 @@ class PianoNotesApp(App):
 
     # ---------------------------------------------------------- partitions
     def omr_configured(self) -> bool:
-        return bool(self.settings_get("omr_url", "").strip() and
+        return bool(not edition.play_store() and self.settings_get("omr_url", "").strip() and
                     self.settings_get("omr_token", "").strip())
 
     def omr_client(self) -> OmrClient:
@@ -579,6 +577,8 @@ class PianoNotesApp(App):
 
     def reads_on_phone(self) -> bool:
         """Photos et PDF lus sur le téléphone, ou envoyés au serveur (réglage)."""
+        if edition.play_store():
+            return True
         return self.settings_get("reader", "phone") == "phone" and page_reading.available()
 
     def uses_server(self) -> bool:

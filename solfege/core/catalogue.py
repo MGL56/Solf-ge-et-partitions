@@ -12,7 +12,7 @@ import json
 import os
 
 from .i18n import Table
-from .library import EXAMPLE, PIECE
+from .library import PIECE
 
 LEVELS = Table({1: "Premiers pas", 2: "Débutant, à deux mains", 3: "Intermédiaire", 4: "Avancé"})
 OPENED = "catalogue_scores"  # ancien réglage : morceau → partition, avant ``origin``
@@ -47,7 +47,7 @@ class Catalogue:
             library.update(score_id, tempo=piece["tempo"], origin=PIECE + piece["id"])
         return score_id
 
-    def sort_existing(self, library, examples_dir: str):
+    def sort_existing(self, library):
         """Note, une seule fois, l'origine des partitions fournies que l'utilisateur avait déjà
         (base créée avant la colonne ``origin``). Elles se reconnaissent à leur fichier."""
         storage = library.storage
@@ -59,11 +59,6 @@ class Catalogue:
             row = rows.get(opened.get(piece["id"]))
             if row and _same_file(library, row, self.path(piece)):
                 library.update(row["id"], origin=PIECE + piece["id"])
-        for name in storage.get("examples_installed") or []:
-            for row in rows.values():
-                if _same_file(library, row, os.path.join(examples_dir, name, "score.mxl")):
-                    library.update(row["id"], origin=EXAMPLE + name)
-                    break
         storage.set(SORTED, True)
 
 
