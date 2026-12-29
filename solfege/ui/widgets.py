@@ -16,6 +16,7 @@ from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
+from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 from ..platform import display
@@ -308,10 +309,32 @@ class TopBar(BoxLayout):
     title = StringProperty("")
     title_size = NumericProperty("19sp")
     title_tap = ObjectProperty(None, allownone=True)  # appelé quand on touche le titre
+    field = None  # saisie en cours (``edit_title``)
+
+    def edit_title(self, on_ok):
+        """Remplace le titre par un champ, sur toute la largeur. ``on_ok(texte)`` si le nom change."""
+        if self.field:
+            return
+        title = self.ids.title.__self__
+        # Le titre et les boutons à sa droite, dans l'ordre d'affichage.
+        hidden = self.children[self.children.index(title)::-1]
+
+        def done(text):
+            self.field = None
+            self.remove_widget(field)
+            for w in hidden:
+                self.add_widget(w)
+            if text:
+                on_ok(text)
+
+        field = self.field = NameField(self.title, done, pos_hint={"center_y": 0.5})
+        for w in hidden:
+            self.remove_widget(w)
+        self.add_widget(field)
 
     def on_touch_up(self, touch):
         title = self.ids.title
-        if self.title_tap and title.collide_point(*touch.opos) and title.collide_point(*touch.pos):
+        if self.title_tap and not self.field and title.collide_point(*touch.opos) and title.collide_point(*touch.pos):
             self.title_tap()
             return True
         return super().on_touch_up(touch)
@@ -911,8 +934,6 @@ def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="A
     """Fenêtre de saisie d'un texte (nom d'une partition…). ``on_ok(texte)`` reçoit
     le texte sans espaces superflus ; tant qu'il est vide, la fenêtre reste ouverte.
     ``on_cancel`` est appelé si l'on annule."""
-    from kivy.uix.textinput import TextInput
-
     view = ModalView(size_hint=(0.9, None), auto_dismiss=False, overlay_color=(0, 0, 0, 0.45),
                      background_color=(0, 0, 0, 0), pos_hint={"top": 0.92})
     card = Card()
@@ -957,6 +978,63 @@ def ask_text(title, message, initial, on_ok, ok_label="Valider", cancel_label="A
 
     Clock.schedule_once(focus, 0.15)
     return view
+
+
+class NameField(TextInput):
+    """Nom modifiable sur place. Entrée ou un toucher ailleurs valide ; retour (Échap) annule.
+    ``on_done`` reçoit une seule fois le nouveau nom, ou ``None`` s'il est vide ou inchangé."""
+
+    def __init__(self, name, on_done, **kw):
+        super().__init__(text=name, multiline=False, write_tab=False, size_hint_y=None,
+                         height=dp(40), font_size="16sp", padding=(dp(10), dp(9)),
+                         background_color=theme.PAPER, foreground_color=theme.INK,
+                         cursor_color=theme.ACCENT, **kw)
+        self._name, self._on_done = name, on_done
+        self._outside = None  # toucher qui a validé : il ne doit rien déclencher d'autre
+        self.bind(on_text_validate=lambda *_: self.finish(),
+                  focus=lambda _w, on: on or self.finish())
+        Window.bind(on_touch_down=self._window_down, on_touch_move=self._window_move,
+                    on_touch_up=self._window_up)
+        Clock.schedule_once(self._start, 0.15)
+
+    def _start(self, *_):
+        if self._on_done:
+            self.focus = True
+            self.select_all()
+
+    def finish(self, save=True):
+        on_done, self._on_done = self._on_done, None
+        if not on_done:
+            return
+        self.focus = False
+        if self._outside is None:
+            self._unbind_window()
+        text = self.text.strip()
+        on_done(text if save and text and text != self._name else None)
+
+    def _unbind_window(self):
+        Window.unbind(on_touch_down=self._window_down, on_touch_move=self._window_move,
+                      on_touch_up=self._window_up)
+
+    def _window_down(self, _window, touch):
+        if self._on_done and not self.collide_point(*self.to_widget(*touch.pos)):
+            self._outside = touch.uid
+            self.finish()
+            return True
+
+    def _window_move(self, _window, touch):
+        return touch.uid == self._outside
+
+    def _window_up(self, _window, touch):
+        if touch.uid == self._outside:
+            self._unbind_window()
+            return True
+
+    def keyboard_on_key_down(self, window, keycode, text, modifiers):
+        if keycode[1] == "escape":
+            self.finish(save=False)
+            return True
+        return super().keyboard_on_key_down(window, keycode, text, modifiers)
 
 
 def app():

@@ -37,8 +37,8 @@ from .. import theme
 from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..score_view import ScoreView, glyph_texture
 from ..widgets import (
-    AppButton, ChevronButton, PencilButton, SeekBar, Stepper, TopBar, app, ask_text, confirm,
-    primary, secondary,
+    AppButton, ChevronButton, PencilButton, SeekBar, Stepper, TopBar, app, confirm, primary,
+    secondary,
 )
 from .base import fmt_clock
 from .pieces import learn
@@ -480,6 +480,10 @@ class ScoreScreen(Screen):
         if self._ui_event is None:
             self._ui_event = Clock.schedule_interval(lambda *_: self._update_ui(), 1 / 20)
 
+    def on_pre_leave(self, *_):
+        if self.topbar.field:
+            self.topbar.field.finish()
+
     def on_leave(self, *_):
         if self._ui_event is not None:
             self._ui_event.cancel()
@@ -866,7 +870,7 @@ class ScoreScreen(Screen):
             a.library.rename(self.row["id"], title)
             self.row = a.library.get(self.row["id"])
             self.topbar.title = self.row["title"]
-        ask_text("Renommer la partition", None, self.row["title"], done)
+        self.topbar.edit_title(done)
 
     def _export(self, path, ext, mime):
         name = _safe_filename(self.row["title"]) + ext
