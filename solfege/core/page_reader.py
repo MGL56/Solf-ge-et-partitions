@@ -8,6 +8,7 @@ l'APK, et ``platform.onnx_android`` tient lieu d'``onnxruntime``.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import shutil
 import sys
@@ -18,8 +19,10 @@ import zipfile
 from typing import Callable, NamedTuple, Optional
 from urllib import error, request
 
+from . import hairpins
 from .omr_client import _ssl_context
 
+log = logging.getLogger(__name__)
 VENDOR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "vendor")
 URL = "https://github.com/liebharc/homr/releases/download/onnx_checkpoints/"
 READ_SIZE = 256 * 1024
@@ -317,11 +320,16 @@ class PageReader:
             on_step(f"Analyse de la {name}…" if name else "Analyse de la page…",
                     number / len(pages) if len(pages) > 1 else None)
             staffs = {"done": 0, "total": 1}
+            marks = []  # soufflets de la page, que homr ne lit pas
 
-            def counting_staffs(debug, multi_staffs, *args, **kwargs):
+            def counting_staffs(debug, multi_staffs, image, *args, **kwargs):
                 self._free(everything=False)
                 staffs["total"] = sum(len(m.staffs) for m in multi_staffs)
-                return parse_staffs(debug, multi_staffs, *args, **kwargs)
+                try:
+                    marks.append(hairpins.Page(image, multi_staffs, kwargs["page_to_input_image"]))
+                except Exception:  # un soufflet mal lu ne doit pas faire perdre les notes
+                    log.exception("Soufflets de la page %d", number + 1)
+                return parse_staffs(debug, multi_staffs, image, *args, **kwargs)
 
             def counting_staff(*args, **kwargs):
                 part = staffs["done"] / max(1, staffs["total"])
@@ -338,6 +346,11 @@ class PageReader:
                 written.append(homr.process_image(source, config,
                                                   XmlGeneratorArguments(None, None, None), times))
                 times = last_time_signatures(ET.parse(written[-1]).getroot())
+                try:
+                    for page_marks in marks:
+                        page_marks.write(written[-1])
+                except Exception:
+                    log.exception("Soufflets de la page %d", number + 1)
             except NoStaffDetectedError:
                 continue  # page de texte ou page blanche
             finally:

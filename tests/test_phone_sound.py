@@ -97,7 +97,8 @@ def test_loud_chords_do_not_saturate(tmp_path):
 
 
 def test_same_note_in_two_voices_is_played_once():
-    assert phone_sound._notes(_simple((0.0, 0.5, 60), (0.0, 1.0, 60)), 1.0) == [(0.0, 60, 1.0)]
+    assert phone_sound._notes(_simple((0.0, 0.5, 60), (0.0, 1.0, 60)), 1.0) == [
+        (0.0, 60, 1.0, 1.0)]
 
 
 def test_cancelled_render_leaves_nothing(timeline, tmp_path):

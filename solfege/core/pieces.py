@@ -51,10 +51,17 @@ def hand_measures(score: Score) -> dict[str, str]:
 
 def _only_staff(m, staff: int):
     """Mesure réduite à une portée, qui devient la première."""
+    def marks(found):
+        """Une nuance vaut pour les deux mains, sauf si celle-ci a la sienne au même endroit."""
+        own = {mark[0] for mark in found if mark[1] == staff}
+        return [(mark[0], 1, *mark[2:]) for mark in found
+                if mark[1] == staff or mark[0] not in own]
+
     return replace(m, notes=[replace(n, staff=1) for n in m.notes if n.staff == staff],
                    clefs={1: m.clefs[staff]} if staff in m.clefs else {},
                    clef_changes=[(pos, 1, clef) for pos, st, clef in m.clef_changes
-                                 if st == staff])
+                                 if st == staff],
+                   dynamics=marks(m.dynamics), wedges=marks(m.wedges))
 
 
 def excerpt(score: Score, first: int, last: int, hand: str = BOTH) -> Score:
