@@ -95,7 +95,8 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
 - **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre, une ou deux
   portées, mesure, tonalité et tempo, puis les notes au clavier, avec leur durée (de la ronde à
-  la double croche, pointée ou non). Silences, accords, écoute et annulation ; les barres de
+  la double croche, pointée ou non). Un piano miniature montre l'octave affichée et permet d'en
+  changer. Silences, accords, écoute et annulation ; les barres de
   mesure se placent seules et une note trop longue est coupée et liée. Toucher une note la
   remplace, l'efface ou permet d'insérer avant ; la suite de la main se décale. Toucher le titre
   rouvre les réglages. La partition est enregistrée en quittant (« Continuer à écrire » pour la
