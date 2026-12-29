@@ -181,6 +181,9 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   Le bandeau du haut s'efface pendant la lecture et revient à la pause. Le bouton plein écran
   (quatre coins, dans la barre de lecture) le masque aussi à l'arrêt, avec les barres d'Android ;
   le même bouton, ou le retour du téléphone, le fait revenir.
+  « − 3 mesures + », en haut, règle le nombre de mesures par ligne, de 1 à 8, pour cette partition ;
+  la taille des notes suit (moins de mesures, notes plus grandes), et une ligne qui resterait
+  illisible est coupée. Toucher le nombre permet de revenir en automatique.
   **Corriger les notes** (crayon en haut de la partition) rattrape les erreurs de reconnaissance :
   toucher une note pour la monter, la descendre, l'altérer ou la supprimer, compléter un
   accord, mettre une note à la place d'un silence. Les corrections s'enregistrent sur la

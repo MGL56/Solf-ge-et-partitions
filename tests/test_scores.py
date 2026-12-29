@@ -208,6 +208,39 @@ def test_engrave_never_squeezes_too_much():
             assert len(widths) == 1 or (usable - prefix) / sum(widths) >= engrave.MIN_STRETCH
 
 
+@pytest.mark.parametrize("per_line", [1, 2, 3, 4, 8])
+def test_engrave_fixed_measures_per_line(per_line):
+    page = engrave.engrave(_even_score(10), 55, per_line=per_line)
+    counts = [len(s.measures) for s in page.systems]
+    assert sum(counts) == 10 and set(counts[:-1]) <= {per_line} and counts[-1] <= per_line
+    assert all(s.x1 <= page.width + 1e-6 for s in page.systems)
+    assert (page.width == 55) == (per_line <= 2)  # élargie seulement s'il le faut
+
+
+def test_engrave_fixed_measures_stop_at_the_widest_page():
+    page = engrave.engrave(_even_score(8), 50, per_line=8, max_width=110)
+    assert page.width == 110
+    assert [len(s.measures) for s in page.systems] == [4, 4]
+    assert all(s.x1 <= page.width + 1e-6 for s in page.systems)
+
+
+def test_engrave_last_short_line_is_not_stretched_more():
+    page = engrave.engrave(_even_score(7), 100, per_line=4)
+    full, short = ([b - a for _m, a, b in s.measures] for s in page.systems)
+    assert short[1] == pytest.approx(full[1], rel=0.05)
+
+
+def test_engrave_pickup_does_not_count():
+    body = ('<measure number="0" implicit="yes"><attributes><divisions>1</divisions><time>'
+            '<beats>4</beats><beat-type>4</beat-type></time></attributes>'
+            '<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration>'
+            '<voice>1</voice><type>quarter</type></note></measure>')
+    body += "".join(f'<measure number="{i}"><note><rest/><duration>4</duration><voice>1</voice>'
+                    '</note></measure>' for i in range(1, 7))
+    page = engrave.engrave(musicxml.parse(_wrap(body)), 80, per_line=3)
+    assert [len(s.measures) for s in page.systems] == [4, 3]
+
+
 def test_engrave_accidentals(score):
     eng = engrave.Engraver(score, 60)
     notes = score.parts[0].measures[1].notes

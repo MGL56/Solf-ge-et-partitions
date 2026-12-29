@@ -99,13 +99,16 @@ def test_scores_opened_before_origin_are_sorted_once(tmp_path):
     storage.set("catalogue_scores", {first["id"]: kept, second["id"]: edited, third["id"]: mine})
     with storage.db:  # base d'avant la colonne
         storage.db.execute("ALTER TABLE scores DROP COLUMN origin")
+        storage.db.execute("ALTER TABLE scores DROP COLUMN per_line")
     storage.close()
 
     lib = Library(Storage(path), str(tmp_path / "scores"))
     CATALOGUE.sort_existing(lib, EXAMPLES)
     assert CATALOGUE.in_library(lib) == {first["id"]: kept, second["id"]: edited}
     assert {r["id"] for r in lib.split_scores()[1]} == {example, kept, edited}
+    lib.update(example, per_line=3)
     copy = lib.duplicate(example)
+    assert lib.get(copy)["per_line"] == 3
     CATALOGUE.sort_existing(lib, EXAMPLES)  # au démarrage suivant, une copie reste à l'utilisateur
     assert copy in {r["id"] for r in lib.split_scores()[0]}
 

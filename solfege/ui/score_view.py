@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from bisect import bisect_right
 from fractions import Fraction
+from statistics import mode
 
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
@@ -47,11 +48,15 @@ def text_texture(text: str, px: float, bold=False, italic=False):
     return _texts[key]
 
 
+# Taille des notes selon le nombre de mesures par ligne choisi (1 : taille en automatique).
+MIN_ZOOM, MAX_ZOOM = 0.45, 1.75
+
+
 class ScoreView(Widget):
     """Partition sur toute la largeur ; la hauteur suit la mise en page."""
 
     score = ObjectProperty(None, allownone=True)
-    zoom = NumericProperty(1.0)
+    per_line = NumericProperty(0)  # mesures par ligne (0 : selon la place)
     page = ObjectProperty(None, allownone=True)
 
     picking = BooleanProperty(False)  # toucher choisit une note (correction) au lieu d'un instant
@@ -72,21 +77,37 @@ class ScoreView(Widget):
         self._selected = None  # note choisie pour la corriger
         self.picked_y = 0  # hauteur du dernier appui, en mode correction
         self._trigger = Clock.create_trigger(self.relayout, 0.05)
-        self.bind(width=self._trigger, score=self._trigger, zoom=self._trigger)
+        self.bind(width=self._trigger, score=self._trigger, per_line=self._trigger)
         self.bind(pos=lambda *_: self._draw())
 
     # ------------------------------------------------------------ mise en page
     def relayout(self, *_):
         if self.score is None or self.width < 50:
             return
-        self.space = dp(7) * self.zoom
-        width_spaces = self.width / self.space
-        self.page = self.engrave(width_spaces)
+        self.space = dp(7)
+        self.page = self.engrave(self.width / self.space)
+        if self.per_line:  # la taille des notes suit le nombre de mesures
+            self.space = self.width / self.page.width
         self.height = self.page.height * self.space
         self._draw()
 
     def engrave(self, width):
-        return engrave(self.score, width)
+        if not self.per_line:
+            return engrave(self.score, width)
+        return engrave(self.score, width / MAX_ZOOM, per_line=int(self.per_line),
+                       max_width=width / MIN_ZOOM)
+
+    @property
+    def usual_count(self):
+        """Nombre de mesures le plus fréquent des lignes affichées."""
+        counts = [len(s.measures) for s in self.page.systems] if self.page else []
+        return mode(counts[:-1] or counts or [1])  # la dernière ligne peut être courte
+
+    @property
+    def full(self):
+        """Des lignes ont été coupées : les notes ne peuvent pas être plus petites."""
+        return bool(self.per_line and self.page) and any(
+            len(s.measures) < self.per_line for s in self.page.systems[:-1])
 
     def _draw(self):
         self.canvas.clear()
@@ -115,7 +136,11 @@ class ScoreView(Widget):
         s = self.space
         if isinstance(item, Rect):
             x, top = self._xy(item.x, item.y)
-            group.add(Rectangle(pos=(x, top - item.h * s), size=(item.w * s, item.h * s)))
+            w, h = item.w * s, item.h * s
+            if min(w, h) < 1.05:  # moins d'un pixel : le trait disparaîtrait par endroits
+                x, top = x - max(0, 1.05 - w) / 2, top + max(0, 1.05 - h) / 2
+                w, h = max(w, 1.05), max(h, 1.05)
+            group.add(Rectangle(pos=(x, top - h), size=(w, h)))
         elif isinstance(item, Glyph):
             tex, base = glyph_texture(item.char, 4 * s * item.scale)
             x, y = self._xy(item.x, item.y)
