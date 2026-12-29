@@ -132,12 +132,15 @@ def open_lesson_beside(lesson_id):
     a.open_lesson(lesson_id)
 
 
-def part_label(session, part):
+def part_label(session, part, minutes=True):
+    """Nom de la partie, avec « fait » ou, si ``minutes``, sa durée."""
     title = SUBJECT_TITLES[part]
     if not daily.part_steps(session, part):  # pas encore de morceau à apprendre
         return title
     if daily.next_step(session, part) is None:
         return f"{title} · fait"
+    if not minutes:
+        return title
     return f"{title} · {daily.part_minutes(session, part)} min"
 
 
