@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Optional
 
+from .dynamics import volumes
 from .musicxml import Score
 
 DEFAULT_TEMPO = 90.0  # noires par minute quand la partition n'indique rien
@@ -69,6 +70,7 @@ class NoteEvent:
     note_id: int
     occurrence: int  # rang de la mesure dans l'ordre de lecture
     end_q: Fraction = field(default=Fraction(0), repr=False)
+    volume: float = 1.0  # nuances et accents ; 1 = son d'origine
 
 
 @dataclass
@@ -178,6 +180,7 @@ def build_timeline(score: Score) -> Timeline:
     timeline.duration = tmap.seconds(total_q)
 
     # Notes liées : la note qui commence la liaison sonne jusqu'à la fin de la dernière.
+    volume = volumes(score)
     by_key: dict = {}
     slice_keys = set()
     for occ, m in enumerate(order):
@@ -199,7 +202,8 @@ def build_timeline(score: Score) -> Timeline:
                             del by_key[key]
                         continue
                 event = NoteEvent(start=tmap.seconds(begin_q), end=0.0, midi=note.midi,
-                                  note_id=note.id, occurrence=occ, end_q=end_q)
+                                  note_id=note.id, occurrence=occ, end_q=end_q,
+                                  volume=volume.get(note.id, 1.0))
                 timeline.events.append(event)
                 if note.tie_start:
                     by_key[key] = event

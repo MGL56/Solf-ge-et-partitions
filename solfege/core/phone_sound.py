@@ -30,6 +30,7 @@ TAIL = 1.5  # secondes de résonance gardées après la dernière mesure
 SHIFT = 8  # bits de précision ajoutés à chaque échantillon avant le mélange
 PEAK = 0.9
 MAX_GAIN = 1.0  # un morceau peu chargé n'est pas amplifié : même niveau que les exercices
+VERSION = 2  # change quand la même partition doit sonner autrement (2 : nuances)
 KEPT_FILES = 6  # environ 5 Mo par minute de musique
 
 
@@ -82,20 +83,21 @@ class Piano:
             self._notes[midi] = _shift(samples, midi - source) if midi != source else samples
         return self._notes[midi]
 
-    def held(self, midi: int, seconds: float) -> bytes:
+    def held(self, midi: int, seconds: float, volume: float = 1.0) -> bytes:
         """Note tenue ``seconds`` puis étouffée, en échantillons de 32 bits."""
         samples = self.note(midi)
         frames = int(seconds * self.rate)
         release = int(RELEASE * self.rate)
         if midi >= UNDAMPED or frames >= len(samples):
             frames = len(samples)
-        key = (midi, frames)
+        level = round(volume * (1 << SHIFT))
+        key = (midi, frames, level)
         if key in self._cut:
             self._cut.move_to_end(key)
             return self._cut[key]
-        out = array("i", map(mul, samples[:frames], repeat(1 << SHIFT)))
+        out = array("i", map(mul, samples[:frames], repeat(level)))
         tail = samples[frames:frames + release]
-        fade = [(1 - i / release) ** 2 * (1 << SHIFT) for i in range(len(tail))]
+        fade = [(1 - i / release) ** 2 * level for i in range(len(tail))]
         out.extend(map(int, map(mul, tail, fade)))
         if sys.byteorder == "big":
             out.byteswap()
@@ -129,14 +131,16 @@ def _top_halves(data: bytes) -> bytes:
     return array("H", data)[1::2].tobytes()  # simple découpage : vaut aussi en gros-boutiste
 
 
-def _notes(timeline: Timeline, stretch: float) -> list[tuple[float, int, float]]:
-    """``(début, touche, durée)`` en secondes de l'audio ; une note écrite dans deux
+def _notes(timeline: Timeline, stretch: float) -> list[tuple[float, int, float, float]]:
+    """``(début, touche, durée, volume)``, en secondes de l'audio ; une note écrite dans deux
     voix à la fois n'est jouée qu'une fois."""
     longest: dict = {}
+    loudest: dict = {}
     for event in timeline.events:
         key = (event.start, event.midi)
         longest[key] = max(longest.get(key, 0.0), event.end - event.start)
-    return [(start * stretch, midi, length * stretch)
+        loudest[key] = max(loudest.get(key, 0.0), event.volume)
+    return [(start * stretch, midi, length * stretch, loudest[start, midi])
             for (start, midi), length in sorted(longest.items())]
 
 
@@ -148,9 +152,9 @@ def render(timeline: Timeline, tempo: float, piano: Piano, path: str,
     frames = int((timeline.duration * stretch + TAIL) * rate)
     size = int(BLOCK * rate)
     blocks = defaultdict(list)  # numéro du bloc → notes qui y commencent
-    for start, midi, length in _notes(timeline, stretch):
+    for start, midi, length, volume in _notes(timeline, stretch):
         first = int(start * rate)
-        blocks[first // size].append((first, midi, length))
+        blocks[first // size].append((first, midi, length, volume))
     playing: list = []  # (trame de départ, échantillons)
     peak = 1
     tmp = f"{path}.tmp"
@@ -160,8 +164,8 @@ def render(timeline: Timeline, tempo: float, piano: Piano, path: str,
                 if should_stop():
                     raise Cancelled
                 begin = number * size
-                playing += [(first, piano.held(midi, length))
-                            for first, midi, length in blocks.pop(number, ())]
+                playing += [(first, piano.held(midi, length, volume))
+                            for first, midi, length, volume in blocks.pop(number, ())]
                 pieces = []
                 for first, data in playing:
                     skip = max(0, begin - first)
@@ -211,7 +215,7 @@ class PhoneSounds:
         self.piano_folder = piano_folder
 
     def path(self, score_id: int, version: tuple, tempo: int) -> str:
-        return os.path.join(self.folder, f"{score_id}-{version[1]}-{int(tempo)}.wav")
+        return os.path.join(self.folder, f"{score_id}-{version[1]}-{int(tempo)}-v{VERSION}.wav")
 
     def find(self, score_id: int, version: tuple, tempo: int) -> Optional[str]:
         path = self.path(score_id, version, tempo)

@@ -168,10 +168,11 @@ le planning, les réglages et l'aide. Au premier lancement, l'accueil propose le
   MusicXML et en fichier MuseScore `.mscz`. Import direct de fichiers MusicXML
   (`.mxl`/`.musicxml`). La partition est regravée pour l'écran du téléphone (accords,
   plusieurs voix, deux portées, ligatures, liaisons, triolets, armures, changements de
-  clé), et un curseur suit la musique pendant la lecture. Le son est
-  fabriqué sur le téléphone, sans connexion, avec des notes de piano embarquées (sans nuances
-  ni pédale). Si le serveur est configuré, il rend aussi l'audio avec MuseScore, utilisé dès
-  qu'il est prêt. Changer le tempo agit tout de suite, même en cours de
+  clé, nuances, soufflets, accents), et un curseur suit la musique pendant la lecture. Le son est
+  fabriqué sur le téléphone, sans connexion, avec des notes de piano embarquées, plus ou moins
+  fort selon les nuances et les accents (sans pédale). Sur une photo ou un PDF, les mots
+  (« cresc. », « dim. ») ne sont pas lus. Si le serveur est configuré, il rend aussi l'audio
+  avec MuseScore, utilisé dès qu'il est prêt. Changer le tempo agit tout de suite, même en cours de
   lecture : le son est étiré sur l'appareil, sans changer la hauteur des notes, pendant qu'une
   version exacte se prépare, utilisée à la pause suivante. Les 6 derniers tempos
   rendus sont gardés sur le téléphone.
@@ -262,6 +263,8 @@ solfege/core/                 logique sans interface, testée
   difficulty.py               niveau d'une partition, estimé d'après ses notes (critères et poids)
   rotation.py                 retour à la rotation automatique après un appui sur « tourner l'écran »
   page_reader.py              lecture d'une photo de partition sur l'appareil, avec homr
+  hairpins.py                 soufflets (crescendo, diminuendo) cherchés sur l'image de la page
+  dynamics.py                 volume de chaque note : nuances, soufflets, accents
   omr_client.py               client HTTP du serveur de conversion
   backup.py                   sauvegarde des données : fichier à garder, restauration, copie pour Google
   crash.py                    garde la dernière erreur inattendue pour le rapport

@@ -4,7 +4,8 @@ Python pur (``xml.etree`` + ``zipfile``) : fonctionne sur Android sans
 dépendance. On garde ce qu'il faut pour graver et jouer une partition de
 piano : notes et accords, silences, voix, portées multiples, liaisons de
 prolongation et d'expression, ligatures, triolets, armures, chiffrages,
-changements de clé, tempo, reprises et cases (1re/2e fois).
+changements de clé, tempo, nuances, soufflets, accents, reprises et cases
+(1re/2e fois).
 
 Les durées et positions sont des ``Fraction`` en *noires* : aucun arrondi,
 même avec des triolets.
@@ -47,6 +48,9 @@ ACCIDENTALS = {
     "flat-flat": -2, "double-flat": -2,
 }
 
+DYNAMICS = {"pppp", "ppp", "pp", "p", "mp", "mf", "f", "ff", "fff", "ffff", "fp", "sf", "sfp",
+            "sfz", "sffz", "fz", "rf", "rfz"}
+
 
 class ScoreError(ValueError):
     """Fichier illisible ou qui n'est pas une partition MusicXML."""
@@ -76,6 +80,7 @@ class ScoreNote:
     slurs: list = field(default_factory=list)  # [(numéro, start|stop)]
     tuplet: Optional[str] = None  # start / stop
     tuplet_actual: Optional[int] = None  # 3 pour un triolet
+    articulations: tuple = ()  # accent, strong-accent, staccato, tenuto…
     clef: str = TREBLE  # clé en vigueur sur la portée de la note
     display_step: Optional[int] = None  # position imposée d'un silence
 
@@ -107,6 +112,8 @@ class Measure:
     clefs: dict = field(default_factory=dict)  # portée → clé au début de la mesure
     clef_changes: list = field(default_factory=list)  # [(position, portée, clé)] en cours de mesure
     tempos: list = field(default_factory=list)  # [(position, noires/minute)]
+    dynamics: list = field(default_factory=list)  # [(position, portée, nuance)] : pp, ff, sfz…
+    wedges: list = field(default_factory=list)  # [(position, portée, sens ou stop, numéro)]
     repeat_forward: bool = False
     repeat_backward: bool = False
     repeat_times: int = 2
@@ -327,6 +334,7 @@ def _parse_part(part_el: ET.Element, part: Part, counter: list):
                 tempo = _direction_tempo(child)
                 if tempo:
                     m.tempos.append((at, tempo))
+                _parse_dynamics(child, at, m)
             elif tag == "sound":
                 if child.get("tempo"):
                     try:
@@ -364,6 +372,16 @@ def _fill_time_signatures(part: Part):
             current = Fraction(m.time[0] * 4, m.time[1])
         if not m.notes and current:
             m.length = current
+
+
+def _parse_dynamics(direction: ET.Element, at: Fraction, m: Measure):
+    staff = _int(direction, "staff", 1)
+    for kind in direction.findall("direction-type"):
+        for dynamics in kind.findall("dynamics"):
+            m.dynamics += [(at, staff, mark.tag) for mark in dynamics if mark.tag in DYNAMICS]
+        for wedge in kind.findall("wedge"):
+            if wedge.get("type") in ("crescendo", "diminuendo", "stop"):
+                m.wedges.append((at, staff, wedge.get("type"), wedge.get("number", "1")))
 
 
 def _direction_tempo(direction: ET.Element) -> Optional[float]:
@@ -473,6 +491,8 @@ def _parse_note(el: ET.Element, divisions: int, counter: list, measure: int,
         for slur in notations.findall("slur"):
             if slur.get("type") in ("start", "stop"):
                 note.slurs.append((slur.get("number", "1"), slur.get("type")))
+        note.articulations = tuple(a.tag for a in notations.findall("articulations/*")
+                                   if isinstance(a.tag, str))
         tuplet = notations.find("tuplet")
         if tuplet is not None and tuplet.get("type") in ("start", "stop"):
             note.tuplet = tuplet.get("type")

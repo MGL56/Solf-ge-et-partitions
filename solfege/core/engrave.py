@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Optional
 
+from .dynamics import spans
 from .keys import FLAT_POS, SHARP_POS, key_alters  # noqa: F401 (key_alters réexporté)
 from .musicxml import (
     ALTO, BASS, BASS_8VB, PERCUSSION, TENOR, TREBLE, TREBLE_8VB, Score, ScoreNote,
@@ -40,6 +41,19 @@ FLAG_DOWN = {1: "\uE241", 2: "\uE243", 3: "\uE245", 4: "\uE247", 5: "\uE249"}
 ACC_GLYPH = {1: "\uE262", -1: "\uE260", 0: "\uE261", 2: "\uE263", -2: "\uE264"}
 ACC_WIDTH = {1: 1.0, -1: 0.9, 0: 0.7, 2: 1.0, -2: 1.65}
 DOT = "\uE1E7"
+DYNAMIC = {"pppp": "\uE529", "ppp": "\uE52A", "pp": "\uE52B", "p": "\uE520", "mp": "\uE52C",
+           "mf": "\uE52D", "f": "\uE522", "ff": "\uE52F", "fff": "\uE530", "ffff": "\uE531",
+           "fp": "\uE534", "fz": "\uE535", "sf": "\uE536", "sfp": "\uE537", "sfz": "\uE539",
+           "sffz": "\uE53B", "rf": "\uE53C", "rfz": "\uE53D"}
+DYNAMIC_WIDTH = {"pppp": 5.7, "ppp": 4.3, "pp": 2.9, "p": 1.5, "mp": 3.3, "mf": 3.2, "f": 1.5,
+                 "ff": 2.4, "fff": 3.3, "ffff": 4.3, "fp": 2.5, "fz": 2.0, "sf": 2.4, "sfp": 3.4,
+                 "sfz": 2.9, "sffz": 3.9, "rf": 2.5, "rfz": 3.0}
+# Signe au-dessus de la note, signe en dessous. Celui du dessous pend à partir de son origine.
+ARTICULATIONS = {"staccato": ("\uE4A2", "\uE4A3"), "staccatissimo": ("\uE4A6", "\uE4A7"),
+                 "tenuto": ("\uE4A4", "\uE4A5"), "accent": ("\uE4A0", "\uE4A1"),
+                 "strong-accent": ("\uE4AC", "\uE4AD")}  # du plus près au plus loin de la note
+ARTICULATION_HEIGHT = {"staccato": 0.35, "staccatissimo": 1.2, "tenuto": 0.2, "accent": 1.0,
+                       "strong-accent": 1.1}
 BRACE = "\uE000"
 TIME_DIGITS = "\uE080\uE081\uE082\uE083\uE084\uE085\uE086\uE087\uE088\uE089"
 TIME_COMMON, TIME_CUT = "\uE08A", "\uE08B"
@@ -62,6 +76,10 @@ REPEAT_WIDTH = 1.9  # barre de reprise de début (épaisse, fine, points)
 # Armures : positions sur la portée en clé de sol (voir keys.py), décalées selon la clé.
 KEY_SHIFT = {TREBLE: 0, TREBLE_8VB: 0, BASS: -2, BASS_8VB: -2, ALTO: -1, TENOR: 1,
              PERCUSSION: 0}
+
+DYNAMICS_ROOM = 2.6  # hauteur réservée sous une portée qui a des nuances
+WEDGE_OPEN = 0.6  # demi-ouverture d'un soufflet
+WEDGE_LINE = 0.16
 
 LEFT = 2.2  # marge gauche de page (place pour l'accolade)
 RIGHT = 0.6
@@ -286,6 +304,8 @@ class Engraver:
             for st in range(1, part.staves + 1):
                 for s in self.state:
                     s["clefs"].setdefault((pi, st), TREBLE if st == 1 else BASS)
+
+        self.wedges = [(pi, span) for pi, part in enumerate(score.parts) for span in spans(part)]
 
         # Accords, ligatures et altérations affichées
         self.chords: list[list[Chord]] = []
@@ -517,6 +537,19 @@ class Engraver:
                 bot = c.low - (7 if not c.up and has_stem(c.main) else 0)
                 above[key] = max(above.get(key, 8), top)
                 below[key] = min(below.get(key, 0), bot)
+                if c.main.tuplet and not c.up:  # chiffre du triolet
+                    below[key] = min(below[key], bot - 3)
+                top, bot = max(top, 8), min(bot, 0)
+                for name in self._articulations(c):
+                    room = 2 * ARTICULATION_HEIGHT[name] + 0.8
+                    if self._articulated_above(c, name):
+                        top += room
+                        above[key] = max(above[key], top)
+                    else:
+                        bot -= room
+                        below[key] = min(below[key], bot)
+        marked = self._marked_staves(start, end)
+        self._dynamics_y = {}
         refs = []
         prev_key = None
         for key in self.staves:
@@ -529,12 +562,27 @@ class Engraver:
                 y += room_above + 4
             else:
                 room_below = max(0.0, -below.get(prev_key, 0) / 2) + 1.0
+                if prev_key in marked:
+                    self._dynamics_y[prev_key] = y + room_below + DYNAMICS_ROOM / 2 - 0.4
+                    room_below += DYNAMICS_ROOM
                 gap = max(room_below + room_above, 6.0 if key[0] == prev_key[0] else 7.5)
                 y += gap + 4
             refs.append(StaffRef(part=key[0], staff=key[1], y=y))
             prev_key = key
         self._last_below = max(0.0, -below.get(prev_key, 0) / 2) + 1.5
+        if prev_key in marked:
+            self._dynamics_y[prev_key] = y + self._last_below + DYNAMICS_ROOM / 2 - 0.9
+            self._last_below += DYNAMICS_ROOM
         return refs
+
+    def _marked_staves(self, start: int, end: int) -> set:
+        """Portées qui ont une nuance ou un soufflet entre ces mesures."""
+        marked = {(pi, staff) for pi, part in enumerate(self.score.parts)
+                  for m in part.measures[start:end] for _at, staff, _mark in m.dynamics}
+        for pi, span in self.wedges:
+            if span.start[0] < end and span.end > (start, Fraction(0)):
+                marked.add((pi, span.staff))
+        return marked
 
     def _system(self, start, end, prefix, widths, stretch, y_top) -> System:
         refs = self._vertical(start, end, y_top)
@@ -577,7 +625,97 @@ class Engraver:
             system.measures.append((i, x, x + w))
             x += w
         self._beams_and_stems(system, start, end, ystaff)
+        for i in range(start, end):
+            for chord in self.chords[i]:
+                if not chord.main.rest and (chord.part, chord.staff) in ystaff:
+                    self._articulate(items, chord)
+        self._dynamics(system, start, end)
         return system
+
+    # ----------------------------------------------------- nuances et accents
+    @staticmethod
+    def _articulations(chord: Chord) -> list[str]:
+        """Signes de l'accord, du plus près au plus loin des notes."""
+        present = {a for n in chord.notes for a in n.articulations}
+        return [name for name in ARTICULATIONS if name in present]
+
+    def _articulated_above(self, chord: Chord, name: str) -> bool:
+        """Côté des têtes, sauf si une autre voix y passe ; l'accent fort est au-dessus."""
+        voices = {c.voice for c in self.chords[chord.measure] if not c.main.rest
+                  and (c.part, c.staff) == (chord.part, chord.staff)}
+        if len(voices) > 1:
+            return chord.up
+        return name == "strong-accent" or not chord.up
+
+    def _articulate(self, items, chord: Chord):
+        names = self._articulations(chord)
+        if not names:
+            return
+        yb = chord._yb
+        x = chord.x + head_width(chord.main) / 2
+        tops = [yb - chord.high / 2 - 0.5, yb - 4]
+        bottoms = [yb - chord.low / 2 + 0.5, yb]
+        if chord.stem_end is not None:
+            (tops if chord.up else bottoms).append(chord.stem_end)
+        top, bottom = min(tops), max(bottoms)
+        for name in names:
+            height = ARTICULATION_HEIGHT[name] + 0.35
+            above, below = ARTICULATIONS[name]
+            if self._articulated_above(chord, name):
+                items.append(Glyph(above, x, top - 0.35, align="center"))
+                top -= height
+            else:
+                items.append(Glyph(below, x, bottom + 0.35, align="center"))
+                bottom += height
+
+    def _dynamics(self, system: System, start: int, end: int):
+        def x_at(measure, at):
+            """Abscisse d'un instant : entre deux notes, au prorata."""
+            x0, x1 = next((a, b) for i, a, b in system.measures if i == measure)
+            points = sorted((o, x) for (i, o), x in system.slices.items() if i == measure)
+            points = points or [(Fraction(0), x0 + MEASURE_PAD_LEFT)]
+            points.append((max(self.score.measure_length(measure), points[-1][0] + 1), x1))
+            for (a, xa), (b, xb) in zip(points, points[1:]):
+                if at <= b:
+                    return xa + (xb - xa) * max(0.0, float((at - a) / (b - a)))
+            return x1
+
+        taken: dict = {}  # portée → [(gauche, droite)] des nuances en lettres
+        for pi, part in enumerate(self.score.parts):
+            for m in part.measures[start:end]:
+                for at, staff, mark in m.dynamics:
+                    y = self._dynamics_y.get((pi, staff))
+                    if y is None:
+                        continue
+                    half = DYNAMIC_WIDTH[mark] / 2
+                    x = x_at(m.index, at)
+                    system.items.append(Glyph(DYNAMIC[mark], x, y + 0.5, align="center"))
+                    taken.setdefault((pi, staff), []).append((x - half, x + half))
+        for pi, span in self.wedges:
+            y = self._dynamics_y.get((pi, span.staff))
+            before, after = span.start[0] < start, span.end[0] >= end
+            if y is None or span.start[0] >= end or span.end <= (start, Fraction(0)):
+                continue
+            xa = system.measures[0][1] if before else x_at(*span.start) - BLACK_WIDTH / 2
+            xb = system.x1 - 0.4 if after else x_at(*span.end) - BLACK_WIDTH / 2 - 0.2
+            for left, right in taken.get((pi, span.staff), ()):  # à côté des lettres, pas dessus
+                if left <= xa + 0.7 < right:
+                    xa = right + 0.3
+                elif xa < left < xb + 0.7:
+                    xb = left - 0.3
+            if xb - xa < 1.0:
+                xb = xa + 1.0
+            # Un soufflet coupé en fin de ligne reste entrouvert, puis reprend plus loin.
+            small, wide = (WEDGE_OPEN / 2 if before else 0.0), WEDGE_OPEN
+            if after:
+                wide = WEDGE_OPEN * 0.7
+            if span.kind == "diminuendo":
+                small, wide = (WEDGE_OPEN * 0.7 if before else WEDGE_OPEN,
+                               WEDGE_OPEN / 2 if after else 0.0)
+            for side in (-1, 1):
+                ya, yb = y + side * small, y + side * wide
+                system.items.append(Strip([(xa, ya - WEDGE_LINE / 2), (xa, ya + WEDGE_LINE / 2),
+                                           (xb, yb - WEDGE_LINE / 2), (xb, yb + WEDGE_LINE / 2)]))
 
     def _key_signature(self, items, fifths: int, clef: str, x: float, ybot: float):
         if not fifths:
