@@ -42,7 +42,8 @@ def open_server_settings(on_close=None):
         card.add_widget(_text("Lire les photos et les PDF", size="18sp", color=theme.INK,
                               bold=True))
         choice = Segmented(options=[("phone", "Sur le téléphone"), ("server", "Mon serveur")],
-                           value=app().settings_get("reader", "phone"))
+                           value=app().settings_get("reader", "phone"),
+                           icons={"phone": "phone", "server": "server"}, above=True)
         choice.bind(value=lambda _w, v: app().settings_set("reader", v))
         card.add_widget(choice)
         card.add_widget(_text("Le téléphone suffit : le serveur est facultatif."))
@@ -80,7 +81,7 @@ def open_server_settings(on_close=None):
 
         threading.Thread(target=run, daemon=True).start()
 
-    card.add_widget(secondary("Tester la connexion", test, height=dp(42)))
+    card.add_widget(secondary("Tester la connexion", test, height=dp(42), icon="connect"))
     card.add_widget(status)
     card.add_widget(primary("Fermer", view.dismiss, height=dp(46)))
     view.add_widget(card)

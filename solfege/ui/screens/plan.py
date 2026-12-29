@@ -88,29 +88,29 @@ class PlanScreen(ScrollScreen):
                               "Fixez vos jours de séance et un objectif : l'appli vous le rappelle "
                               "et suit si vous le respectez.", size="13sp", color=theme.MUTED))
         enabled = SwitchRow("Rappels activés", "Notification à l'heure choisie, les jours prévus",
-                            active=p.enabled)
+                            active=p.enabled, icon="bell")
         enabled.bind(active=lambda _w, v: self._set(enabled=v))
         card.add_widget(enabled)
 
-        card.add_widget(section("Jours de séance"))
+        card.add_widget(section("Jours de séance", "days"))
         days = Segmented(options=[(i, planning.DAY_LETTERS[i]) for i in range(7)], multi=True,
                          values=[i for i, on in enumerate(p.days) if on], spacing=dp(4))
         days.bind(values=lambda _w, v: self._set(days=[i in v for i in range(7)]))
         card.add_widget(days)
 
-        card.add_widget(section("Heure du rappel"))
+        card.add_widget(section("Heure du rappel", "clock"))
         self.time_field = TimeField(hour=p.hour, minute=p.minute, title="Heure du rappel")
         self.time_field.bind(on_pick=lambda _w, h, m: self._set(hour=h, minute=m))
         card.add_widget(self.time_field)
 
-        card.add_widget(section("Objectif par séance"))
+        card.add_widget(section("Objectif par séance", "count"))
         goal = Stepper(value=p.goal_minutes, minimum=5, maximum=90, step=5, fmt=lambda v: f"{int(v)} minutes")
         goal.bind(value=lambda _w, v: self._set(goal_minutes=int(v)))
         card.add_widget(goal)
 
         follow = SwitchRow("Relance si la séance n'est pas faite",
                            "Second rappel si l'objectif du jour n'est pas atteint",
-                           active=p.follow_up)
+                           active=p.follow_up, icon="bell_again")
         follow.bind(active=lambda _w, v: self._set(follow_up=v))
         card.add_widget(follow)
         delay = Segmented(options=FOLLOW_UPS, value=p.follow_up_delay_min)
@@ -123,8 +123,10 @@ class PlanScreen(ScrollScreen):
         if not self.creating:
             c.add_widget(self._regularity_card())
         if self.pieces and not self.creating:
-            c.add_widget(secondary("Supprimer ce planning", self._remove, height=dp(46), fg=theme.BAD))
-        self.save_button = primary("", self.save, height=dp(54), disabled_color=theme.MUTED)
+            c.add_widget(secondary("Supprimer ce planning", self._remove, height=dp(46), fg=theme.BAD,
+                                   icon="delete"))
+        self.save_button = primary("", self.save, icon="save", height=dp(54),
+                                   disabled_color=theme.MUTED)
         self.set_footer(self.save_button)
         self._refresh()
 
@@ -134,7 +136,7 @@ class PlanScreen(ScrollScreen):
         today = date.today()
         minutes = self._minutes()
         card = Card()
-        card.add_widget(section("Assiduité"))
+        card.add_widget(section("Assiduité", "days_done"))
         week = DotRow()
         week.dots = week_dots(planning.week_statuses(p, minutes, today))
         card.add_widget(week)
@@ -162,7 +164,7 @@ class PlanScreen(ScrollScreen):
             self._tab_changed()
         confirm("Supprimer ce planning ?", "Vos morceaux et leur avancement restent. Le temps passé "
                 "au piano comptera de nouveau avec le solfège.",
-                [("Supprimer", do, True), ("Annuler", None, False)])
+                [("Supprimer", do, True, "delete"), ("Annuler", None, False)])
 
     # ------------------------------------------------------------- réglages
     def _set(self, **changes):
@@ -196,8 +198,8 @@ class PlanScreen(ScrollScreen):
                 self._load(SOLFEGE, PIECE)
             app().go_back()
         confirm("Enregistrer le planning ?", "Vos changements ne sont pas encore enregistrés.",
-                [("Enregistrer", lambda: leave(True), True),
-                 ("Ne pas enregistrer", lambda: leave(False), False), ("Annuler", None, False)])
+                [("Enregistrer", lambda: leave(True), True, "save"),
+                 ("Ne pas enregistrer", lambda: leave(False), False, "leave"), ("Annuler", None, False)])
         return True
 
     def _refresh(self):
@@ -207,6 +209,8 @@ class PlanScreen(ScrollScreen):
         b.text = "Enregistrer" if waiting else "Enregistré"
         b.disabled = not waiting
         b.bg = theme.ACCENT if waiting else theme.BORDER
+        b.fg = theme.ON_ACCENT if waiting else theme.MUTED
+        b.icon = "save" if waiting else "check"
         nxt = p.next_reminder(datetime.now())
         if not p.enabled:
             self.next_label.text = "Rappels désactivés."

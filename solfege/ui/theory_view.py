@@ -324,7 +324,8 @@ class ListenButton(BoxLayout):
         super().__init__(size_hint_y=None, height=dp(44), **kw)
         self.start = start
         self.sequence = None
-        self.button = secondary("Écouter", self.toggle, height=dp(44), fg=theme.ACCENT)
+        self.button = secondary("Écouter", self.toggle, height=dp(44), fg=theme.ACCENT,
+                                icon="sound")
         self.add_widget(self.button)
 
     def toggle(self):
@@ -332,11 +333,11 @@ class ListenButton(BoxLayout):
             self.sequence.stop()
             return
         self.sequence = self.start(self._ended)
-        self.button.text = "Arrêter"
+        self.button.text, self.button.icon = "Arrêter", "stop"
 
     def _ended(self):
         self.sequence = None
-        self.button.text = "Écouter"
+        self.button.text, self.button.icon = "Écouter", "sound"
 
 
 def block_widgets(block, naming, sound=True, listen=True):

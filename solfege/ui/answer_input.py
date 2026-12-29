@@ -74,7 +74,7 @@ def ask_input(on_close=None):
         app().go("input_test")
 
     card.add_widget(InputChoice())
-    card.add_widget(secondary("Tester le micro ou le clavier MIDI", test))
+    card.add_widget(secondary("Tester le micro ou le clavier MIDI", test, icon="connect"))
     card.add_widget(primary("OK", view.dismiss))
     if on_close:
         view.bind(on_dismiss=lambda *_: on_close())

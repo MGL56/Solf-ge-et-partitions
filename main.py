@@ -227,7 +227,7 @@ class PianoNotesApp(App):
         confirm("L'appli a eu un problème",
                 "Voulez-vous envoyer le rapport d'erreur ? Il contient la version de l'appli, le "
                 "modèle du téléphone et l'erreur, mais ni vos statistiques ni vos partitions.",
-                [("Envoyer le rapport", send, True),
+                [("Envoyer le rapport", send, True, "send"),
                  ("Ne pas envoyer", self.crashes.clear, False)])
 
     def write_to_support(self, topic) -> bool:
