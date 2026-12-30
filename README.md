@@ -225,7 +225,7 @@ premières notes.
   expliquée, le reste étant assombri. Les autres écrans ont leurs propres explications, à leur
   première ouverture. On peut les passer, et les revoir depuis Aide. Après une mise à jour, ceux qui
   connaissent déjà la visite ne voient que les nouveautés.
-- **Aide et suggestions** (accueil et Réglages) : proposer une amélioration, signaler un problème
+- **Aide et suggestions** (« Aide », sur l'accueil) : proposer une amélioration, signaler un problème
   ou poser une question par un e-mail prêt à compléter, et réponses aux questions courantes.
   L'adresse de contact est `CONTACT_EMAIL`, dans `solfege/core/support.py`.
 - **Orientation** : portrait ou paysage (portée dans la longueur du téléphone), y compris

@@ -15,7 +15,6 @@ from ..answer_input import InputChoice
 from ..widgets import FLAG, Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
 from .exercise import MANUAL, write_delay_setting
-from .exercises import link_card
 
 
 def naming_options(chosen):
@@ -119,9 +118,6 @@ class SettingsScreen(ScrollScreen):
             from ..dev_card import DevCard  # absent de la version Play Store
 
             c.add_widget(DevCard(dev))
-
-        c.add_widget(link_card("help", tr("Aide et suggestions"),
-                               tr("Proposer une idée, signaler un problème, questions courantes"), lambda: a.go("support")))
 
         card = Card()
         card.add_widget(section(tr("À propos"), "info"))
