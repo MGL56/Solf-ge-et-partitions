@@ -93,14 +93,14 @@ TOURS = {
     ),
     "library": (
         Step("piece", "Reprendre un morceau",
-             "« En cours » signale les morceaux que vous apprenez. Touchez-en un pour voir ses "
-             "passages, puis choisissez la main à travailler : gauche, droite ou les deux ensemble.", since=2),
+             "« En cours » signale les morceaux que vous apprenez. Touchez-en un, puis choisissez une "
+             "case : tout le morceau, ou un passage avec la main gauche, la droite ou les deux.", since=2),
         Step("import", "Ajouter vos partitions",
              "Écrivez la vôtre note par note, choisissez un fichier (PDF, image, MusicXML) ou "
              "photographiez une partition imprimée, bien à plat et bien éclairée.", since=2),
         Step("first", "Écouter, jouer ou apprendre",
-             "Touchez une partition pour la déplier : vous pouvez l'écouter, la jouer en entier au "
-             "piano, l'apprendre, l'imprimer ou changer son nom. Son niveau est estimé d'après ses notes.", since=2),
+             "Touchez une partition pour l'écouter, la jouer en entier au piano ou l'apprendre. Le "
+             "menu ••• l'imprime ou change son nom. Son niveau est estimé d'après ses notes.", since=2),
         Step("catalogue", "Des morceaux prêts à jouer",
              "Ils sont fournis avec l'appli et classés du plus facile au plus difficile."),
         Step("settings", "L'appli vous écoute",
@@ -135,17 +135,6 @@ TOURS = {
         Step("finish", "Écouter et terminer",
              "Ces boutons annulent, font entendre le résultat et terminent. Tout est enregistré, "
              "même si vous quittez avant la fin."),
-    ),
-    "notebook": (
-        Step("hands", "Une main après l'autre",
-             "Main gauche, main droite, puis les deux ensemble. Touchez un onglet pour changer."),
-        Step("passage", "Les passages",
-             "Le disque se remplit quand vous approchez du tempo visé, et devient vert une fois "
-             "atteint. Touchez un passage pour le travailler."),
-        Step("go", "Commencer",
-             "Ce bouton ouvre le passage le plus utile à travailler maintenant."),
-        Step("settings", "Régler le morceau",
-             "L'engrenage permet de changer le tempo visé et le découpage en passages."),
     ),
 }
 

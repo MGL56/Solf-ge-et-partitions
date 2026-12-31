@@ -100,12 +100,14 @@ premières notes.
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
 - **Morceaux** : une seule liste de cartes à déplier, les morceaux commencés en premier. Repliée, la
   carte montre le niveau de difficulté (petite jauge grise) et, seulement si le morceau est
-  commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle détaille chaque passage avec
-  une case par main (gauche, droite, ensemble) : toucher une case travaille ce passage avec cette
-  main. « Continuer » lance l'étape conseillée, dont la case est mise en valeur ; toucher les mesures
-  lance l'étape conseillée de ce passage. Des icônes, sur la même ligne, servent à écouter, jouer, ouvrir
-  les passages (et les réglages du morceau) et imprimer ; le crayon change le nom. Un morceau pas
-  encore commencé propose « Jouer » et « Apprendre ». En bas, le catalogue des morceaux fournis et « Ajouter ».
+  commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle
+  montre une ligne « Tout le morceau », puis chaque passage avec une case par main (gauche, droite,
+  ensemble). Toucher une case la choisit, sans rien lancer ; à l'ouverture, c'est l'étape conseillée
+  qui est choisie. Le panneau du bas dit ce qui est choisi et propose de l'écouter, puis de le
+  travailler (un passage) ou de le jouer (tout le morceau). Le menu « ••• » renomme, imprime et
+  ouvre les réglages du morceau (tempo visé, découpage, ne plus l'apprendre). Un morceau pas encore
+  commencé s'écoute, se joue ou s'apprend. Quand tout est replié, le bas de l'écran donne le
+  catalogue des morceaux fournis et « Ajouter ».
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
 - **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre (obligatoire), une ou deux
   portées, mesure, tonalité et tempo, puis les notes au clavier, avec leur durée (de la ronde à
@@ -121,7 +123,7 @@ premières notes.
   par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
   portée. L'appli propose le passage à travailler maintenant. « Commencer » lance un
   compte à rebours (3, 2, 1, Go !), puis une barre avance sur l'extrait gravé au tempo choisi ; « Écouter » joue
-  seulement les mesures affichées.
+  seulement les mesures affichées, et une seule main si on en travaille une seule.
   Pendant que la barre avance, le piano est écouté, au micro ou en MIDI (au choix avec
   l'engrenage de « Morceaux ») : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
   bilan à la fin. Au micro, les accords sont reconnus parmi les notes attendues, et le
