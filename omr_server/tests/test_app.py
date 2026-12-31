@@ -1,7 +1,6 @@
-"""Tests de l'API (conversion simulée : Audiveris n'est pas appelé).
+"""Tests de l'API (conversion simulée : homr n'est pas appelé).
 
-    docker run --rm --user root -v "$PWD":/srv/src -w /srv/src omr-server \
-        sh -c "/srv/venv/bin/pip install -q pytest httpx && /srv/venv/bin/python -m pytest -q tests"
+    task server:test
 """
 import os
 import sys
@@ -196,98 +195,85 @@ def test_photos_cannot_be_mixed_or_too_many(make_client, tmp_path, monkeypatch):
     assert list((tmp_path / "jobs").iterdir()) == []
 
 
-def _staves_photo(path, angle, bend):
-    """Page synthétique : portées inclinées et courbées, barres de mesure."""
-    import cv2
-    import numpy as np
-    w, h = 2400, 3200
-    page = np.full((h, w), 255, np.uint8)
-    for top in range(500, 2900, 480):
-        for line in range(5):
-            y = top + line * 24
-            xs = np.arange(200, 2200)
-            ys = y + bend * ((xs - 1200) / 1000) ** 2
-            page[ys.astype(int), xs] = 0
-            page[ys.astype(int) + 1, xs] = 0
-        for x in range(200, 2201, 400):
-            yb = top + bend * ((x - 1200) / 1000) ** 2
-            page[int(yb):int(yb) + 97, x:x + 3] = 0
-    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
-    page = cv2.warpAffine(page, m, (w, h), borderValue=255)
-    gradient = np.linspace(0.75, 1.0, w)[None, :]  # éclairage inégal
-    cv2.imwrite(str(path), (page * gradient).astype(np.uint8))
-
-
-def test_photo_preparation_straightens_staves(tmp_path):
-    pytest.importorskip("cv2")
-    import numpy as np
-    import photo
-    src = tmp_path / "photo.png"
-    _staves_photo(src, angle=4.0, bend=12)
-    page = photo.prepare(src)
-    assert set(np.unique(page)) <= {0, 255}
-    ink = page < 128
-    # Lignes de portée horizontales : des rangées presque entièrement noires.
-    rows = ink.sum(axis=1) / ink.shape[1]
-    assert (rows > 0.5).sum() >= 50  # 6 portées × 5 lignes, sur ~2 px chacune
-    photo.photos_to_pdf([src, src], tmp_path / "out.pdf", tmp_path)
-    assert (tmp_path / "out.pdf").read_bytes().startswith(b"%PDF-")
-
-
-def test_photo_without_staves_is_refused(tmp_path):
-    pytest.importorskip("cv2")
-    import cv2
-    import numpy as np
-    import photo
-    src = tmp_path / "blank.jpg"
-    cv2.imwrite(str(src), np.full((800, 600), 230, np.uint8))
-    with pytest.raises(photo.PhotoError):
-        photo.prepare(src)
-
-
 def test_running_job_reports_step_and_page(make_client, tmp_path):
     client, _ = make_client()
     job_id = client.post("/v1/jobs", headers=AUTH,
                          files={"file": ("a.pdf", PDF, "application/pdf")}).json()["id"]
-    omr._write_status(job_id, status="running", step="recognize", pages=3)
+    omr._write_status(job_id, status="running", step="recognize")
     status = client.get(f"/v1/jobs/{job_id}", headers=AUTH).json()
-    assert (status["step"], status["page"], status["pages"]) == ("recognize", None, 3)
-    (tmp_path / "jobs" / job_id / "log.txt").write_text(
-        "Loaded image #1 2481x3508\nLoaded image #2 2481x3508\n")
-    assert client.get(f"/v1/jobs/{job_id}", headers=AUTH).json()["page"] == 2
+    assert (status["step"], status["page"], status["pages"]) == ("recognize", None, None)
+    (tmp_path / "jobs" / job_id / "log.txt").write_text("$ python read_pages.py\nPage 1/3\nPage 2/3\n")
+    status = client.get(f"/v1/jobs/{job_id}", headers=AUTH).json()
+    assert (status["page"], status["pages"]) == (2, 3)
 
 
-def _staves_pdf(path, interline):
-    """PDF A4 à 300 dpi : portées droites à l'interligne donné."""
-    import cv2
-    import img2pdf
-    import numpy as np
-    page = np.full((3508, 2480), 255, np.uint8)
-    for top in range(400, 3000, 500):
-        for line in range(5):
-            y = top + line * interline
-            page[y:y + 3, 200:2280] = 0
-    png = path.with_suffix(".png")
-    cv2.imwrite(str(png), page)
-    path.write_bytes(img2pdf.convert(
-        [str(png)], layout_fun=img2pdf.get_fixed_dpi_layout_fun((300, 300))))
+# ------------------------------------------------------- lecture des pages
+@pytest.fixture
+def job(tmp_path, monkeypatch):
+    """Travail avec deux photos, et un faux lecteur : ``job.reads(code Python)``."""
+    monkeypatch.setattr(omr, "DATA", tmp_path)
+    monkeypatch.setattr(omr, "MSCORE", "true")
+    folder = tmp_path / "jobs" / ("a" * 32)
+    folder.mkdir(parents=True)
+    for name in ("photo01.jpg", "photo02.png"):
+        (folder / name).write_bytes(PNG)
+
+    def reads(code):
+        monkeypatch.setattr(omr, "READER", [sys.executable, "-c", "import os, sys; "
+                                            "os.chdir(sys.argv[1]); " + code])
+        return omr.convert(folder)
+    return reads
 
 
-def test_pdf_with_large_staves_is_shrunk(tmp_path):
-    pytest.importorskip("pypdfium2")
-    import photo
-    import pypdfium2
-    big, small, out = tmp_path / "big.pdf", tmp_path / "small.pdf", tmp_path / "out.pdf"
-    _staves_pdf(small, 20)
-    assert not photo.shrink_pdf(small, out, tmp_path) and not out.exists()
-    _staves_pdf(big, 30)
-    assert photo.shrink_pdf(big, out, tmp_path)
-    with pypdfium2.PdfDocument(out) as pdf:
-        assert len(pdf) == 1
-        page = pdf[0].render(scale=300 / 72, grayscale=True).to_numpy()
-    assert photo._page_interline(page.reshape(page.shape[:2])) == pytest.approx(20, abs=0.5)
+def test_pages_make_one_score(job, tmp_path):
+    movements = job("open('score.mxl', 'w').write('x')")
+    assert [m["mxl"] for m in movements] == ["1.mxl"]
+    assert (tmp_path / "jobs" / ("a" * 32) / "1.mxl").read_text() == "x"
 
 
-def test_unreadable_pdf_is_left_to_audiveris(tmp_path):
+@pytest.mark.parametrize("code, message", [
+    ("open('error.txt', 'w').write('Aucune partition reconnue.'); sys.exit(1)", "Aucune partition"),
+    ("os.kill(os.getpid(), 9)", "Mémoire insuffisante"),
+    ("sys.exit(3)", "échoué"),
+    ("pass", "échoué"),
+])
+def test_failed_reading_is_explained(job, code, message):
+    with pytest.raises(omr.ConversionError, match=message):
+        job(code)
+
+
+class FakeReader:
+    def read(self, pages, target, on_step):
+        self.pages = [os.path.basename(p) for p in pages]
+        for part in (None, 0.3, 0.5, 0.99):
+            on_step("Lecture…", part)
+        with open(target, "w") as f:
+            f.write("<score-partwise/>")
+
+
+def test_photos_are_read_in_order(tmp_path, capsys):
+    import read_pages
+    for name in ("photo02.png", "photo01.jpg", "upload.txt"):
+        (tmp_path / name).write_bytes(PNG)
+    reader = FakeReader()
+    read_pages.read(tmp_path, reader)
+    assert reader.pages == ["photo01.jpg", "photo02.png"]
+    assert capsys.readouterr().out == "Page 1/2\nPage 2/2\n"
+    assert omr._read_musicxml(tmp_path / "score.mxl").tag == "score-partwise"
+
+
+def test_pdf_pages_become_images(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    pypdfium2 = pytest.importorskip("pypdfium2")
+    import read_pages
+    with pypdfium2.PdfDocument.new() as pdf:
+        for _ in range(2):
+            pdf.new_page(595, 842)
+        pdf.save(tmp_path / "input.pdf")
+    reader = FakeReader()
+    read_pages.read(tmp_path, reader)
+    assert reader.pages == ["001.png", "002.png"]
+    assert cv2.imread(str(tmp_path / "lecture" / "001.png")).shape[1] == read_pages.PDF_WIDTH
     (tmp_path / "input.pdf").write_bytes(PDF)
-    assert omr._shrink_pdf(tmp_path) == tmp_path / "input.pdf"
+    with pytest.raises(read_pages.ReaderError):
+        read_pages.read(tmp_path, reader)

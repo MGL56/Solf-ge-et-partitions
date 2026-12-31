@@ -1,0 +1,9 @@
+# Tout ignorer, sauf ce que l'image contient.
+*
+!omr_server/app.py
+!omr_server/read_pages.py
+!omr_server/requirements.txt
+!solfege/__init__.py
+!solfege/core/*.py
+!solfege/vendor
+**/__pycache__

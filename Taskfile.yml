@@ -111,9 +111,8 @@ tasks:
   server:build:
     desc: Construit l'image Docker du serveur OMR ({{.OMR_IMAGE}})
     aliases: [sb]
-    dir: omr_server
     cmds:
-      - docker build -t {{.OMR_IMAGE}} .
+      - docker build -f omr_server/Dockerfile -t {{.OMR_IMAGE}} .
 
   server:run:
     desc: Lance le serveur OMR en local sur http://127.0.0.1:8000 (jeton OMR_TOKEN ou généré)
