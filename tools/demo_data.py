@@ -139,10 +139,11 @@ def show(app, screen, arg):
         show(app, "home", "")
         app.tours.start("home")
         app.tours.overlay._change(int(arg or 0))
-    elif screen == "choice":  # « Écouter » ou « Apprendre », sur la première partition importée
+    elif screen == "opened":  # Morceaux, une carte dépliée : le morceau en cours, ou « new »
         app.go("library")
         library = app.sm.get_screen("library")
-        return lambda: library._open(app.library.split_scores()[0][0])
+        return lambda: library._toggle(app.library.split_scores()[0][0]["id"] if arg == "new"
+                                       else app.demo_scores[0])
     elif screen == "results":
         config = ex.ExerciseConfig(page_size=8, duration_s=120)
         summary = _play(config, random.Random(4), 0.85, 45)
