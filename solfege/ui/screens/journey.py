@@ -3,15 +3,16 @@ from kivy.graphics import Color, Ellipse
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
-from ...core import levels
+from ...core import course, levels
+from ...core.course import LESSON, NOTES, SPEED
 from ...core.exercise import COUNT, READ, TEMPO, TIMED, ExerciseConfig
 from ...core.i18n import Table, lower_first, tr, trn
 from ...core.journey import CHOOSE, Journey
-from ...core.levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE, SPEED
+from ...core.levels import PASSAGE, PIANO, SOLFEGE
 from ...core.pieces import HAND_TITLES
 from .. import theme
 from ..widgets import (
-    SUBJECT_ICONS, Card, LevelBar, ModeIcon, Segmented, app, confirm, primary, secondary,
+    SUBJECT_ICONS, Card, FoldPanel, LevelBar, ModeIcon, Segmented, app, confirm, primary, secondary,
 )
 from .base import ScrollScreen, label, section
 from .path import path_config
@@ -72,8 +73,10 @@ def launch(kind, params, goal="", minutes=0):
         a.start_exercise(config)
     elif kind == SPEED:
         clefs, octaves = tuple(params["clefs"]), params["octaves"]
-        config = (path_config(clefs[0], 0, READ, octaves) if params["landmarks"]
+        config = (path_config(params["track"], params["level"], READ, octaves) if params["track"]
                   else ExerciseConfig(clefs=clefs, octaves=octaves, page_size=5))
+        config.content, config.key = params["content"], params["key"]
+        config.accidentals = params["accidentals"]
         config.goal, config.mode = goal, params["mode"]
         if config.mode == TEMPO:
             config.accelerate = True
@@ -170,6 +173,9 @@ class JourneyScreen(ScrollScreen):
         action = path.next(self.subject)
         if action:
             c.add_widget(self._next_card(action))
+        if self.subject == SOLFEGE:
+            self._add_parts(c, state, action)
+            return
         c.add_widget(section(tr("Étapes du niveau"), "path"))
         for i, goal in enumerate(state.goals, 1):
             c.add_widget(self._goal_row(i, goal, action))
@@ -181,6 +187,46 @@ class JourneyScreen(ScrollScreen):
                 card.add_widget(label(goal.goal.title, size="14sp",
                                       color=theme.GOOD if goal.done else theme.MUTED))
             c.add_widget(card)
+
+    def _add_parts(self, c, state, action):
+        """Les dix niveaux de la partie en cours, puis les autres parties, repliées."""
+        def rows(part):
+            first = part * course.PART_SIZE
+            return [self._goal_row(i + 1, state.levels[i][0], action, i in state.skipped)
+                    for i in range(first, first + course.PART_SIZE)]
+
+        c.add_widget(section(state.title, "path"))
+        for row in rows(state.part):
+            c.add_widget(row)
+        self._level_buttons(c, state)
+        c.add_widget(section(tr("Tout le parcours")))
+        for part, title in course.PARTS.items():
+            if part == state.part:
+                continue
+
+            def fill(body, part=part):
+                for row in rows(part):
+                    body.add_widget(row)
+
+            def summary(part=part):
+                first = part * course.PART_SIZE
+                done = sum(goals[0].done for goals in state.levels[first:first + course.PART_SIZE])
+                text = tr("Niveaux {first} à {last}", first=first + 1, last=first + course.PART_SIZE)
+                return f"{text} · " + tr("{n} sur {total}", n=done, total=course.PART_SIZE) if done else text
+
+            panel = FoldPanel(title, self.scroll, fill, summary)
+            panel.refresh()
+            c.add_widget(panel)
+
+    def _ask_level(self, index):
+        """Niveau touché dans la liste : le faire une fois, ou y placer le parcours."""
+        state = self.path.states[SOLFEGE]
+        goal = state.levels[index][0]
+        confirm(tr("Niveau {n}", n=index + 1), goal.goal.title, [
+            (tr("Faire ce niveau"), lambda: self._launch(self.path.action(goal)), True, "play"),
+            (tr("Reprendre le parcours ici"),
+             lambda: self._change(lambda storage, s: levels.go_to(storage, s, index), state), False, "path"),
+            (tr("Annuler"), None, False)])
 
     def _level_buttons(self, c, state):
         """Passer un niveau trop simple, ou revenir à un niveau passé trop vite."""
@@ -203,19 +249,21 @@ class JourneyScreen(ScrollScreen):
     def _level_card(self, state):
         card = Card(spacing=dp(8))
         head = BoxLayout(size_hint_y=None, height=dp(26))
-        head.add_widget(label(tr("Niveau {number} · {title}", number=state.number, title=state.title), size="18sp", bold=True,
-                              height=dp(26)))
+        solfege = self.subject == SOLFEGE  # le nom de la partie est écrit plus bas
+        title = (tr("Niveau {n}", n=state.number) if solfege else
+                 tr("Niveau {number} · {title}", number=state.number, title=state.title))
+        head.add_widget(label(title, size="18sp", bold=True, height=dp(26)))
         head.add_widget(label(tr("{n} sur {total}", n=state.number, total=len(state.levels)), size="13sp",
                               color=theme.MUTED, halign="right", height=dp(26), size_hint_x=None,
-                              width=dp(60)))
+                              width=dp(76)))
         card.add_widget(head)
         card.add_widget(LevelBar(value=state.share, color=theme.GOOD))
         skips = self.path.skips() if self.subject == SOLFEGE else 0
         if state.completed:
             text = tr("Tous les objectifs sont atteints. La séance du jour continue avec des révisions.")
         elif skips:
-            text = trn("Vous avancez vite : {n} étape sautée en 7 jours.",
-                       "Vous avancez vite : {n} étapes sautées en 7 jours.", skips)
+            text = trn("Vous avancez vite : {n} niveau sauté en 7 jours.",
+                       "Vous avancez vite : {n} niveaux sautés en 7 jours.", skips)
         else:
             text = PACE[self.subject]
         card.add_widget(label(text, size="13sp",
@@ -239,17 +287,26 @@ class JourneyScreen(ScrollScreen):
                                       lambda: self._test(action), height=dp(44), icon="quiz"))
         return card
 
-    def _goal_row(self, number, state, action):
+    def _goal_row(self, number, state, action, skipped=False):
         current = action is not None and action.goal == state.goal.id
-        detail = state.text if state.done else f"{state.text} · {state.goal.hint}"
+        if self.subject == SOLFEGE:  # un seul exercice par niveau : le résultat dès qu'il y en a un
+            detail = state.goal.hint
+            if skipped and not state.done:
+                detail = f"{tr('Passé')} · {detail}"
+            elif state.count and not state.done and state.goal.kind != NOTES:
+                detail = state.text
+        else:
+            detail = state.text if state.done else f"{state.text} · {state.goal.hint}"
         badge = (PendingBadge if current else LessonBadge)(number, state.done)
         texts = text_column(label(state.goal.title, size="15sp", bold=True),
                             label(detail, size="13sp",
                                   color=theme.GOOD if state.done else theme.MUTED))
         kw = dict(orientation="horizontal", padding=(dp(14), dp(10)), spacing=dp(12))
-        if state.done:
+        if self.subject == SOLFEGE and not current and not state.done:
+            card = TapCard(lambda: self._ask_level(number - 1), **kw)
+        elif state.done and self.subject != SOLFEGE:
             card = Card(**kw)
-        else:
+        else:  # un niveau de solfège réussi peut se refaire
             card = TapCard(lambda: self._launch(self.path.action(state)), **kw)
         card.add_widget(badge)
         card.add_widget(texts)

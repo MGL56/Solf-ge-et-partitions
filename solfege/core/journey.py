@@ -3,9 +3,9 @@
 Les objectifs viennent de ``levels.py`` ; ce module choisit l'exercice qui y mène et règle
 l'allure sur les résultats :
 
-- vite et juste : l'étape est acquise en une fois, et l'exercice suivant réunit les notes de deux
-  étapes ;
-- juste, mais en hésitant : on refait la même étape, jusqu'à ce que ses notes soient maîtrisées ;
+- vite et juste : le niveau est acquis en une fois, et les chronos sur ces notes sont sautés s'ils
+  demandent moins vite ;
+- juste, mais en hésitant : le niveau est acquis à la deuxième fois ;
 - avec des erreurs : un exercice court sur les notes ratées passe d'abord.
 
 Au piano, l'appli ne mesure pas la vitesse : le tempo proposé et le passage aux mains ensemble
@@ -17,17 +17,18 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Iterable, Optional
 
-from . import levels, theory
+from . import course, levels, theory
+from .course import LESSON, NOTES, SPEED
 from .exercise import READ, SCROLL, TIMED
-from .i18n import tr
-from .levels import LESSON, NOTES, PASSAGE, PIANO, SOLFEGE, SPEED, GoalState
+from .exercise import NOTES as NOTES_CONTENT
+from .i18n import tr, trn
+from .levels import PASSAGE, PIANO, SOLFEGE, GoalState
 from .mastery import SPEED_TARGETS
-from .notes import BASS, TREBLE
-from .path import level_notes, new_notes, progress_key, saved_levels, track_for
+from .path import level_notes, progress_key, saved_levels, track_for
 from .pieces import AT_TEMPO, BOTH, LEFT, RIGHT, Notebook, is_due, next_track
 from .practice import EASY, GOOD, HARD
 
-KEY = "journey"  # réglage : étapes d'avance, notes à reprendre, étapes sautées
+KEY = "journey"  # réglage : notes à reprendre, séances justes de suite, niveaux sautés
 FAST, STEADY, SHAKY = "fast", "steady", "shaky"
 FAST_ACCURACY, STEADY_ACCURACY = 0.95, 0.85
 FAST_SHARE = 0.2  # où placer « vite » entre une réponse fluide et une réponse lente
@@ -36,14 +37,12 @@ SESSION_NOTES, REDO_NOTES = 20, 12
 MAX_REDO = 3  # notes ratées reprises ensemble
 EASY_STREAK = 2  # réponses « Facile » de suite pour jouer tout de suite mains ensemble
 TEMPO_CHANGE = {EASY: 1.2, GOOD: 1.1, HARD: 0.85}
+STEADY_TIMES = 2  # séances justes mais lentes pour acquérir un niveau
 SKIP_DAYS = 7
-SPEED_READY = 0.5  # part des notes à savoir avant la rapidité
 SPEED_S = {TIMED: 60, SCROLL: 90}
+SLOW_S = 120  # chrono sur des intervalles ou des accords : plus long, les réponses le sont aussi
 START_SPEED = 0.6  # défilement : part de la vitesse visée, au début
 CHOOSE = "choose"  # aucun morceau à travailler : il faut en choisir un
-
-# Leçon à connaître avant de lire dans une clé.
-NEEDS = {TREBLE: "treble", BASS: "bass"}
 
 
 @dataclass(frozen=True)
@@ -90,39 +89,37 @@ class Journey:
 
     # -------------------------------------------------------------- réglage
     def _data(self) -> dict:
-        return {"ahead": {}, "redo": {}, "skips": [], **self.storage.get(KEY, {})}
+        return {"redo": {}, "steady": {}, "skips": [], **self.storage.get(KEY, {})}
 
     def skips(self) -> int:
-        """Étapes de solfège sautées ces derniers jours."""
+        """Niveaux de solfège sautés ces derniers jours."""
         since = (self.today - timedelta(days=SKIP_DAYS - 1)).isoformat()
         return sum(day >= since for day in self._data()["skips"])
 
     # ------------------------------------------------------ prochaine étape
     def _ready(self, state: GoalState) -> bool:
-        """Faux tant que la leçon qui explique l'exercice n'est pas acquise, ou que les notes ne
-        sont pas encore connues pour la rapidité ; sauf si la personne en sait déjà une partie."""
-        if state.count > 0:
+        """Faux tant qu'une leçon qui explique l'exercice n'est ni acquise ni passée ; sauf si la
+        personne lit déjà une partie des notes de la portée."""
+        goal = state.goal
+        if goal.id not in course.BY_ID or goal.kind == NOTES and goal.octaves == 1 and state.count:
             return True
-        subject = self.states[levels.SUBJECT_OF[state.goal.id]]
-        # La rapidité s'ouvre quand la moitié des notes sont sues. Ce qui est dans un niveau terminé
-        # ou passé est supposé connu.
-        ahead = {g.goal.id for goals in subject.levels[subject.passed:] for g in goals
-                 if g.share < SPEED_READY}
-        if ahead.intersection(state.goal.after):
-            return False
-        lessons = {NEEDS[clef] for clef in state.goal.clefs}
-        # Ces leçons sont au niveau 1 : une fois passé, la personne sait lire les clés.
-        return lessons <= self.lessons or subject.passed > 0
+        passed = self.states[SOLFEGE].skipped
+        return all(x in self.lessons or course.RANK[f"lesson_{x}"] in passed for x in goal.needs)
 
     def open_goals(self, subject: str) -> list[GoalState]:
-        """Objectifs à travailler, le plus utile d'abord : ceux du niveau en cours, en alternant
-        (le moins avancé en premier), puis ceux des niveaux suivants."""
+        """Objectifs à travailler, dans l'ordre : ceux du niveau en cours (le moins avancé en
+        premier), puis ceux des niveaux suivants."""
         state = self.states[subject]
         out = []
-        for goals in state.levels[state.index:]:
+        for index, goals in enumerate(state.levels):
+            if index < state.index or index in state.skipped:
+                continue
             left = [g for g in goals if not g.done]
             out += sorted((g for g in left if self._ready(g)), key=lambda g: g.share)
         return out
+
+    def goal(self, goal_id: str) -> Optional[GoalState]:
+        return self._goals.get(goal_id)
 
     def next(self, subject: str) -> Optional[Action]:
         """Prochaine étape, ou ``None`` si tout est acquis."""
@@ -133,25 +130,20 @@ class Journey:
         """Exercice pour avancer vers cet objectif. ``test`` : tout l'objectif d'un coup."""
         kind = state.goal.kind
         if kind == LESSON:
-            return self.lesson(state, test=test)
+            return self.lesson(state, test)
         if kind == NOTES:
             return self._notes(state, test)
         if kind == SPEED:
             return self._speed(state)
         return self._piece(state)
 
-    def lesson(self, state: GoalState, after: int = 0, test: bool = False) -> Optional[Action]:
-        """Prochaine leçon du chapitre ; ``after`` : la suivante, celle d'après…"""
-        chapter = theory.CHAPTERS[state.goal.level]
-        left = [x for x in chapter.lessons if x.id not in self.lessons]
-        if after >= len(left):
-            return None
-        lesson = left[after]
-        return Action(LESSON, state.goal.id, lesson.title, lesson.summary,
-                      {"lesson": lesson.id, "quiz": test})
+    @staticmethod
+    def lesson(state: GoalState, test: bool = False) -> Action:
+        goal = state.goal
+        return Action(LESSON, goal.id, goal.title, goal.hint, {"lesson": goal.lesson, "quiz": test})
 
     def can_test(self, action: Optional[Action]) -> bool:
-        """Peut-on montrer qu'on sait déjà, sans passer par toutes les étapes ?"""
+        """Peut-on montrer qu'on sait déjà, sans passer par tous les niveaux ?"""
         if action is None:
             return False
         if action.kind == LESSON:
@@ -159,58 +151,32 @@ class Journey:
         return action.kind == NOTES and action.params["level"] < action.params["last"]
 
     def _notes(self, state: GoalState, test: bool) -> Action:
-        goal, data = state.goal, self._data()
-        unlocked = saved_levels(self.storage, goal.task, goal.octaves)
-        tracks = [track_for(clef, goal.octaves) for clef in goal.clefs]
-        ends = {t.key: 1 if goal.id.startswith("landmarks") else len(t.levels) for t in tracks}
-        # Première clé pas encore terminée.
-        track = next((t for t in tracks if unlocked.get(t.key, 0) < ends[t.key]), tracks[-1])
-        last = ends[track.key] - 1
-        level = last if test else min(last, self._level(goal, track, unlocked, data))
-        params = {"track": track.key, "task": goal.task, "octaves": track.octaves, "level": level,
-                  "last": last, "count": max(SESSION_NOTES, 2 * len(level_notes(track, level)))}
-        redo = data["redo"].get(goal.id)
-        if redo and not test:
+        goal = state.goal
+        track = track_for(goal.track, goal.octaves)
+        step = goal.last_step if test else goal.step
+        params = {"track": track.key, "task": goal.task, "octaves": track.octaves, "level": step,
+                  "last": goal.last_step, "count": max(SESSION_NOTES, 2 * len(level_notes(track, step)))}
+        detail = goal.hint
+        redo = self._data()["redo"].get(goal.id)
+        if test:
+            detail = tr("Toutes les notes de cette clé, en une fois.")
+        elif redo:
             params.update(focus=redo, count=REDO_NOTES)
             detail = tr("Un exercice court sur les notes ratées la dernière fois.")
-        elif test:
-            detail = tr("Toutes les notes de l'objectif, en une fois.")
-        elif last == 0:
-            detail = goal.hint
-        else:
-            detail = tr("Étape {level} sur {last} : {title}", level=level + 1, last=last + 1, title=track.levels[level].title)
         return Action(NOTES, goal.id, goal.title, detail, params)
-
-    def _level(self, goal, track, unlocked: dict, data: dict) -> int:
-        """Étape à travailler : la suivante, plus loin si on avance vite ou si des niveaux ont été
-        passés (leurs notes sont supposées connues)."""
-        state = self.states[levels.SUBJECT_OF[goal.id]]
-        known = {note for index in state.skipped if index < state.index
-                 for g in state.levels[index] if g.goal.kind == NOTES and g.goal.task == goal.task
-                 for clef in g.goal.clefs
-                 for note in level_notes(track_for(clef, g.goal.octaves), 0 if g.goal.id.startswith(
-                     "landmarks") else len(track_for(clef, g.goal.octaves).levels) - 1)}
-        start = 0
-        if known.intersection(level_notes(track, len(track.levels) - 1)):
-            start = next((i for i in range(len(track.levels))
-                          if known.isdisjoint(new_notes(track, i))), 0)
-        ahead = data["ahead"].get(_track_key(goal.task, goal.octaves, track.key), 0)
-        return max(unlocked.get(track.key, 0), ahead, start)
 
     # ------------------------------------------------------------- rapidité
     def _speed(self, state: GoalState) -> Action:
         goal = state.goal
         params = {"mode": goal.mode, "clefs": list(goal.clefs), "octaves": goal.octaves,
-                  "landmarks": goal.landmarks}
-        if goal.mode == TIMED:
-            detail = tr("Chrono · objectif {total} notes par minute", total=goal.total)
-        elif goal.mode == SCROLL:
+                  "track": goal.track, "level": goal.step, "content": goal.content,
+                  "key": goal.key, "accidentals": goal.accidentals}
+        detail = goal.hint
+        if goal.mode == SCROLL:
             params["npm"] = npm = self._scroll_speed(goal)
             detail = tr("{npm} notes par minute · objectif {total}", npm=npm, total=goal.total)
-        else:
-            detail = tr("Trois vies · objectif {total} notes", total=goal.total)
         if goal.mode in SPEED_S:
-            params["seconds"] = SPEED_S[goal.mode]
+            params["seconds"] = SPEED_S[goal.mode] if goal.content == NOTES_CONTENT else SLOW_S
         return Action(SPEED, goal.id, goal.title, detail, params)
 
     def _scroll_speed(self, goal) -> int:
@@ -219,7 +185,7 @@ class Journey:
         rows = levels.Facts(self.storage).speed_sessions(goal)
         if rows and "scroll_average" in rows[-1]["config"]:
             return rows[-1]["config"]["scroll_npm"]
-        rows = [s for s in rows if s["answered"] >= levels.MIN_SPEED_ANSWERS]
+        rows = [s for s in rows if s["answered"] >= levels.min_answers(goal)]
         if not rows:
             return max(10, 5 * round(goal.total * START_SPEED / 5))
         accuracy = rows[-1]["correct"] / rows[-1]["answered"]
@@ -233,7 +199,7 @@ class Journey:
         state = self._goals[goal.id]
         if state.done:
             return Outcome(goal.id, FAST, tr("{result}. Vous passez à la suite.", result=state.text),
-                           title=tr("Objectif atteint"))
+                           title=self._success(goal))
         if goal.mode == SCROLL:
             text = tr("Prochaine vitesse : {npm} notes par minute.", npm=self._scroll_speed(goal))
         else:
@@ -302,36 +268,14 @@ class Journey:
         return Outcome(goal.id, verdict, tr("Ces notes reviennent : vous reprenez le parcours."))
 
     def _after_step(self, goal, config: dict, task: str, verdict: str, summary, data: dict) -> Outcome:
-        name, octaves, level = config["path"], config["octaves"], config["level"]
-        track = track_for(name, octaves)
-        key = _track_key(task, octaves, name)
-        unlocked = saved_levels(self.storage, task, octaves)
-        expected = self._level(goal, track, unlocked, data)
-        if verdict == FAST:
-            data["redo"].pop(goal.id, None)
-            if level + 1 > unlocked.get(name, 0):
-                unlocked[name] = level + 1
-                self.storage.set(progress_key(task, octaves), unlocked)
-            if level > expected:
-                return Outcome(goal.id, verdict, tr("Test réussi : vous passez directement à la suite."))
-            # La dernière étape réunit toutes les notes : elle n'est jamais sautée.
-            if not goal.id.startswith("landmarks") and level + 2 < len(track.levels):
-                data["ahead"][key] = level + 2
-                data["skips"] = [*data["skips"], self.today.isoformat()][-50:]
-                return Outcome(goal.id, verdict, tr(
-                    "Vous sautez une étape : les notes de « {title} » arriveront avec les "
-                    "suivantes.", title=track.levels[level + 1].title),
-                               skipped=True)
-            return Outcome(goal.id, verdict, tr("Étape acquise en une seule fois."))
-        if level > expected:
-            return Outcome(goal.id, verdict, tr("Pas encore : le parcours reprend étape par étape."))
-        if verdict == STEADY:
-            if unlocked.get(name, 0) > level:
-                return Outcome(goal.id, verdict, tr("Étape acquise."))
-            return Outcome(goal.id, verdict, tr("C'est juste. Refaites l'étape pour répondre sans "
-                                                "hésiter."))
-        data["ahead"].pop(key, None)  # trop vite : on revient à l'étape sautée
-        if task == READ:
+        name, octaves, step = config["path"], config["octaves"], config["level"]
+        test = step > goal.step
+        if verdict == SHAKY or test and verdict != FAST:
+            data["steady"].pop(goal.id, None)
+            if test:
+                return Outcome(goal.id, verdict, tr("Pas encore : le parcours continue niveau par niveau."))
+            if task != READ:
+                return Outcome(goal.id, verdict, tr("Refaites le niveau à votre rythme, la justesse d'abord."))
             missed: dict[tuple, int] = {}
             for q in summary.questions:
                 if not q.first_try_correct:
@@ -339,7 +283,48 @@ class Journey:
                     missed[note] = missed.get(note, 0) + 1
             data["redo"][goal.id] = [list(n) for n in sorted(missed, key=lambda n: -missed[n])[:MAX_REDO]]
             return Outcome(goal.id, verdict, tr("Un exercice court sur les notes ratées vient d'abord."))
-        return Outcome(goal.id, verdict, tr("Refaites l'étape à votre rythme, la justesse d'abord."))
+        if verdict == STEADY and not self._goals[goal.id].done:
+            times = data["steady"].get(goal.id, 0) + 1
+            if times < STEADY_TIMES:
+                data["steady"][goal.id] = times
+                return Outcome(goal.id, verdict, tr("Encore une fois comme ça, et le niveau est acquis."))
+        data["steady"].pop(goal.id, None)
+        data["redo"].pop(goal.id, None)
+        unlocked = saved_levels(self.storage, task, octaves)
+        if step + 1 > unlocked.get(name, 0):
+            unlocked[name] = step + 1
+            self.storage.set(progress_key(task, octaves), unlocked)
+        skipped = self._skip_slower(goal, step, summary.avg_response_ms) if verdict == FAST else 0
+        if skipped:
+            data["skips"] = [*data["skips"], *[self.today.isoformat()] * skipped][-50:]
+        if test:
+            text = tr("Test réussi : vous passez directement à la suite.")
+        elif skipped:
+            text = trn("Vous répondez déjà vite : vous sautez {n} chrono.",
+                       "Vous répondez déjà vite : vous sautez {n} chronos.", skipped)
+        else:
+            text = tr("Vous passez à la suite.")
+        return Outcome(goal.id, verdict, text, skipped=skipped > 0, title=self._success(goal))
+
+    @staticmethod
+    def _success(goal) -> str:
+        return tr("Niveau {n} réussi !", n=course.RANK[goal.id] + 1)
+
+    def _skip_slower(self, goal, step: int, avg_ms: float) -> int:
+        """Passe les chronos sur les notes qui viennent d'être lues, s'ils demandent moins vite.
+        Renvoie leur nombre."""
+        if goal.task != READ:
+            return 0
+        state = self.states[SOLFEGE]
+        # Un chrono sur toute l'étendue n'a pas de piste : il faut en connaître toutes les notes.
+        slower = {i for i, level in enumerate(course.LEVELS)
+                  if level.kind == SPEED and level.mode == TIMED and level.content == NOTES_CONTENT
+                  and not level.key and not level.accidentals and level.clefs == goal.clefs
+                  and level.octaves == goal.octaves and level.total <= 60000 / avg_ms
+                  and (level.step if level.track else goal.last_step) <= step
+                  and i not in state.skipped and not self._goals[level.id].done}
+        levels.add_skipped(self.storage, state, slower)
+        return len(slower)
 
     # ------------------------------------------------------- séance du jour
     def session(self, subject: str, count: int) -> list[Action]:
@@ -347,23 +332,12 @@ class Journey:
         Les leçons n'en font pas partie : voir ``lessons_beside``."""
         if subject == PIANO:
             return self._passages(count)
-        goals = self.open_goals(subject)
-        queues = {kind: [self.action(g) for g in goals if g.goal.kind == kind]
-                  for kind in (NOTES, SPEED)}
-        # Le plus utile d'abord entre les notes et la rapidité, puis chacun son tour.
-        turns = list(dict.fromkeys(g.goal.kind for g in goals if g.goal.kind in queues))
-        out: list[Action] = []
-        while len(out) < count and any(queues.values()):
-            for kind in turns:
-                if queues[kind] and len(out) < count:
-                    out.append(queues[kind].pop(0))
-        return out
+        drills = [g for g in self.open_goals(subject) if g.goal.kind != LESSON]
+        return [self.action(g) for g in drills[:count]]
 
     def lessons_beside(self, count: int) -> list[Action]:
         """Prochaines leçons, proposées à côté de la séance du jour sans en faire partie."""
-        lessons = (self.lesson(g, n) for g in self.open_goals(SOLFEGE) if g.goal.kind == LESSON
-                   for n in range(g.goal.total))
-        return [a for a in lessons if a][:count]
+        return [self.lesson(g) for g in self.open_goals(SOLFEGE) if g.goal.kind == LESSON][:count]
 
     def waits_for_lesson(self) -> bool:
         """Vrai tant qu'aucun exercice de solfège n'est ouvert : il faut d'abord une leçon."""
@@ -383,10 +357,6 @@ class Journey:
             out.append(self.passage(track))
             tracks = [t for t in tracks if t["id"] != track["id"]]
         return out
-
-
-def _track_key(task: str, octaves: int, track: str) -> str:
-    return f"{task}:{octaves}:{track}"
 
 
 def _easy_streak(ratings: list[int]) -> bool:

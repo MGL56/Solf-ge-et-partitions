@@ -69,8 +69,8 @@ TOURS = {
              "Le solfège et le piano avancent chacun à leur rythme. Touchez un onglet pour passer "
              "de l'un à l'autre."),
         Step("level", "Votre niveau",
-             "La barre se remplit à chaque étape réussie. Une fois pleine, vous passez au niveau "
-             "suivant."),
+             "En solfège, 100 petits niveaux, avec une seule chose à faire dans chacun. Au piano, "
+             "cinq niveaux qui demandent plus de temps. Trop simple ? Un niveau peut se passer."),
         Step("next", "La prochaine étape",
              "Le bouton la lance directement. Si un test est proposé, il permet de sauter ce que "
              "vous savez déjà."),
