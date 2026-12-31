@@ -35,6 +35,11 @@ REST = {"breve": "\uE4E2", "whole": "\uE4E3", "half": "\uE4E4", "quarter": "\uE4
         "eighth": "\uE4E6", "16th": "\uE4E7", "32nd": "\uE4E8", "64th": "\uE4E9",
         "128th": "\uE4EA"}
 REST_WIDTH = {"whole": 1.13, "half": 1.13, "quarter": 1.08, "eighth": 1.0, "16th": 1.28}
+# Hauteur du signe au-dessus et en dessous de son origine, en positions de portée.
+REST_EXTENT = {"breve": (2, 0), "whole": (0.1, 1.1), "half": (1.1, 0), "quarter": (3, 3),
+               "eighth": (1.4, 2), "16th": (1.5, 4), "32nd": (3.4, 4), "64th": (3.5, 6),
+               "128th": (5.5, 6)}
+REST_CLEARANCE = 0.5  # entre un silence et la note d'une autre voix, en positions
 FLAG_LEVEL = {"eighth": 1, "16th": 2, "32nd": 3, "64th": 4, "128th": 5}
 FLAG_UP = {1: "\uE240", 2: "\uE242", 3: "\uE244", 4: "\uE246", 5: "\uE248"}
 FLAG_DOWN = {1: "\uE241", 2: "\uE243", 3: "\uE245", 4: "\uE247", 5: "\uE249"}
@@ -571,9 +576,15 @@ class Engraver:
         below: dict = {}
         for i in range(start, end):
             for c in self.chords[i]:
-                if c.main.rest or c.high is None:
-                    continue
                 key = (c.part, c.staff)
+                if c.main.rest:
+                    kind, pos = self._rest_place(c)
+                    over, under = REST_EXTENT.get(kind, REST_EXTENT["quarter"])
+                    above[key] = max(above.get(key, 8), pos + over)
+                    below[key] = min(below.get(key, 0), pos - under)
+                    continue
+                if c.high is None:
+                    continue
                 top = c.high + (7 if c.up and has_stem(c.main) else 0)
                 bot = c.low - (7 if not c.up and has_stem(c.main) else 0)
                 above[key] = max(above.get(key, 8), top)
@@ -815,7 +826,6 @@ class Engraver:
             cx += pre * stretch
             col_x[onset] = cx
             cx += post * stretch
-        length = self.score.measure_length(i)
 
         for chord in self.chords[i]:
             yb = ystaff.get((chord.part, chord.staff))
@@ -824,36 +834,62 @@ class Engraver:
             hx = col_x.get(chord.onset, cursor + MEASURE_PAD_LEFT)
             system.slices[(i, chord.onset)] = hx + BLACK_WIDTH / 2
             if chord.main.rest:
-                self._rest(items, chord, hx, yb, x, x + w, length, i)
+                self._rest(items, chord, hx, yb, x, x + w)
             else:
                 self._chord(items, chord, hx, yb)
 
         self._barline(system, i, x, x + w, ystaff)
         self._endings(system, i, x, x + w)
 
-    def _rest(self, items, chord: Chord, hx, yb, mx0, mx1, length, i):
+    def _whole_measure(self, chord: Chord) -> bool:
+        note, length = chord.main, self.score.measure_length(chord.measure)
+        return note.measure_rest or (note.onset == 0 and note.duration >= length and length > 0)
+
+    def _rest_place(self, chord: Chord) -> tuple[str, int]:
+        """Figure d'un silence et sa position sur la portée.
+
+        À plusieurs voix, il est au-dessus (ou en dessous) du milieu, et s'écarte encore des
+        notes que les autres voix jouent au même moment."""
         note = chord.main
-        whole_measure = note.measure_rest or (note.onset == 0 and note.duration >= length
-                                              and length > 0)
-        kind = "whole" if whole_measure else (note.type or "quarter")
+        kind = "whole" if self._whole_measure(chord) else (note.type or "quarter")
         if note.position is not None:
-            pos = note.position
-            if kind == "whole":
-                pos += 2  # la pause est suspendue à la ligne au-dessus
-        else:
-            pos = 6 if kind == "whole" else 4
-            voices = {c.voice for c in self.chords[i]
-                      if c.part == chord.part and c.staff == chord.staff}
-            if len(voices) > 1:
-                pos += 4 if _voice_rank(chord.voice) % 2 == 1 else -4
+            # la pause est suspendue à la ligne au-dessus
+            return kind, note.position + (2 if kind == "whole" else 0)
+        pos = 6 if kind == "whole" else 4
+        others = [c for c in self.chords[chord.measure] if c.voice != chord.voice
+                  and (c.part, c.staff) == (chord.part, chord.staff)]
+        if not others:
+            return kind, pos
+        upper = _voice_rank(chord.voice) % 2 == 1
+        pos += 4 if upper else -4
+        if self._whole_measure(chord):  # au milieu de la mesure, pas au-dessus d'une note
+            return kind, pos
+        over, under = REST_EXTENT.get(kind, REST_EXTENT["quarter"])
+        for c in others:
+            if c.main.rest or c.onset != chord.onset:
+                continue
+            stem = 7 if has_stem(c.main) and c.up == upper else 1  # hampe, ou demi-tête
+            # Par pas de 2, pour garder le signe calé sur les lignes.
+            if upper:
+                need = c.high + stem + REST_CLEARANCE + under
+                pos += 2 * max(0, math.ceil((need - pos) / 2))
+            else:
+                need = c.low - stem - REST_CLEARANCE - over
+                pos -= 2 * max(0, math.ceil((pos - need) / 2))
+        return kind, pos
+
+    def _rest(self, items, chord: Chord, hx, yb, mx0, mx1):
+        note = chord.main
+        kind, pos = self._rest_place(chord)
         y = yb - pos / 2
-        if whole_measure:
+        if self._whole_measure(chord):
             items.append(Glyph(REST["whole"], (mx0 + mx1) / 2, y, align="center",
                                note_id=note.id))
             return
         items.append(Glyph(REST.get(kind, REST["quarter"]), hx + 0.05, y, note_id=note.id))
+        dot_y = y + (0.5 if kind == "whole" else -0.5)  # dans l'interligne du signe
         for d in range(note.dots):
-            items.append(Glyph(DOT, hx + REST_WIDTH.get(kind, 1.1) + 0.3 + d * 0.5, yb - 5 / 2))
+            items.append(Glyph(DOT, hx + REST_WIDTH.get(kind, 1.1) + 0.3 + d * 0.5, dot_y))
 
     def _chord(self, items, chord: Chord, hx, yb):
         chord._yb = yb
