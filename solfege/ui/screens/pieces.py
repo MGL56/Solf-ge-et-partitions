@@ -3,6 +3,7 @@ dans library.py."""
 import threading
 import time
 from datetime import date
+from math import ceil
 
 from kivy.animation import Animation
 from kivy.clock import Clock
@@ -19,7 +20,7 @@ from ...core.audio_sync import parse_mpos
 from ...core.i18n import N_, Table, labelled, lower_first, tr, trn, upper_first
 from ...core.listening import DEFAULT_DELAY, PlayJudge, match_window
 from ...core.pieces import (
-    AT_TEMPO, BOTH, COUNT_IN, HAND_SHORT, HAND_TITLES, LEARNING, LEFT, NEW, RIGHT, START_RATIO, STATUS_TITLES,
+    AT_TEMPO, BOTH, COUNT_IN, COUNT_S, HAND_SHORT, HAND_TITLES, LEARNING, LEFT, NEW, RIGHT, START_RATIO, STATUS_TITLES,
     Notebook, PassageClock, excerpt, hand_measures, is_due, listen_segments, next_status, next_track,
     progress, timeline_place, written_tempo,
 )
@@ -704,7 +705,8 @@ class PassageScreen(PracticeScreen):
 
     def _start_bar(self):
         self.start_button.mode = "stop"
-        self._q = -float(self.clock.count_in) - 0.3 * self.tempo.value / 60  # 0,3 s de marge
+        self._wait = COUNT_IN * COUNT_S + 0.3  # secondes avant la première note (0,3 s de marge)
+        self._q = -self._wait * self.tempo.value / 60
         self._clicks = list(self.clock.clicks)
         self._time = time.monotonic()
         self._follow_bounds = None
@@ -727,24 +729,28 @@ class PassageScreen(PracticeScreen):
         now = time.monotonic()
         # Le tempo peut changer en cours de route : on avance de proche en proche.
         # (Appli figée un instant : la barre attend au lieu de sauter.)
-        self._q += min(0.25, now - self._time) * self.tempo.value / 60
+        dt = min(0.25, now - self._time)
         self._time = now
+        if self._wait > 0:
+            self._wait -= dt
+            self._q = -self._wait * self.tempo.value / 60
+        else:
+            self._q += dt * self.tempo.value / 60
         due = [c for c in self._clicks if c[0] <= self._q]
         if due:
             del self._clicks[:len(due)]
             # Au micro, pas de clic après le compte à rebours : il serait entendu avec le piano.
-            if due[-1][0] < 0:
-                app().play_countdown()
-            elif self._judge is None or app().note_input.source != MIC:
+            if self._judge is None or app().note_input.source != MIC:
                 app().play_click(accent=due[-1][1])
         tail = self._hear() if self._judge else 0
         if self._q >= self.clock.total + tail:
             self._end_run()
             return
         if self._q < 0:
-            left = sum(1 for q, _ in self._clicks if q < 0)
-            if left < COUNT_IN:  # premier bip passé
-                self.countdown.number = left + 1
+            number = ceil(self._wait / COUNT_S)
+            if number <= COUNT_IN and number != self.countdown.number:
+                self.countdown.number = number
+                app().play_countdown()
             self._bar(0, 0.0)
             return
         self.countdown.go()
