@@ -36,15 +36,15 @@ class PhoneRenderer:
         self._wanted = self._on_done = None
         self._lock = threading.Lock()
 
-    def find(self, score_id: int, version: tuple, tempo: int) -> Optional[str]:
-        return self.sounds.find(score_id, version, tempo)
+    def find(self, score_id: int, version: tuple, tempo: int, pedal: bool = False) -> Optional[str]:
+        return self.sounds.find(score_id, version, tempo, pedal)
 
     def request(self, score_id: int, version: tuple, tempo: int, timeline: Timeline,
-                on_done: Callable[[Optional[str]], None]):
+                on_done: Callable[[Optional[str]], None], pedal: bool = False):
         """``on_done(chemin)`` est appelé sur le fil principal, avec None en cas d'échec ;
         il ne l'est pas si la demande est abandonnée."""
         self._on_done = on_done
-        wanted = (score_id, version, tempo)
+        wanted = (score_id, version, tempo, pedal)
         if self._job is not None and wanted == self._wanted:
             return  # déjà en cours : seul le destinataire change
         self._wanted = wanted
@@ -59,7 +59,7 @@ class PhoneRenderer:
             try:
                 with self._lock:
                     path = self.sounds.make(score_id, version, tempo, timeline,
-                                            should_stop=lambda: self._job is not job)
+                                            should_stop=lambda: self._job is not job, pedal=pedal)
             except Cancelled:
                 return
             except Exception as exc:  # stockage plein, note illisible…

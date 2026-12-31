@@ -15,6 +15,7 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
+from ...core import pedal as damper
 from ...core import practice
 from ...core.audio_sync import parse_mpos
 from ...core.i18n import N_, Table, labelled, lower_first, tr, trn, upper_first
@@ -864,10 +865,14 @@ class PassageScreen(PracticeScreen):
         """Prépare la version MuseScore la plus proche du tempo visé, ou à défaut le son de
         l'appareil ; faux s'il faut d'abord le fabriquer."""
         a = app()
-        versions = a.library.audio_versions(a.library.get(self.passage["score_id"]))
-        timeline = build_timeline(self.score)
+        row = a.library.get(self.passage["score_id"])
+        pedal = damper.is_on(row["pedal"], self.score)  # réglée sur l'écran « Écouter »
+        timeline = build_timeline(self.score, pedal)
+        # MuseScore joue toujours la pédale écrite, et ne la devine jamais.
+        versions = (a.library.audio_versions(row) if pedal == damper.is_written(self.score)
+                    else {})
         if not versions:
-            return self._load_phone_player(timeline)
+            return self._load_phone_player(timeline, pedal)
         # Clé 0 : version au tempo écrit.
         chosen = min(versions, key=lambda k: abs((k or timeline.base_tempo) - self.target))
         ogg, mpos = versions[chosen]
@@ -882,14 +887,14 @@ class PassageScreen(PracticeScreen):
         self.player = player
         return True
 
-    def _load_phone_player(self, timeline):
+    def _load_phone_player(self, timeline, pedal):
         score_id, passage_id = self.passage["score_id"], self.passage["id"]
         tempo = int(self.target)
         version = app().library.version(score_id)
         if version is None:
             self._say(tr("Partition introuvable."), theme.WARN)
             return False
-        path = phone_renderer().find(score_id, version, tempo)
+        path = phone_renderer().find(score_id, version, tempo, pedal)
         if path is not None:
             self.player = phone_player(timeline, path, tempo)
             if self.player is None:
@@ -906,7 +911,7 @@ class PassageScreen(PracticeScreen):
                 self.toggle_listen()
 
         self._say(tr("Le son se prépare…"), theme.ACCENT)
-        phone_renderer().request(score_id, version, tempo, timeline, ready)
+        phone_renderer().request(score_id, version, tempo, timeline, ready, pedal)
         return False
 
     def _track(self, _dt):
