@@ -21,13 +21,13 @@ from .pieces import choose_use, open_book
 LEVEL_COLORS = {1: "GREY", 2: "BLUE", 3: "OCHRE", 4: "PLUM"}  # noms du thème
 
 
-class LevelTag(Label):
-    """Pastille du niveau d'un morceau : point de couleur et nom, sur un fond de même teinte."""
+class Tag(Label):
+    """Pastille : point de couleur et texte, sur un fond de même teinte. ``name`` : nom d'une
+    couleur du thème qui a sa version ``_SOFT``."""
 
-    def __init__(self, level, text=None, **kw):
-        name = LEVEL_COLORS[level]
+    def __init__(self, text, name, **kw):
         self.ink, self.soft = theme.named(name), theme.named(f"{name}_SOFT")
-        super().__init__(text=text or NAMES[level], color=self.ink, font_size="12sp", bold=True,
+        super().__init__(text=text, color=self.ink, font_size="12sp", bold=True,
                          size_hint=(None, None), height=dp(22), padding=(dp(20), 0, dp(9), 0),
                          pos_hint={"center_y": 0.5}, **kw)
         self.bind(texture_size=lambda w, s: setattr(w, "width", s[0]), pos=self._draw,
@@ -41,6 +41,13 @@ class LevelTag(Label):
             RoundedRectangle(pos=self.pos, size=self.size, radius=[self.height / 2])
             Color(*self.ink)
             Ellipse(pos=(self.x + dp(8), self.center_y - dot / 2), size=(dot, dot))
+
+
+class LevelTag(Tag):
+    """Niveau d'un morceau."""
+
+    def __init__(self, level, text=None, **kw):
+        super().__init__(text or NAMES[level], LEVEL_COLORS[level], **kw)
 
 
 class LinkCard(ButtonBehavior, Card):

@@ -20,7 +20,7 @@ notes téléchargé au premier scan (156 Mo). Un serveur de conversion reste pos
 <p align="center">
   <img src="docs/presentation/ecran16.png" width="30%" alt="Théorie : les leçons acquises et la prochaine à suivre">
   <img src="docs/presentation/ecran12.png" width="30%" alt="Catalogue : morceaux livrés avec l'appli, classés par niveau">
-  <img src="docs/presentation/ecran10.png" width="30%" alt="Morceaux : le morceau en cours, les partitions importées et le catalogue">
+  <img src="docs/presentation/ecran10.png" width="30%" alt="Morceaux : un morceau en cours déplié, avec l'avancement de chaque passage et de chaque main">
 </p>
 
 ## Fonctionnalités
@@ -98,10 +98,13 @@ premières notes.
 - **Gammes et arpèges** : 23 tonalités (majeures et mineures harmoniques) en 5 niveaux, une ou
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
-- **Morceaux** : une seule rubrique pour les morceaux en cours, avec leur avancement et un bouton
-  « Continuer » sur celui à travailler, les partitions importées, puis en bas le catalogue des
-  morceaux fournis et « Ajouter ». Trois barres de couleur suivent la main gauche, la main droite
-  et les mains ensemble ; leurs noms sont écrits une seule fois, en haut de la liste. En touchant un morceau, on choisit « Écouter » ou « Apprendre ».
+- **Morceaux** : une seule liste de cartes à déplier, les morceaux commencés en premier. Repliée, la
+  carte d'un morceau commencé porte la pastille « En cours », son avancement et le nombre de
+  révisions à faire ; les autres montrent leur niveau. Dépliée, elle détaille chaque passage avec
+  une barre par main (gauche, droite, ensemble) : toucher un passage le lance, « Continuer »
+  choisit celui à travailler. On y trouve aussi « Écouter », « Imprimer », « Passages » (réglages
+  du morceau) et le crayon qui change le nom ; un morceau pas encore commencé propose
+  « Apprendre ». En bas, le catalogue des morceaux fournis et « Ajouter ».
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
 - **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre (obligatoire), une ou deux
   portées, mesure, tonalité et tempo, puis les notes au clavier, avec leur durée (de la ronde à
@@ -204,8 +207,7 @@ premières notes.
 - **Catalogue** (en bas de « Morceaux ») : 29 morceaux libres de droits, livrés
   avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ils
   ne se mélangent pas avec les partitions importées. Un morceau du catalogue que l'on apprend
-  s'affiche dans « En cours ». Une copie faite par
-  l'utilisateur va dans « Mes partitions ». L'écran « Sources et droits » donne l'origine de
+  s'affiche dans « Morceaux », comme une copie faite par l'utilisateur. L'écran « Sources et droits » donne l'origine de
   chacun. Les nuances, les ornements et les doigtés ne sont pas affichés.
 - **Théorie** : 18 leçons courtes en 5 chapitres (clavier et portée, rythme, tonalités,
   intervalles et accords, lecture d'une partition). Les portées, claviers et rythmes se
