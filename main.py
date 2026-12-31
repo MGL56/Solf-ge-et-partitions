@@ -63,7 +63,7 @@ from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.composer import Composition  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
-from solfege.ui.screens.pieces import NotebookScreen, PassageScreen, PieceScreen  # noqa: E402
+from solfege.ui.screens.pieces import PieceSettingsScreen, PassageScreen, PieceScreen  # noqa: E402
 from solfege.ui.screens.plan import PlanScreen  # noqa: E402
 from solfege.ui.screens.results import ResultsScreen  # noqa: E402
 from solfege.ui.screens.rhythm import RhythmScreen  # noqa: E402
@@ -146,7 +146,7 @@ class PianoNotesApp(App):
                    ComposeSetupScreen(name="compose_setup"), ComposeScreen(name="compose"),
                    JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
                    ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
-                   NotebookScreen(name="notebook"),
+                   PieceSettingsScreen(name="piece_settings"),
                    PassageScreen(name="passage"), PieceScreen(name="play"), DailyScreen(name="daily"),
                    InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
                    LessonScreen(name="lesson"), QuizScreen(name="quiz"))
@@ -454,14 +454,23 @@ class PianoNotesApp(App):
         self.sm.get_screen("scale_play").open(key, minutes)
         self.go("scale_play")
 
-    def open_notebook(self, score_id):
-        self.sm.get_screen("notebook").open(score_id)
-        self.go("notebook")
+    def open_library(self, score_id):
+        """Rubrique « Morceaux », ce morceau déplié."""
+        self.sm.get_screen("library").open(score_id)
+        self.go("library")
 
-    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None):
-        if not self.sm.get_screen("passage").open(passage_id, hand, minutes, bpm):
+    def open_piece_settings(self, score_id):
+        self.sm.get_screen("piece_settings").open(score_id)
+        self.go("piece_settings")
+
+    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None, listen=False):
+        """``listen`` : l'appli joue le passage dès l'arrivée."""
+        screen = self.sm.get_screen("passage")
+        if not screen.open(passage_id, hand, minutes, bpm):
             return False
         self.go("passage")
+        if listen:
+            Clock.schedule_once(lambda *_: screen.start_listening(), 0.4)
         return True
 
     def open_piece(self, score_id):

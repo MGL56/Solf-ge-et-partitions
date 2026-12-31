@@ -300,7 +300,7 @@ class StatsScreen(ScrollScreen):
     def _piece_card(self, book, piece, tracks, since):
         score_id, target = piece["score_id"], piece["target_bpm"]
         stats = book.stats(score_id, since)
-        card = TapCard(lambda: app().open_notebook(score_id))
+        card = TapCard(lambda: app().open_library(score_id))
         head = BoxLayout(size_hint_y=None, spacing=dp(8))
         head.bind(minimum_height=head.setter("height"))
         head.add_widget(text_column(label(piece["title"], size="16sp", bold=True)))

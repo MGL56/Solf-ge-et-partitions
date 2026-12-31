@@ -1,5 +1,5 @@
-"""Apprendre un morceau : passages d'un morceau, travail d'un passage. La liste des morceaux est
-dans library.py."""
+"""Apprendre un morceau : grille de ses passages, réglages, travail d'un passage. La liste des
+morceaux est dans library.py."""
 import threading
 import time
 from datetime import date
@@ -9,6 +9,7 @@ from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp
+from kivy.properties import BooleanProperty
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -18,12 +19,11 @@ from kivy.uix.widget import Widget
 from ...core import pedal as damper
 from ...core import practice
 from ...core.audio_sync import parse_mpos
-from ...core.i18n import N_, Table, labelled, lower_first, tr, trn, upper_first
+from ...core.i18n import N_, Table, lower_first, tr, trn
 from ...core.listening import DEFAULT_DELAY, PlayJudge, match_window
 from ...core.pieces import (
-    AT_TEMPO, BOTH, COUNT_IN, COUNT_S, HAND_SHORT, HAND_TITLES, LEARNING, LEFT, NEW, RIGHT, START_RATIO, STATUS_TITLES,
-    Notebook, PassageClock, excerpt, hand_measures, is_due, listen_segments, next_status, next_track,
-    progress, timeline_place, written_tempo,
+    AT_TEMPO, BOTH, COUNT_IN, COUNT_S, HAND_SHORT, HAND_TITLES, LEFT, RIGHT, START_RATIO, STATUS_TITLES,
+    Notebook, PassageClock, excerpt, hand_measures, listen_segments, next_status, progress, timeline_place, written_tempo,
 )
 from ...core.playback import build_timeline, measure_order
 from ...core.print_score import READY_TITLE, to_html
@@ -34,11 +34,10 @@ from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..practice import PracticeScreen, modal
 from ..score_view import ScoreView
 from ..widgets import (
-    Card, GearButton, LevelBar, ModeIcon, Segmented, Stepper, app, confirm, primary, secondary,
+    Card, LevelBar, ModeIcon, Segmented, Stepper, app, confirm, primary, secondary,
 )
 from .base import ScrollScreen, label, section
 
-STATUS_COLORS = {NEW: "BORDER", LEARNING: "ACCENT", AT_TEMPO: "GOOD"}  # noms du thème
 HAND_COLORS = {LEFT: "BLUE", RIGHT: "WARN", BOTH: "PLUM"}
 BAR_GAP = dp(10)  # entre les barres des mains
 PASSAGE_WIDTH = dp(70)  # colonne des mesures, dans un morceau déplié
@@ -106,29 +105,6 @@ class TapCard(ButtonBehavior, Card):
         self._on_tap()
 
 
-class StatusDot(Widget):
-    """Avancement d'un passage : le disque se remplit avec le tempo (``share`` de 0 à 1) et
-    devient vert une fois au tempo."""
-
-    def __init__(self, status, share=0.0, **kw):
-        kw.setdefault("size_hint", (None, None))
-        kw.setdefault("size", (dp(24), dp(24)))
-        kw.setdefault("pos_hint", {"center_y": 0.5})
-        super().__init__(**kw)
-        self.status = status
-        self.share = 1.0 if status == AT_TEMPO else 0.0 if status == NEW else min(0.95, share)
-        self.bind(pos=self._draw, size=self._draw)
-
-    def _draw(self, *_):
-        self.canvas.clear()
-        with self.canvas:
-            Color(*theme.BORDER)
-            Ellipse(pos=self.pos, size=self.size)
-            if self.share:
-                Color(*theme.named(STATUS_COLORS[self.status]))
-                Ellipse(pos=self.pos, size=self.size, angle_start=0, angle_end=360 * self.share)
-
-
 def text_column(*labels):
     col = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3),
                     pos_hint={"center_y": 0.5})
@@ -171,39 +147,37 @@ def hands_legend():
     return line
 
 
-def progress_bars(tracks, target, gap=BAR_GAP):
+def progress_bars(tracks, target):
     """Avancement du morceau : une barre par main, côte à côte, chacune de sa couleur."""
-    line = BoxLayout(size_hint_y=None, height=dp(8), spacing=gap)
+    line = BoxLayout(size_hint_y=None, height=dp(8), spacing=BAR_GAP)
     for hand, rows in by_hand(tracks).items():
         line.add_widget(LevelBar(value=progress(rows, target), color=theme.named(HAND_COLORS[hand])))
     return line
 
 
 class PassageCell(ButtonBehavior, BoxLayout):
-    """Case touchable d'un passage : ses mesures (``framed`` faux), ou l'avancement d'une main dans
-    un cadre. ``now`` : ce que lance le bouton principal, mis en valeur."""
+    """Case à choisir d'un morceau déplié : une main d'un passage, ou tout le morceau. Un cadre de
+    couleur entoure celle qui est choisie."""
 
-    def __init__(self, content, on_tap, framed=True, now=False, **kw):
-        super().__init__(padding=(dp(9), 0) if framed else 0, **kw)
-        self.framed = framed
-        self.now = now
-        self._on_tap = on_tap
-        self.add_widget(content)
-        self.bind(pos=self._draw, size=self._draw, state=self._draw)
+    chosen = BooleanProperty(False)
+
+    def __init__(self, on_choose, **kw):
+        super().__init__(padding=(dp(9), 0), spacing=dp(12), **kw)
+        self._on_choose = on_choose
+        self.bind(pos=self._draw, size=self._draw, state=self._draw, chosen=self._draw)
 
     def _draw(self, *_):
         self.canvas.before.clear()
         box = (self.x, self.y + dp(3), self.width, self.height - dp(6))
         with self.canvas.before:
-            if self.now or self.state == "down":
+            if self.chosen or self.state == "down":
                 Color(*theme.ACCENT_SOFT)
                 RoundedRectangle(pos=box[:2], size=box[2:], radius=[dp(9)])
-            if self.framed:
-                Color(*(theme.ACCENT if self.now else theme.BORDER))
-                Line(rounded_rectangle=(*box, dp(9)), width=dp(0.8 if self.now else 0.5))
+            Color(*(theme.ACCENT if self.chosen else theme.BORDER))
+            Line(rounded_rectangle=(*box, dp(9)), width=dp(0.9 if self.chosen else 0.5))
 
     def on_release(self):
-        self._on_tap()
+        self._on_choose()
 
 
 class PassageLine(BoxLayout):
@@ -217,45 +191,63 @@ class PassageLine(BoxLayout):
         return super().on_touch_down(touch) or self.collide_point(*touch.pos)
 
 
-def passage_lines(tracks, target, score, now, today):
-    """Détail d'un morceau : une ligne par passage, une colonne par main, nommée une seule fois."""
-    col = BoxLayout(orientation="vertical", size_hint_y=None)
-    col.bind(minimum_height=col.setter("height"))
-    hands = list(by_hand(tracks))
-    head = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(6))
-    head.add_widget(label(tr("Mesures"), size="12sp", color=theme.MUTED, height=dp(20),
-                          size_hint_x=None, width=PASSAGE_WIDTH))
-    for hand in hands:
-        head.add_widget(HandLabel(hand, HAND_SHORT, size_hint_y=None, height=dp(20)))
-    col.add_widget(head)
-    passages = {}
-    for t in tracks:
-        passages.setdefault(t["id"], {})[t["hand"]] = t
-    for rows in passages.values():
-        passage = next(iter(rows.values()))
-        first, last = (measure_number(score, passage[k]) for k in ("first", "last"))
-        text = passage["name"] or (first if first == last else
-                                   tr("{first} à {last}", first=first, last=last))
-        chosen = next_track(list(rows.values()), today)
-        if chosen is None:  # rien à jouer
-            continue
+WHOLE = "whole"  # choix « Tout le morceau » ; les autres sont des ``(passage, main)``
 
-        def start(t):
-            return lambda: app().open_passage(t["id"], t["hand"])
 
-        here = bool(now) and now["id"] == chosen["id"]
-        line = PassageLine()
-        line.add_widget(PassageCell(
-            label(text, size="14sp", bold=here, height=dp(44), shorten=True, shorten_from="right"),
-            start(chosen), framed=False, size_hint_x=None, width=PASSAGE_WIDTH))
+class PassageGrid(BoxLayout):
+    """Détail d'un morceau : « Tout le morceau », puis une ligne par passage et une colonne par main,
+    nommée une seule fois. Toucher une case la choisit, sans rien lancer."""
+
+    def __init__(self, tracks, target, score, on_choose, **kw):
+        super().__init__(orientation="vertical", size_hint_y=None, **kw)
+        self.bind(minimum_height=self.setter("height"))
+        self.cells = {}
+        whole = self._cell(WHOLE, on_choose, size_hint_y=None, height=dp(52))
+        # Le nom garde sa largeur, la barre prend le reste.
+        name = Label(text=tr("Tout le morceau"), font_size="15sp", color=theme.INK, size_hint_x=None)
+        name.bind(texture_size=lambda w, s: setattr(w, "width", s[0]))
+        whole.add_widget(name)
+        whole.add_widget(LevelBar(value=progress(tracks, target), pos_hint={"center_y": 0.5}))
+        self.add_widget(whole)
+        hands = list(by_hand(tracks))
+        head = BoxLayout(size_hint_y=None, height=dp(26), spacing=dp(6), padding=(0, 0, 0, dp(2)))
+        head.add_widget(label(tr("Mesures"), size="12sp", color=theme.MUTED, height=dp(20),
+                              size_hint_x=None, width=PASSAGE_WIDTH))
         for hand in hands:
-            t = rows.get(hand)
-            line.add_widget(Widget() if t is None or t["silent"] else PassageCell(
-                LevelBar(value=progress([t], target), color=theme.named(HAND_COLORS[hand]),
-                         pos_hint={"center_y": 0.5}),
-                start(t), now=here and now["hand"] == hand))
-        col.add_widget(line)
-    return col
+            head.add_widget(HandLabel(hand, HAND_SHORT, size_hint_y=None, height=dp(20)))
+        passages = {}
+        for t in tracks:
+            passages.setdefault(t["id"], {})[t["hand"]] = t
+        if passages:
+            self.add_widget(head)
+        for rows in passages.values():
+            if all(t["silent"] for t in rows.values()):
+                continue
+            passage = next(iter(rows.values()))
+            first, last = (measure_number(score, passage[k]) for k in ("first", "last"))
+            text = passage["name"] or (first if first == last else
+                                       tr("{first} à {last}", first=first, last=last))
+            line = PassageLine()
+            line.add_widget(label(text, size="14sp", height=dp(44), shorten=True, shorten_from="right",
+                                  size_hint_x=None, width=PASSAGE_WIDTH))
+            for hand in hands:
+                t = rows.get(hand)
+                if t is None or t["silent"]:
+                    line.add_widget(Widget())
+                    continue
+                cell = self._cell((t["id"], hand), on_choose)
+                cell.add_widget(LevelBar(value=progress([t], target), pos_hint={"center_y": 0.5},
+                                         color=theme.named(HAND_COLORS[hand])))
+                line.add_widget(cell)
+            self.add_widget(line)
+
+    def _cell(self, key, on_choose, **kw):
+        self.cells[key] = PassageCell(lambda: on_choose(key), **kw)
+        return self.cells[key]
+
+    def show(self, choice):
+        for key, cell in self.cells.items():
+            cell.chosen = key == choice
 
 
 def ask_split(score_id, on_done):
@@ -334,12 +326,12 @@ def choose(title, choices):
 
 
 def learn(score_id):
-    """Ouvre les passages du morceau, après l'avoir découpé la première fois."""
+    """Montre les passages du morceau, après l'avoir découpé la première fois."""
     a = app()
     if Notebook(a.storage).piece(score_id):
-        a.open_notebook(score_id)
+        a.open_library(score_id)
     else:
-        ask_split(score_id, lambda: a.open_notebook(score_id))
+        ask_split(score_id, lambda: a.open_library(score_id))
 
 
 def play_piece(score_id):
@@ -391,111 +383,35 @@ def choose_use(title, find, composed=None):
     choose(title, choices)
 
 
-class NotebookScreen(ScrollScreen):
-    """Passages d'un morceau à travailler, main par main. L'engrenage affiche à la place les réglages du
-    morceau : tempo visé, découpage, retrait."""
+class PieceSettingsScreen(ScrollScreen):
+    """Réglages d'un morceau que l'on apprend : tempo visé, découpage, retrait."""
 
-    title = "Apprendre un morceau"
+    title = "Réglages du morceau"
 
     def __init__(self, **kw):
         super().__init__(**kw)
         self.score_id = None
         self.score = None
-        self.hand = None  # rubrique affichée ; None : celle à travailler maintenant
-        self.settings = False
-        self._tour = {}
-        self.gear = GearButton()
-        self.gear.bind(on_release=lambda *_: self._show_settings(True))
-        self.topbar.add_widget(self.gear)
+        self.set_footer(primary(tr("Terminé"), lambda: app().go_back(), height=dp(54), icon="check"))
 
     def open(self, score_id):
         self.score_id = score_id
-        self.hand = None
-        self.settings = False
         self.scroll.scroll_y = 1
 
     def on_pre_enter(self, *_):
         self.refresh()
 
     def refresh(self):
-        a = app()
-        c = self.content
-        c.clear_widgets()
-        self._tour = {}
+        self.content.clear_widgets()
         book = open_book()
         piece = book.piece(self.score_id)
         if piece is None:
-            c.add_widget(label(tr("Vous n'apprenez plus ce morceau."), color=theme.MUTED))
-            self.footer.clear_widgets()
-            self.footer.height = 0
+            self.content.add_widget(label(tr("Vous n'apprenez plus ce morceau."), color=theme.MUTED))
             return
-        self.score = a.load_score(self.score_id)
-        self.topbar.title = tr("Réglages du morceau") if self.settings else piece["title"]
-        self.gear.opacity = 0 if self.settings else 1
-        self.gear.disabled = self.settings
-        today = date.today()
-        if self.settings:
-            self._fill_settings(piece, book.passages(self.score_id), book)
-            return
-
-        if self.score is not None:  # la partition a pu être corrigée entre-temps
+        self.score = app().load_score(self.score_id)
+        if self.score is not None:  # découpage modifié ici, ou partition corrigée entre-temps
             book.set_hands(self.score_id, hand_measures(self.score))
-        hands = by_hand(book.tracks(self.score_id))
-        if self.hand not in hands:
-            best = next_track([t for rows in hands.values() for t in rows], today)
-            self.hand = best["hand"] if best else BOTH
-        tracks = hands.get(self.hand, [])
-        self._tour["settings"] = self.gear
-        if len(hands) > 1:
-            tabs = self._tour["hands"] = Segmented(options=[(h, HAND_SHORT[h]) for h in hands], value=self.hand,
-                             height=dp(46))
-            tabs.bind(value=self._set_hand)
-            c.add_widget(tabs)
-        # Chaque barre est sous l'onglet de sa main.
-        c.add_widget(progress_bars([t for rows in hands.values() for t in rows],
-                                   piece["target_bpm"], gap=dp(6)))
-        c.add_widget(section(tr("Passages"), "list"))
-        for t in tracks:
-            row = self._row(t, piece["target_bpm"], today)
-            if not t["silent"]:
-                self._tour.setdefault("passage", row)
-            c.add_widget(row)
-        chosen = next_track(tracks, today)
-        if chosen:
-            verb = tr("Continuer") if chosen["due"] else tr("Commencer")
-            self.set_footer(primary(labelled(verb, plain_passage_title(chosen, self.score)),
-                                    lambda: a.open_passage(chosen["id"], self.hand), height=dp(54),
-                                    shorten=True, icon="play"))
-            self._tour["go"] = self.footer.children[0]
-        elif tracks:
-            c.add_widget(label(tr("Cette main n'a rien à jouer."), color=theme.MUTED))
-            self.footer.clear_widgets()
-            self.footer.height = 0
-        else:
-            c.add_widget(label(tr("Aucun passage pour l'instant."), color=theme.MUTED))
-            self.set_footer(primary(tr("Ajouter un passage"), lambda: self._edit(None), height=dp(54),
-                                    icon="add"))
-
-    def tour_targets(self):
-        return self._tour
-
-    def _set_hand(self, _w, hand):
-        self.hand = hand
-        self.refresh()
-        self.scroll.scroll_y = 1
-
-    # ------------------------------------------------------------ réglages
-    def _show_settings(self, on):
-        self.settings = on
-        self.refresh()
-        self.scroll.scroll_y = 1
-
-    def ask_leave(self):
-        """Retour depuis les réglages : on revient aux passages."""
-        if not self.settings:
-            return False
-        self._show_settings(False)
-        return True
+        self._fill_settings(piece, book.passages(self.score_id), book)
 
     def _fill_settings(self, piece, passages, book):
         c = self.content
@@ -526,29 +442,6 @@ class NotebookScreen(ScrollScreen):
         c.add_widget(section(tr("Morceau"), "score"))
         c.add_widget(secondary(tr("Ne plus apprendre ce morceau"), self._remove, height=dp(46),
                                fg=theme.BAD, icon="delete"))
-        self.set_footer(primary(tr("Terminé"), lambda: self._show_settings(False), height=dp(54),
-                                icon="check"))
-
-    def _row(self, t, target, today):
-        """Ligne d'un passage : la toucher lance le travail."""
-        style = dict(orientation="horizontal", padding=(dp(14), dp(10)), spacing=dp(14))
-        title = label(passage_title(t, self.score), size="15sp", bold=True)
-        if t["silent"]:
-            card = Card(opacity=0.6, **style)
-            card.add_widget(text_column(title, label(tr("Rien à jouer pour cette main"), size="13sp",
-                                                     color=theme.MUTED)))
-            return card
-        card = TapCard(lambda: app().open_passage(t["id"], t["hand"]), **style)
-        card.add_widget(StatusDot(t["status"], (t["bpm"] or 0) / target))
-        status = STATUS_TITLES[t["status"]] + (f" · {t['bpm']} bpm" if t["bpm"] else "")
-        texts = [title, label(status, size="13sp", color=theme.MUTED)]
-        if t["due"]:
-            due = is_due(t, today)
-            texts.append(label(upper_first(practice.due_text(t["due"], today)), size="13sp",
-                               bold=due, color=theme.ACCENT if due else theme.MUTED))
-        card.add_widget(text_column(*texts))
-        card.add_widget(chevron())
-        return card
 
     def _edit(self, p):
         """Bornes et nom d'un passage (``None`` : nouveau passage)."""
@@ -611,7 +504,6 @@ class NotebookScreen(ScrollScreen):
     def _remove(self):
         def do():
             Notebook(app().storage).remove(self.score_id)
-            self.settings = False
             app().go_back()
         confirm(tr("Ne plus apprendre ce morceau ?"), tr("L'avancement sera effacé. La partition reste dans la "
                    "bibliothèque."), [(tr("Retirer"), do, True, "delete"), (tr("Annuler"), None, False)])
@@ -843,6 +735,11 @@ class PassageScreen(PracticeScreen):
             Animation(scroll_y=max(0.0, min(1.0, target)), d=0.3, t="out_quad").start(self.scroll)
 
     # -------------------------------------------------------------- écoute
+    def start_listening(self):
+        """« Écouter » touché avant d'arriver ici."""
+        if app().sm.current == self.name and self._listen is None and self._run is None:
+            self.toggle_listen()
+
     def toggle_listen(self):
         listening = self._listen is not None
         self.stop_run()
@@ -854,8 +751,7 @@ class PassageScreen(PracticeScreen):
         if not self._segments:
             return
         self.listen_button.text, self.listen_button.icon = tr("Arrêter"), "stop"
-        self._say((tr("Écoute") if self.passage["hand"] == BOTH else tr("Écoute des deux mains"))
-                  + f" · {self.player.audio_tempo} bpm", theme.ACCENT)
+        self._say(tr("Écoute") + f" · {self.player.audio_tempo} bpm", theme.ACCENT)
         self._follow_bounds = None
         self.player.seek(self._segments[0][0])
         self.player.play()
@@ -867,6 +763,9 @@ class PassageScreen(PracticeScreen):
         a = app()
         row = a.library.get(self.passage["score_id"])
         pedal = damper.is_on(row["pedal"], self.score)  # réglée sur l'écran « Écouter »
+        if self.passage["hand"] != BOTH:  # MuseScore joue toujours les deux mains
+            alone = excerpt(self.score, 0, self.score.measure_count - 1, self.passage["hand"])
+            return self._load_phone_player(build_timeline(alone, pedal), pedal)
         timeline = build_timeline(self.score, pedal)
         # MuseScore joue toujours la pédale écrite, et ne la devine jamais.
         versions = (a.library.audio_versions(row) if pedal == damper.is_written(self.score)
@@ -894,6 +793,8 @@ class PassageScreen(PracticeScreen):
         if version is None:
             self._say(tr("Partition introuvable."), theme.WARN)
             return False
+        if self.passage["hand"] != BOTH:  # son à part de celui des deux mains
+            version = (version[0], f"{version[1]}-{self.passage['hand']}")
         path = phone_renderer().find(score_id, version, tempo, pedal)
         if path is not None:
             self.player = phone_player(timeline, path, tempo)

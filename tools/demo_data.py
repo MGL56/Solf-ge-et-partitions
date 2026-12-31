@@ -168,8 +168,8 @@ def show(app, screen, arg):
     elif screen == "daily":
         app.open_daily(arg or "solfege")
         app.sm.get_screen("daily").refresh()  # peut-être déjà affichée, sur l'autre partie
-    elif screen == "notebook":
-        app.open_notebook(app.demo_scores[0])
+    elif screen == "piece_settings":
+        app.open_piece_settings(app.demo_scores[0])
     elif screen == "passage":
         app.open_passage(app.demo_passage, BOTH)
         return lambda: _played(app.sm.get_screen("passage"))

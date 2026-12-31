@@ -10,32 +10,35 @@ from datetime import date
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.window import Window
-from kivy.graphics import Color, Line
+from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp
+from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.label import Label
 from kivy.uix.widget import Widget
 
 from ...core import edition
 from ...core import library as lib
-from ...core.i18n import Table, labelled, tr, trn
+from ...core.i18n import Table, labelled, lower_first, tr, trn
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
 from ...core.page_reader import DOWNLOAD_MB
 from ...core.page_stack import PageStack
-from ...core.pieces import is_due, next_track, progress
+from ...core.pieces import HAND_TITLES, STATUS_TITLES, is_due, next_track, progress
+from ...core.practice import due_text
 from ...platform import files
 from .. import theme
 from ..pages_dialog import PagesDialog
 from ..server_dialog import open_server_settings
 from ..widgets import (
-    NAME_HINT, BusyBar, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
+    NAME_HINT, BusyBar, GearButton, LevelBar, ModeIcon, NameField, app,
     ask_text, confirm, primary, secondary,
 )
 from .base import ScrollScreen, label
 from .catalogue import LevelMark
 from .pieces import (
-    TapCard, ask_source, chevron, choose, learn, open_book, passage_lines, play_piece, print_score,
-    text_column,
+    WHOLE, ChoiceCard, PassageGrid, TapCard, ask_source, chevron, choose, learn, open_book,
+    passage_title, play_piece, print_score, text_column,
 )
 
 STATUS_TEXT = Table({
@@ -46,27 +49,22 @@ STATUS_TEXT = Table({
 
 
 class NameLine(BoxLayout):
-    """Nom d'une partition et crayon qui le rend modifiable sur place."""
+    """Nom d'une partition, modifiable sur place."""
 
-    def __init__(self, row, on_rename, pencil=True, **label_kw):
+    def __init__(self, row, **label_kw):
         super().__init__(size_hint_y=None, height=dp(24))
         self.row = row
         self.name = label(row["title"], size="16sp", bold=True, pos_hint={"center_y": 0.5},
                           **label_kw)
         self.name.bind(height=lambda _w, h: setattr(self, "height", max(dp(24), h)))
         self.add_widget(self.name)
-        self.pencil = PencilButton(color=theme.MUTED)
-        self.pencil.bind(on_release=lambda *_: on_rename(row))
-        if pencil:
-            self.add_widget(self.pencil)
 
     def edit(self, on_done):
         """Remplace le nom par un champ de saisie, que l'écran retire en refaisant la liste."""
         field = NameField(self.row["title"], on_done, pos_hint={"center_y": 0.5})
         self.remove_widget(self.name)
-        self.add_widget(field, index=len(self.children))
+        self.add_widget(field)
         self.height = field.height
-        self.pencil.active = True
         return field
 
 
@@ -89,19 +87,43 @@ class Arrow(Widget):
                  joint="round")
 
 
-class PieceCard(TapCard):
-    """Morceau de la liste. Repliée, la carte dit s'il est en cours ; dépliée, elle reçoit en plus
-    le détail et les boutons (``LibraryScreen._add_buttons``)."""
+class DotsButton(ButtonBehavior, Widget):
+    """Menu « ••• » d'une carte."""
 
-    def __init__(self, row, on_tap, on_rename, opened=False, level=None, detail="",
+    def __init__(self, **kw):
+        super().__init__(size_hint=(None, None), size=(dp(44), dp(44)),
+                         pos_hint={"center_y": 0.5}, **kw)
+        self.bind(pos=self._draw, size=self._draw, state=self._draw)
+
+    def _draw(self, *_):
+        cx, cy, r = self.center_x, self.center_y, dp(1.8)
+        self.canvas.clear()
+        with self.canvas:
+            if self.state == "down":
+                Color(*theme.with_alpha(theme.INK, 0.08))
+                Ellipse(pos=(cx - dp(18), cy - dp(18)), size=(dp(36), dp(36)))
+            Color(*theme.INK)
+            for dx in (-dp(6.5), 0, dp(6.5)):
+                Ellipse(pos=(cx + dx - r, cy - r), size=(2 * r, 2 * r))
+
+
+class PieceCard(TapCard):
+    """Morceau de la liste. Repliée, la carte dit s'il est en cours ; dépliée (``on_menu`` donné),
+    elle a un menu et reçoit le détail du morceau."""
+
+    def __init__(self, row, on_tap, opened=False, on_menu=None, level=None, detail="",
                  detail_color=None, state=(), **kw):
         super().__init__(on_tap, **kw)
-        self.line = NameLine(row, on_rename, pencil=opened)
+        self.line = NameLine(row)
         head = BoxLayout(size_hint_y=None, spacing=dp(8))
         head.bind(minimum_height=head.setter("height"))
         details = (LevelMark(level, detail=detail) if level else
                    label(detail, size="13sp", color=detail_color or theme.MUTED))
         head.add_widget(text_column(self.line, details, *state))
+        if on_menu:
+            self.menu = DotsButton()
+            self.menu.bind(on_release=lambda *_: on_menu())
+            head.add_widget(self.menu)
         # Une conversion en attente ou ratée n'a rien à déplier : elle ouvre une fenêtre.
         head.add_widget(Arrow(opened) if row["status"] == lib.READY else chevron())
         self.add_widget(head)
@@ -118,6 +140,50 @@ class FooterTile(TapCard):
                                     label(detail, size="13sp", color=theme.MUTED)))
 
 
+class LinkLabel(ButtonBehavior, Label):
+    """Texte touchable, aligné à gauche."""
+
+    def __init__(self, text, on_tap, **kw):
+        super().__init__(text=text, font_size="13sp", bold=True, color=theme.ACCENT, halign="left",
+                         valign="middle", **kw)
+        self.bind(size=self.setter("text_size"), on_release=lambda *_: on_tap())
+
+
+class ChoicePanel(BoxLayout):
+    """Bas de l'écran quand un morceau est déplié : ce qui est choisi, et ce que l'on peut en faire.
+    ``advice`` : retour à l'étape conseillée, ou ``None`` si c'est elle qui est choisie."""
+
+    def __init__(self, name, info, advised, advice, listen, action, **kw):
+        super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(6),
+                         padding=(dp(16), dp(8), dp(16), dp(12)), **kw)
+        self.bind(minimum_height=self.setter("height"), pos=self._draw, size=self._draw)
+        if advised or advice:
+            top = BoxLayout(size_hint_y=None, height=dp(30))
+            if advised:
+                top.add_widget(label(tr("Étape conseillée"), size="13sp", bold=True, color=theme.ACCENT,
+                                     height=dp(30)))
+            else:
+                top.add_widget(LinkLabel(tr("Revenir à l'étape conseillée") + " \u203A", advice))
+            self.add_widget(top)
+        self.add_widget(text_column(
+            label(name, size="16sp", bold=True, height=dp(22), shorten=True, shorten_from="right"),
+            label(info, size="13sp", color=theme.MUTED, height=dp(18), shorten=True,
+                  shorten_from="right")))
+        row = BoxLayout(size_hint_y=None, height=dp(50), spacing=dp(8))
+        row.add_widget(secondary(tr("Écouter"), listen, icon="sound", height=dp(50)))
+        text, icon, start = action
+        row.add_widget(primary(text, start, icon=icon, height=dp(50)))
+        self.add_widget(row)
+
+    def _draw(self, *_):
+        self.canvas.before.clear()
+        with self.canvas.before:
+            for color, up in ((theme.BORDER, dp(1)), (theme.CARD, 0)):
+                Color(*color)
+                RoundedRectangle(pos=self.pos, size=(self.width, self.height + up),
+                                 radius=[dp(18), dp(18), 0, 0])
+
+
 class LibraryScreen(ScrollScreen):
     """Morceaux de l'utilisateur, commencés ou non, et accès au catalogue."""
 
@@ -129,23 +195,33 @@ class LibraryScreen(ScrollScreen):
         self.gear.bind(on_release=lambda *_: self._settings())
         self.topbar.add_widget(self.gear)
         self.content.padding = (dp(16), dp(4), dp(16), dp(12))
-        # Toujours visibles, même avec beaucoup de partitions.
+        # Visibles même avec beaucoup de partitions, tant qu'aucun morceau n'est déplié.
         self.catalogue_link = FooterTile("score", tr("Catalogue"),
                                          trn("{n} morceau", "{n} morceaux",
                                              len(app().catalogue.pieces)),
                                          lambda: app().go("catalogue"))
         self.add_button = FooterTile("import", tr("Ajouter"), tr("Écrire, photo, PDF…"), self.import_score)
-        row = BoxLayout(size_hint_y=None, spacing=dp(8))
-        row.bind(minimum_height=row.setter("height"))
-        row.add_widget(self.catalogue_link)
-        row.add_widget(self.add_button)
-        self.footer.padding = (dp(16), dp(8), dp(16), dp(12))
-        self.footer.add_widget(row)
-        row.bind(height=lambda _w, h: setattr(self.footer, "height", h + dp(20)))
+        self.tiles = BoxLayout(size_hint_y=None, spacing=dp(8), padding=(dp(16), dp(8), dp(16), dp(12)))
+        self.tiles.bind(minimum_height=self.tiles.setter("height"))
+        self.tiles.add_widget(self.catalogue_link)
+        self.tiles.add_widget(self.add_button)
+        self.footer.padding = 0
+        self.footer.bind(minimum_height=self.footer.setter("height"))
+        self.footer.add_widget(self.tiles)
         self._tour = {}
         self._cards = {}
         self._field = None  # nom en cours de saisie
         self._opened = None  # morceau déplié
+        self._choice = None  # case choisie dans ce morceau ; None : l'étape conseillée
+        self._grid = None  # sa grille de passages
+        self._show_panel = None  # refait le panneau du bas pour la case choisie
+
+    def open(self, score_id):
+        """Déplie ce morceau à l'arrivée sur l'écran."""
+        self._opened, self._choice = score_id, None
+        if app().sm.current == self.name:
+            self.refresh()
+        Clock.schedule_once(lambda *_: self._place(score_id), 0)
 
     def on_pre_enter(self, *_):
         self.refresh()
@@ -161,6 +237,7 @@ class LibraryScreen(ScrollScreen):
         c = self.content
         c.clear_widgets()
         self._cards = {}
+        self._grid = self._show_panel = None
         self._tour = {"import": self.add_button, "catalogue": self.catalogue_link,
                       "settings": self.gear}
         today = date.today()
@@ -187,6 +264,18 @@ class LibraryScreen(ScrollScreen):
         for row in mine:
             if row["id"] not in learning:
                 self._add_card("first", self._score_card(row))
+        if self._opened not in self._cards:  # retiré ou supprimé entre-temps
+            self._opened = None
+        self._fill_footer()
+
+    def _fill_footer(self):
+        """Ce que l'on peut faire de la case choisie, ou les tuiles si rien n'est déplié."""
+        panel = self._show_panel() if self._show_panel else self.tiles
+        self.footer.clear_widgets()
+        self.footer.add_widget(panel)
+        if panel is not self.tiles:  # tuiles cachées : la visite ne les montre pas
+            self._tour.pop("import", None)
+            self._tour.pop("catalogue", None)
 
     def _add_card(self, step, card):
         self._cards[card.line.row["id"]] = card
@@ -203,27 +292,76 @@ class LibraryScreen(ScrollScreen):
         if due:
             text += " · " + tr("{n} à revoir", n=due)
         color = theme.GOOD if done else theme.ACCENT
-        # L'état a sa ligne et sa barre ; un morceau pas commencé n'en a pas.
-        state = (label(text, size="13sp", bold=True, color=color, height=dp(22)),
-                 LevelBar(value=share, color=color, height=dp(6)))
+        opened = self._opened == score_id
+        # L'état a sa ligne et sa barre ; un morceau pas commencé n'en a pas. Dépliée, la carte
+        # montre cette barre sur la ligne « Tout le morceau ».
+        state = [label(text, size="13sp", bold=True, color=color, height=dp(22))]
+        if not opened:
+            state.append(LevelBar(value=share, color=color, height=dp(6)))
         row = app().library.get(score_id) or {}
         measures = row.get("measures")
-        opened = self._opened == score_id
-        card = PieceCard({"id": score_id, "title": piece["title"], "status": lib.READY},
-                         lambda: self._toggle(score_id), self._rename, opened,
+        measures = trn("{n} mesure", "{n} mesures", measures) if measures else ""
+        entry = {"id": score_id, "title": piece["title"], "status": lib.READY}
+        card = PieceCard(entry, lambda: self._toggle(score_id), opened,
+                         (lambda: self._menu(entry, True)) if opened else None,
                          row.get("level") or self._provided_levels().get(score_id),
-                         trn("{n} mesure", "{n} mesures", measures) if measures else "", state=state)
+                         measures, state=state)
         if opened:
-            a = app()
-            now = next_track(tracks, today)
-            action = None
-            if now:
-                action = (tr("Continuer") if now["due"] else tr("Commencer"), "play",
-                          lambda: a.open_passage(now["id"], now["hand"]))
-            self._add_buttons(card, score_id, action, [
-                ("list", lambda: a.open_notebook(score_id))],
-                passage_lines(tracks, target, a.load_score(score_id), now, today))
+            score = app().load_score(score_id)
+            self._grid = PassageGrid(tracks, target, score, self._choose)
+            card.add_widget(self._grid)
+            self._show_panel = lambda: self._passage_panel(score_id, tracks, score, measures, today)
         return card
+
+    def _choose(self, choice):
+        self._choice = choice
+        self._fill_footer()
+
+    def _passage_panel(self, score_id, tracks, score, measures, today):
+        a = app()
+        best = next_track(tracks, today)
+        advised = (best["id"], best["hand"]) if best else None
+        if self._choice not in self._grid.cells:  # rien de choisi, ou passage supprimé
+            self._choice = None
+        choice = self._choice or advised or WHOLE
+        self._grid.show(choice)
+
+        def back():
+            self._choose(None)
+            self.scroll.scroll_to(self._grid.cells[advised], padding=dp(60))
+
+        advice = back if advised else None
+        if choice == WHOLE:
+            return self._whole_panel(score_id, measures, advice)
+        t = next(t for t in tracks if (t["id"], t["hand"]) == choice)
+        info = STATUS_TITLES[t["status"]] + (f" · {t['bpm']} bpm" if t["bpm"] else "")
+        if t["due"]:
+            info += " · " + due_text(t["due"], today)
+        name = passage_title(t, score) + " \u00b7 " + lower_first(HAND_TITLES[t["hand"]])
+        return ChoicePanel(name, info, choice == advised, advice,
+                           lambda: a.open_passage(*choice, listen=True),
+                           (tr("Travailler"), "play", lambda: a.open_passage(*choice)))
+
+    @staticmethod
+    def _whole_panel(score_id, measures, advice=None):
+        return ChoicePanel(tr("Tout le morceau"), measures, False, advice,
+                           lambda: app().open_score(score_id),
+                           (tr("Jouer"), "piano", lambda: play_piece(score_id)))
+
+    def _menu(self, row, learning):
+        """Ce qui concerne le morceau entier et sert moins souvent."""
+        a, score_id = app(), row["id"]
+        choices = [("write", tr("Renommer"), tr("Changer le nom du morceau"), lambda: self._rename(row)),
+                   ("print", tr("Imprimer"), tr("Sur papier, ou dans un fichier PDF"),
+                    lambda: print_score(score_id))]
+        if a.library.is_composed(score_id):
+            choices.append(("notes", tr("Continuer à écrire"), tr("Ajouter ou corriger des notes"),
+                            lambda: a.continue_composition(score_id)))
+        if learning:
+            choices.append(("options", tr("Réglages du morceau"),
+                            tr("Tempo visé, passages, ne plus l'apprendre"),
+                            lambda: a.open_piece_settings(score_id)))
+        choose(row["title"], choices)
 
     @staticmethod
     def _provided_levels():
@@ -236,7 +374,8 @@ class LibraryScreen(ScrollScreen):
         """Partition importée ou écrite, pas encore commencée."""
         status, score_id = row["status"], row["id"]
         if status == lib.READY:
-            parts = [trn("{n} mesure", "{n} mesures", row["measures"]) if row.get("measures") else tr("Prête")]
+            length = trn("{n} mesure", "{n} mesures", row["measures"]) if row.get("measures") else tr("Prête")
+            parts = [length]
             if app().library.is_composed(score_id):
                 parts.insert(0, tr("Écrite par vous"))
             if row.get("has_mscz"):
@@ -245,10 +384,14 @@ class LibraryScreen(ScrollScreen):
                 parts.append("audio")
             parts.append(lib.added_on(row))
             opened = self._opened == score_id
-            card = PieceCard(row, lambda: self._toggle(score_id), self._rename, opened,
+            card = PieceCard(row, lambda: self._toggle(score_id), opened,
+                             (lambda: self._menu(row, False)) if opened else None,
                              row["level"], " · ".join(parts))
             if opened:
-                self._add_buttons(card, score_id, (tr("Apprendre"), "lesson", lambda: learn(score_id)), [])
+                card.add_widget(ChoiceCard("lesson", tr("Apprendre"),
+                                           tr("Passage par passage, une main puis l'autre"),
+                                           lambda: learn(score_id)))
+                self._show_panel = lambda: self._whole_panel(score_id, length)
             return card
         color = theme.ACCENT
         if status == lib.FAILED:
@@ -259,67 +402,36 @@ class LibraryScreen(ScrollScreen):
                 text = row["progress"]  # étape en cours, annoncée par le serveur
             elif row.get("progress"):
                 text += f" ({row['progress']})"
-        card = PieceCard(row, lambda: self._open(row), self._rename, detail=text, detail_color=color)
+        card = PieceCard(row, lambda: self._open(row), detail=text, detail_color=color)
         if status in STATUS_TEXT:
             part = app().library.fractions.get(score_id)
             card.add_widget(BusyBar(height=dp(6)) if part is None
                             else LevelBar(value=part, height=dp(6)))
         return card
 
-    def _add_buttons(self, card, score_id, action, others, lines=None):
-        """Contenu d'une carte dépliée : une ligne de boutons, l'action principale avec son texte et
-        les autres en icônes, puis ``lines`` (détail des passages, parfois long). « Jouer » a aussi
-        son texte quand il y a la place."""
-        a = app()
-        icons = [("sound", lambda: a.open_score(score_id)), *others]
-        if a.library.is_composed(score_id):
-            icons.append(("notes", lambda: a.continue_composition(score_id)))
-        icons.append(("print", lambda: print_score(score_id)))
-        # Avec cinq icônes, il ne resterait pas la place d'écrire l'action principale.
-        named = len(icons) < 3 and bool(action)
-        if not named:
-            icons.insert(1, ("piano", lambda: play_piece(score_id)))
-        apart = len(icons) > 4
-        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-        for icon, start in icons:
-            row.add_widget(secondary("", start, icon=icon, height=dp(48), size_hint_x=None if action and not apart else 1,
-                                     width=dp(48)))
-        if action:
-            text, icon, start = action
-            button = primary(text, start, icon=icon, height=dp(48), font_size="14sp", shorten=True)
-            if apart:
-                card.add_widget(button)
-            else:
-                if named:
-                    row.add_widget(secondary(tr("Jouer"), lambda: play_piece(score_id), icon="piano",
-                                             height=dp(48), font_size="14sp", shorten=True))
-                row.add_widget(button)
-        card.add_widget(row)
-        if lines:
-            card.add_widget(lines)
-
     def _toggle(self, score_id):
         """Déplie une carte (une seule à la fois) ou la replie, sans qu'elle bouge à l'écran, sauf
         pour montrer ce qui vient de se déplier."""
         if self._field:
             return
-        scroll, c = self.scroll, self.content
         top = self._cards[score_id].to_window(0, self._cards[score_id].top)[1]
         self._opened = None if self._opened == score_id else score_id
+        self._choice = None
         self.refresh()
+        Clock.schedule_once(lambda *_: self._place(score_id, top), 0)
 
-        def place(*_):
-            card = self._cards.get(score_id)
-            hidden = c.height - scroll.height
-            if card is None or hidden <= 0:
-                scroll.scroll_y = 1
-                return
-            bottom, ceiling = scroll.to_window(0, scroll.y)[1], scroll.to_window(0, scroll.top)[1]
-            wanted = min(ceiling - dp(4), max(top, bottom + card.height + dp(8)))
-            above = c.top - card.top  # du haut de la liste au haut de la carte
-            scroll.scroll_y = 1 - max(0, min(hidden, above - (ceiling - wanted))) / hidden
-
-        Clock.schedule_once(place, 0)
+    def _place(self, score_id, top=0):
+        """Défile pour garder le haut de la carte à ``top``, ou plus haut s'il faut la montrer."""
+        scroll, c = self.scroll, self.content
+        card = self._cards.get(score_id)
+        hidden = c.height - scroll.height
+        if card is None or hidden <= 0:
+            scroll.scroll_y = 1
+            return
+        bottom, ceiling = scroll.to_window(0, scroll.y)[1], scroll.to_window(0, scroll.top)[1]
+        wanted = min(ceiling - dp(4), max(top, bottom + card.height + dp(8)))
+        above = c.top - card.top  # du haut de la liste au haut de la carte
+        scroll.scroll_y = 1 - max(0, min(hidden, above - (ceiling - wanted))) / hidden
 
     def _settings(self):
         if edition.play_store():  # pas de serveur à régler
