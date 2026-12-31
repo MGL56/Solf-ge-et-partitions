@@ -99,8 +99,8 @@ premières notes.
   deux octaves, mains séparées ou ensemble. Les doigtés usuels sont affichés sous la portée et
   sur le clavier, la note à jouer suit le métronome. Une gamme est proposée chaque jour.
 - **Morceaux** : une seule liste de cartes à déplier, les morceaux commencés en premier. Repliée, la
-  carte d'un morceau commencé porte la pastille « En cours », son avancement et le nombre de
-  révisions à faire ; les autres montrent leur niveau. Dépliée, elle détaille chaque passage avec
+  carte montre le niveau de difficulté (petite jauge grise) et, seulement si le morceau est
+  commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle détaille chaque passage avec
   une barre par main (gauche, droite, ensemble) : toucher un passage le lance, « Continuer »
   choisit celui à travailler. On y trouve aussi « Écouter », « Imprimer », « Passages » (réglages
   du morceau) et le crayon qui change le nom ; un morceau pas encore commencé propose
@@ -168,7 +168,7 @@ premières notes.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel. Les changements s'appliquent avec « Enregistrer ».
 - **Niveau** : chaque partition importée reçoit un niveau, de « Premiers pas » à « Avancé », avec une
-  pastille de couleur, la même que pour les morceaux livrés. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
+  petite jauge à quatre barres, la même que pour les morceaux livrés. Il est estimé d'après la densité des notes, l'étendue, la longueur, les
   altérations, les accords larges et l'armure.
 - **Partitions** : photos d'une partition imprimée (scanner de documents de Google :
   recadrage et perspective ; ou photos de la galerie), réunies en une seule partition de 20 pages au

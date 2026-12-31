@@ -32,7 +32,7 @@ from ..widgets import (
     ask_text, confirm, primary, secondary,
 )
 from .base import ScrollScreen, label
-from .catalogue import LevelTag, Tag
+from .catalogue import LevelMark
 from .pieces import (
     TapCard, ask_source, chevron, choose, learn, open_book, passage_lines, print_score, text_column,
 )
@@ -92,21 +92,15 @@ class PieceCard(TapCard):
     """Morceau de la liste. Repliée, la carte dit s'il est en cours ; dépliée, elle reçoit en plus
     le détail et les boutons (``LibraryScreen._add_buttons``)."""
 
-    def __init__(self, row, on_tap, on_rename, opened=False, tag=None, detail="",
-                 detail_color=None, **kw):
+    def __init__(self, row, on_tap, on_rename, opened=False, level=None, detail="",
+                 detail_color=None, state=(), **kw):
         super().__init__(on_tap, **kw)
         self.line = NameLine(row, on_rename, pencil=opened)
         head = BoxLayout(size_hint_y=None, spacing=dp(8))
         head.bind(minimum_height=head.setter("height"))
-        details = label(detail, size="13sp", color=detail_color or theme.MUTED)
-        if tag:
-            line = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
-            line.add_widget(tag)
-            details.pos_hint = {"center_y": 0.5}
-            line.add_widget(details)
-            details.bind(height=lambda _w, h: setattr(line, "height", max(dp(24), h)))
-            details = line
-        head.add_widget(text_column(self.line, details))
+        details = (LevelMark(level, detail=detail) if level else
+                   label(detail, size="13sp", color=detail_color or theme.MUTED))
+        head.add_widget(text_column(self.line, details, *state))
         # Une conversion en attente ou ratée n'a rien à déplier : elle ouvre une fenêtre.
         head.add_widget(Arrow(opened) if row["status"] == lib.READY else chevron())
         self.add_widget(head)
@@ -203,14 +197,21 @@ class LibraryScreen(ScrollScreen):
         score_id, target = piece["score_id"], piece["target_bpm"]
         share = progress(tracks, target)
         due = sum(1 for t in tracks if is_due(t, today))
-        detail = tr("{n} %", n=int(share * 100))
+        done = share >= 1
+        text = (tr("Au tempo") if done else tr("En cours")) + " · " + tr("{n} %", n=int(share * 100))
         if due:
-            detail += " · " + tr("{n} à revoir", n=due)
+            text += " · " + tr("{n} à revoir", n=due)
+        color = theme.GOOD if done else theme.ACCENT
+        # L'état a sa ligne et sa barre ; un morceau pas commencé n'en a pas.
+        state = (label(text, size="13sp", bold=True, color=color, height=dp(22)),
+                 LevelBar(value=share, color=color, height=dp(6)))
+        row = app().library.get(score_id) or {}
+        measures = row.get("measures")
         opened = self._opened == score_id
         card = PieceCard({"id": score_id, "title": piece["title"], "status": lib.READY},
                          lambda: self._toggle(score_id), self._rename, opened,
-                         Tag(tr("Au tempo"), "GOOD") if share >= 1 else Tag(tr("En cours"), "BLUE"),
-                         detail)
+                         row.get("level") or self._provided_levels().get(score_id),
+                         trn("{n} mesure", "{n} mesures", measures) if measures else "", state=state)
         if opened:
             a = app()
             now = next_track(tracks, today)
@@ -222,6 +223,13 @@ class LibraryScreen(ScrollScreen):
                 (tr("Passages"), "list", lambda: a.open_notebook(score_id))],
                 passage_lines(tracks, target, a.load_score(score_id), now, today))
         return card
+
+    @staticmethod
+    def _provided_levels():
+        """Niveau des morceaux du catalogue, par partition ouverte."""
+        a = app()
+        opened = a.catalogue.in_library(a.library)
+        return {opened[p["id"]]: p["level"] for p in a.catalogue.pieces if p["id"] in opened}
 
     def _score_card(self, row):
         """Partition importée ou écrite, pas encore commencée."""
@@ -237,7 +245,7 @@ class LibraryScreen(ScrollScreen):
             parts.append(lib.added_on(row))
             opened = self._opened == score_id
             card = PieceCard(row, lambda: self._toggle(score_id), self._rename, opened,
-                             LevelTag(row["level"]) if row["level"] else None, " · ".join(parts))
+                             row["level"], " · ".join(parts))
             if opened:
                 self._add_buttons(card, score_id, (tr("Apprendre"), "piano", lambda: learn(score_id)), [])
             return card

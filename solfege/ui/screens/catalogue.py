@@ -1,11 +1,12 @@
 """Catalogue : morceaux livrés avec l'appli, classés par niveau, et leurs sources."""
 from __future__ import annotations
 
-from kivy.graphics import Color, Ellipse, RoundedRectangle
+from kivy.graphics import Color, RoundedRectangle
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
+from kivy.uix.widget import Widget
 
 from ...core.catalogue import LEVELS
 from ...core.difficulty import NAMES
@@ -18,36 +19,28 @@ from .base import ScrollScreen, label, section
 from .pieces import choose_use, open_book
 
 
-LEVEL_COLORS = {1: "GREY", 2: "BLUE", 3: "OCHRE", 4: "PLUM"}  # noms du thème
+class LevelMark(BoxLayout):
+    """Niveau d'un morceau : petite jauge à quatre barres, puis son nom et ``detail``. Gris et sans
+    fond, pour ne pas passer pour l'avancement du morceau. ``title`` : en tête d'une rubrique."""
 
+    def __init__(self, level, text=None, detail="", title=False, **kw):
+        super().__init__(size_hint_y=None, height=dp(20), spacing=dp(8), **kw)
+        self.level = level
+        self.gauge = Widget(size_hint_x=None, width=dp(18))
+        self.gauge.bind(pos=self._draw, size=self._draw)
+        self.add_widget(self.gauge)
+        self.add_widget(label(" · ".join(filter(None, (text or NAMES[level], detail))), size="13sp",
+                              color=theme.INK if title else theme.MUTED, bold=title,
+                              height=dp(20), shorten=True, shorten_from="right"))
 
-class Tag(Label):
-    """Pastille : point de couleur et texte, sur un fond de même teinte. ``name`` : nom d'une
-    couleur du thème qui a sa version ``_SOFT``."""
-
-    def __init__(self, text, name, **kw):
-        self.ink, self.soft = theme.named(name), theme.named(f"{name}_SOFT")
-        super().__init__(text=text, color=self.ink, font_size="12sp", bold=True,
-                         size_hint=(None, None), height=dp(22), padding=(dp(20), 0, dp(9), 0),
-                         pos_hint={"center_y": 0.5}, **kw)
-        self.bind(texture_size=lambda w, s: setattr(w, "width", s[0]), pos=self._draw,
-                  size=self._draw)
-
-    def _draw(self, *_):
-        dot = dp(7)
-        self.canvas.before.clear()
-        with self.canvas.before:
-            Color(*self.soft)
-            RoundedRectangle(pos=self.pos, size=self.size, radius=[self.height / 2])
-            Color(*self.ink)
-            Ellipse(pos=(self.x + dp(8), self.center_y - dot / 2), size=(dot, dot))
-
-
-class LevelTag(Tag):
-    """Niveau d'un morceau."""
-
-    def __init__(self, level, text=None, **kw):
-        super().__init__(text or NAMES[level], LEVEL_COLORS[level], **kw)
+    def _draw(self, gauge, *_):
+        gauge.canvas.clear()
+        bottom = gauge.center_y - dp(6)
+        with gauge.canvas:
+            for k in range(len(NAMES)):
+                Color(*(theme.INK if k < self.level else theme.BORDER))
+                RoundedRectangle(pos=(gauge.x + dp(4.8) * k, bottom), size=(dp(3.4), dp(3 + 3 * k)),
+                                 radius=[dp(1)])
 
 
 class LinkCard(ButtonBehavior, Card):
@@ -95,7 +88,7 @@ class CatalogueScreen(ScrollScreen):
         opened = a.catalogue.in_library(a.library)
         for level, pieces in a.catalogue.by_level():
             head = BoxLayout(size_hint_y=None, height=dp(30))
-            head.add_widget(LevelTag(level, LEVELS[level]))
+            head.add_widget(LevelMark(level, LEVELS[level], title=True, pos_hint={"center_y": 0.5}))
             c.add_widget(head)
             for piece in pieces:
                 detail = (tr(piece["composer"]) + " · "
