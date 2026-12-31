@@ -16,14 +16,14 @@ from kivy.uix.widget import Widget
 
 from ...core import practice
 from ...core.audio_sync import parse_mpos
-from ...core.i18n import Table, labelled, lower_first, tr, trn, upper_first
+from ...core.i18n import N_, Table, labelled, lower_first, tr, trn, upper_first
 from ...core.listening import DEFAULT_DELAY, PlayJudge, match_window
 from ...core.pieces import (
     AT_TEMPO, BOTH, COUNT_IN, HAND_SHORT, HAND_TITLES, LEARNING, LEFT, NEW, RIGHT, START_RATIO, STATUS_TITLES,
     Notebook, PassageClock, excerpt, hand_measures, is_due, listen_segments, next_status, next_track,
     progress, timeline_place, written_tempo,
 )
-from ...core.playback import build_timeline
+from ...core.playback import build_timeline, measure_order
 from ...core.print_score import READY_TITLE, to_html
 from ...platform import printing
 from ...platform.note_input import MIC, MIDI, SCREEN
@@ -317,6 +317,12 @@ def learn(score_id):
         ask_split(score_id, lambda: a.open_notebook(score_id))
 
 
+def play_piece(score_id):
+    """Joue tout le morceau au piano, sans passages ni suivi d'apprentissage."""
+    if not app().open_piece(score_id):
+        confirm(tr("Partition illisible"), tr("Ce morceau ne peut pas être joué."), [("OK", None, True)])
+
+
 def print_score(score_id):
     """Imprime une partition de la bibliothèque, sous le nom qu'elle y porte."""
     a = app()
@@ -337,7 +343,7 @@ def print_score(score_id):
 
 
 def choose_use(title, find, composed=None):
-    """« Écouter », « Apprendre » ou « Imprimer ». ``find`` donne l'identifiant de la partition, ou ``None``
+    """« Écouter », « Jouer », « Apprendre » ou « Imprimer ». ``find`` donne l'identifiant de la partition, ou ``None``
     si elle ne peut pas être ouverte ; ``composed`` est celui d'une partition écrite dans l'appli."""
     def then(action):
         score_id = find()
@@ -347,7 +353,9 @@ def choose_use(title, find, composed=None):
     choices = [
         ("score", tr("Écouter"), tr("La partition défile et l'appli la joue"),
          lambda: then(app().open_score)),
-        ("piano", tr("Apprendre"), tr("Passage par passage, une main puis l'autre"),
+        ("piano", tr("Jouer"), tr("Tout le morceau, au piano, sans l'apprendre"),
+         lambda: then(play_piece)),
+        ("lesson", tr("Apprendre"), tr("Passage par passage, une main puis l'autre"),
          lambda: then(learn)),
     ]
     if composed is not None:
@@ -591,6 +599,8 @@ class PassageScreen(PracticeScreen):
     Pendant que la barre avance, le piano est écouté (micro ou MIDI) : chaque note passe en vert
     si elle est juste et en rythme, en rouge sinon."""
 
+    DONE = N_("Passage terminé : recommencez, ou touchez « J'ai terminé ».")
+
     def __init__(self, **kw):
         super().__init__(**kw)
         self.passage = None
@@ -609,6 +619,7 @@ class PassageScreen(PracticeScreen):
         box.bind(minimum_height=box.setter("height"))
         box.add_widget(self.hands)
         box.add_widget(self.info)
+        self.heading = box
         self.content.add_widget(box)
         self.content.add_widget(self.view)
         self.source = MIC  # entrée écoutée pendant que la barre avance
@@ -686,7 +697,7 @@ class PassageScreen(PracticeScreen):
         if a.note_input.source == SCREEN:
             self._say(message or tr("Entrée indisponible."), theme.WARN)
             return
-        self._judge = PlayJudge(self.view.score, self.clock.starts)
+        self._judge = PlayJudge(self.view.score, self.clock.starts, self.clock.order)
         self._delay = a.settings_get("play_delay", DEFAULT_DELAY)
         self._wanted = None
         self._start_bar()
@@ -764,7 +775,7 @@ class PassageScreen(PracticeScreen):
         source = app().note_input.source
         self.stop_run()
         if judge is None or not judge.notes:
-            self._say(tr("Passage terminé : recommencez, ou touchez « J'ai terminé »."), theme.GOOD)
+            self._say(tr(self.DONE), theme.GOOD)
         elif not judge.heard:
             self._say(tr("Aucune note entendue :") + " " + (
                 tr("rapprochez le téléphone du piano.") if source == MIC else
@@ -787,12 +798,16 @@ class PassageScreen(PracticeScreen):
         if bounds is None or bounds == self._follow_bounds:
             return
         self._follow_bounds = bounds
+        self._show_line(bounds)
+
+    def _show_line(self, bounds, always=False):
+        """``always`` : remonte la ligne en haut même si elle est déjà visible."""
         room = self.content.height - self.scroll.height
         if room <= 0:
             return
         bottom, top = (y - self.content.y for y in bounds)
         visible = room * self.scroll.scroll_y
-        if bottom < visible or top > visible + self.scroll.height:
+        if always or bottom < visible or top > visible + self.scroll.height:
             target = (top + dp(16) - self.scroll.height) / room
             Animation.cancel_all(self.scroll, "scroll_y")
             Animation(scroll_y=max(0.0, min(1.0, target)), d=0.3, t="out_quad").start(self.scroll)
@@ -928,3 +943,57 @@ class PassageScreen(PracticeScreen):
         card.add_widget(primary(tr("Enregistrer"), save, icon="save"))
         card.add_widget(secondary(tr("Continuer à travailler"), view.dismiss, icon="play"))
         view.open()
+
+
+class PieceScreen(PassageScreen):
+    """Tout le morceau joué au piano, reprises comprises : même barre et même écoute que pour un
+    passage, mais rien n'est noté dans un carnet. Seul le temps de piano compte."""
+
+    DONE = N_("Morceau terminé : recommencez, ou touchez « J'ai terminé ».")
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.tempo_row.remove_widget(self.listen_button)  # « Écouter » a son écran
+        # Le morceau défile : consignes et bilan restent visibles, au-dessus des commandes.
+        self.content.remove_widget(self.heading)
+        self.heading.remove_widget(self.hands)
+        self.heading.padding = (dp(16), dp(6), dp(16), 0)
+        root = self.footer.parent
+        root.add_widget(self.heading, index=root.children.index(self.footer) + 1)
+
+    def open(self, score_id):
+        """Renvoie faux si la partition est illisible ou vide."""
+        a = app()
+        score = a.load_score(score_id)
+        if score is None or not score.note_count:
+            return False
+        row = a.library.get(score_id)
+        self.passage = {"id": None, "score_id": score_id, "hand": BOTH}
+        self.score = score
+        self.written = written_tempo(score)
+        self.begin(row["title"])
+        self.view.per_line = row["per_line"] or 0
+        self.view.score = score
+        self.clock = PassageClock(score, measure_order(score))
+        self.tempo.value = row["tempo"] or self.written
+        self.view.set_marks({})
+        self.source = a.settings_get("piece_input", MIC)
+        self._show_info()
+        threading.Thread(target=a.prepare_sounds, args=([],), daemon=True).start()  # clics
+        return True
+
+    def _show_info(self):
+        self._say(tr("Tempo du morceau : {n} bpm", n=self.written))
+
+    def _start_bar(self):
+        # Gardé pour la prochaine fois, comme sur l'écran « Écouter ».
+        app().library.update(self.passage["score_id"], tempo=int(self.tempo.value))
+        super()._start_bar()
+
+    def _show_line(self, bounds, always=True):
+        """La ligne jouée monte en haut, pour lire d'avance la suivante."""
+        super()._show_line(bounds, always)
+
+    def ask_finish(self):
+        self.stop_run()
+        self.save(practice.PIECE, f"{self.topbar.title} · {lower_first(tr('Morceau entier'))}")

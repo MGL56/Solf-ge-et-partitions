@@ -6,6 +6,7 @@ import pytest
 from solfege.core import listening, pieces
 from solfege.core.listening import EARLY, GOOD, LATE, MISSED, PlayJudge
 from solfege.core.musicxml import load
+from solfege.core.playback import measure_order
 
 XML = """<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list>
 <part id="P1"><measure number="1"><attributes><divisions>2</divisions>
@@ -101,3 +102,27 @@ def test_whole_example_played_perfectly():
     j.advance(float(clock.total) + 5, 90)
     assert j.count(GOOD) == len(j.notes) and j.extra == 0
     assert listening.match_window(1.0) > listening.rhythm_tolerance(1.0)
+
+
+def test_whole_piece_with_repeats(tmp_path):
+    """Morceau joué en entier : les reprises sont dans l'horloge et dans les notes attendues."""
+    path = os.path.join(tmp_path, "r.musicxml")
+    repeat = '<barline location="right"><repeat direction="backward"/></barline>'
+    with open(path, "w") as f:
+        f.write(XML.format(note("C", 8) + repeat + '</measure><measure number="2">' + note("D", 8)))
+    score = load(path)
+    clock = pieces.PassageClock(score, measure_order(score))
+    assert clock.order == [0, 0, 1] and clock.total == 12
+    assert [clock.locate(q)[0] for q in (0, 5, 9)] == [0, 0, 1]
+    assert sum(accent for _q, accent in clock.clicks) == 3
+    j = PlayJudge(score, clock.starts, clock.order)
+    first, second = (n.id for n in score.notes())
+    assert [n.q for n in j.notes] == [0, 4, 8]
+    j.hear(0, 60, 60)
+    j.advance(3, 60)
+    assert j.marks() == {first: True}
+    j.advance(7, 60)  # reprise pas jouée : la même tête passe au rouge
+    assert j.marks() == {first: False}
+    j.hear(8, 62, 60)
+    assert j.marks() == {first: False, second: True}
+    assert results(j) == [GOOD, MISSED, GOOD]

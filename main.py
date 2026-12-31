@@ -63,7 +63,7 @@ from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.composer import Composition  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
-from solfege.ui.screens.pieces import NotebookScreen, PassageScreen  # noqa: E402
+from solfege.ui.screens.pieces import NotebookScreen, PassageScreen, PieceScreen  # noqa: E402
 from solfege.ui.screens.plan import PlanScreen  # noqa: E402
 from solfege.ui.screens.results import ResultsScreen  # noqa: E402
 from solfege.ui.screens.rhythm import RhythmScreen  # noqa: E402
@@ -78,7 +78,7 @@ from solfege.ui.tour import TourGuide  # noqa: E402
 from solfege.ui.widgets import confirm  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
-ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage"}
+ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage", "play"}
 
 
 class PianoNotesApp(App):
@@ -147,7 +147,7 @@ class PianoNotesApp(App):
                    JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
                    ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
                    NotebookScreen(name="notebook"),
-                   PassageScreen(name="passage"), DailyScreen(name="daily"),
+                   PassageScreen(name="passage"), PieceScreen(name="play"), DailyScreen(name="daily"),
                    InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
                    LessonScreen(name="lesson"), QuizScreen(name="quiz"))
         if first == "language":
@@ -462,6 +462,13 @@ class PianoNotesApp(App):
         if not self.sm.get_screen("passage").open(passage_id, hand, minutes, bpm):
             return False
         self.go("passage")
+        return True
+
+    def open_piece(self, score_id):
+        """Tout le morceau à jouer, sans l'apprendre."""
+        if not self.sm.get_screen("play").open(score_id):
+            return False
+        self.go("play")
         return True
 
     def open_daily(self, part):

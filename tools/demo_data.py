@@ -173,6 +173,9 @@ def show(app, screen, arg):
     elif screen == "passage":
         app.open_passage(app.demo_passage, BOTH)
         return lambda: _played(app.sm.get_screen("passage"))
+    elif screen == "play":  # morceau entier
+        app.open_piece(app.demo_scores[0])
+        return lambda: _played(app.sm.get_screen("play"))
     else:
         return False
 
@@ -200,7 +203,7 @@ def _answer(run, kind):
 
 def _played(screen):
     """Passage à moitié joué : notes justes en vert, une en rouge, barre au milieu."""
-    judge = PlayJudge(screen.view.score, screen.clock.starts)
+    judge = PlayJudge(screen.view.score, screen.clock.starts, screen.clock.order)
     q = float(screen.clock.starts[2]) + 1
     bpm = screen.tempo.value
     past = [n for n in judge.notes if n.q < q]

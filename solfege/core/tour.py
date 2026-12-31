@@ -98,9 +98,9 @@ TOURS = {
         Step("import", "Ajouter vos partitions",
              "Écrivez la vôtre note par note, choisissez un fichier (PDF, image, MusicXML) ou "
              "photographiez une partition imprimée, bien à plat et bien éclairée.", since=2),
-        Step("first", "Écouter ou apprendre",
-             "Touchez une partition pour la déplier : vous pouvez l'écouter, l'apprendre, "
-             "l'imprimer ou changer son nom. Son niveau est estimé d'après ses notes.", since=2),
+        Step("first", "Écouter, jouer ou apprendre",
+             "Touchez une partition pour la déplier : vous pouvez l'écouter, la jouer en entier au "
+             "piano, l'apprendre, l'imprimer ou changer son nom. Son niveau est estimé d'après ses notes.", since=2),
         Step("catalogue", "Des morceaux prêts à jouer",
              "Ils sont fournis avec l'appli et classés du plus facile au plus difficile."),
         Step("settings", "L'appli vous écoute",

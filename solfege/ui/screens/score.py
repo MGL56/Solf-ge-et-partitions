@@ -44,7 +44,7 @@ from ..widgets import (
 )
 from .base import fmt_clock
 from ..practice import modal
-from .pieces import learn, print_score
+from .pieces import learn, play_piece, print_score
 
 ALTERS = {-2: "bb", -1: "b", 0: "", 1: "#", 2: "##"}  # la police n'a pas les signes ♯ et ♭
 MAX_PER_LINE = 8
@@ -945,10 +945,12 @@ class ScoreScreen(Screen):
                                                  audio_mime), False, "sound"))
         actions.insert(0, (tr("S'entraîner à lire ses notes"), self._drill, True, "notes"))
         if self.score is not None:
-            actions.insert(1, (tr("Apprendre ce morceau"), lambda: learn(self.row["id"]), False,
+            actions.insert(1, (tr("Jouer ce morceau"), lambda: play_piece(self.row["id"]), False,
                                "piano"))
-            actions.insert(2, (tr("Imprimer"), lambda: print_score(self.row["id"]), False, "print"))
-            actions.insert(3, (tr("Faire une copie"), self._duplicate, False, "copy"))
+            actions.insert(2, (tr("Apprendre ce morceau"), lambda: learn(self.row["id"]), False,
+                               "lesson"))
+            actions.insert(3, (tr("Imprimer"), lambda: print_score(self.row["id"]), False, "print"))
+            actions.insert(4, (tr("Faire une copie"), self._duplicate, False, "copy"))
             if a.library.is_edited(self.row["id"]):
                 actions.append((tr("Revenir à la version d'origine"), self._restore, False, "history"))
         actions.append((tr("Renommer"), self._rename, False, "write"))

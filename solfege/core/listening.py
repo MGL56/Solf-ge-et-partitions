@@ -4,6 +4,7 @@ Les positions sont en noires depuis le début de l'extrait, comme ``PassageClock
 """
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from statistics import median
 from typing import Optional
@@ -35,15 +36,21 @@ class ExpectedNote:
 
 
 class PlayJudge:
-    def __init__(self, score: Score, starts: list):
-        """``starts`` : position du début de chaque mesure."""
+    def __init__(self, score: Score, starts: list, order: Optional[list[int]] = None):
+        """``starts`` : position du début de chaque mesure jouée ; ``order`` : ces mesures, si des
+        reprises changent l'ordre écrit (voir ``PassageClock``)."""
         self.notes: list[ExpectedNote] = []
         self.optional: list[tuple[float, int]] = []  # ornements, notes tenues depuis avant
         self.offsets: list[float] = []  # écarts (s) des notes reconnues, retard non déduit
         self.heard = self.extra = 0
-        by_key, tied = {}, {}
-        rows = sorted(((float(starts[n.measure] + n.onset), n) for n in score.notes()
-                       if not n.rest and n.midi is not None), key=lambda r: r[0])
+        self._judged = 0  # les notes d'avant ce rang ont toutes un résultat
+        by_key, tied, measures = {}, {}, {}
+        for n in score.notes():
+            if not n.rest and n.midi is not None:
+                measures.setdefault(n.measure, []).append(n)
+        played = range(len(starts)) if order is None else order
+        rows = sorted(((float(start + n.onset), n) for start, m in zip(starts, played)
+                       for n in measures.get(m, ())), key=lambda r: r[0])
         for q, n in rows:
             tie = (n.staff, n.midi)
             if n.grace:
@@ -64,6 +71,7 @@ class PlayJudge:
             note.ids.append(n.id)
             if n.tie_start:
                 tied[tie] = note
+        self._at = [n.q for n in self.notes]
 
     def hear(self, q: float, midi: int, bpm: float, delay: float = 0.0):
         """Note jouée à la position ``q`` ; ``delay`` (s) est déduit de son retard."""
@@ -90,18 +98,22 @@ class PlayJudge:
         """Les notes passées sans avoir été entendues sont manquées. ``lag`` (s) : temps que
         met une note jouée à être signalée."""
         limit = q - (match_window(60 / bpm) + lag) * bpm / 60
-        for n in self.notes:
-            if n.result is None and n.q < limit:
-                n.result = MISSED
+        while self._judged < len(self.notes) and self._at[self._judged] < limit:
+            note = self.notes[self._judged]
+            if note.result is None:
+                note.result = MISSED
+            self._judged += 1
 
     def wanted(self, q: float, bpm: float, lag: float = 0.0) -> list[int]:
         """Notes à guetter autour de la position ``q``."""
         window = match_window(60 / bpm)
         first, last = q - (window + lag) * bpm / 60, q + window * bpm / 60
-        return sorted({n.midi for n in self.notes if first <= n.q <= last})
+        near = self.notes[bisect_left(self._at, first):bisect_right(self._at, last)]
+        return sorted({n.midi for n in near})
 
     def marks(self) -> dict[int, bool]:
-        """Tête de note → juste ou non, pour les notes déjà jugées."""
+        """Tête de note → juste ou non, pour les notes déjà jugées. À une reprise, le dernier
+        passage l'emporte."""
         return {i: n.result == GOOD for n in self.notes if n.result for i in n.ids}
 
     def count(self, *results: str) -> int:
