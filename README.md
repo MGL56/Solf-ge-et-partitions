@@ -102,9 +102,9 @@ premières notes.
   carte montre le niveau de difficulté (petite jauge grise) et, seulement si le morceau est
   commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle détaille chaque passage avec
   une barre par main (gauche, droite, ensemble) : toucher un passage le lance, « Continuer »
-  choisit celui à travailler. Des icônes, sur la même ligne, servent à écouter, ouvrir
+  choisit celui à travailler. Des icônes, sur la même ligne, servent à écouter, jouer, ouvrir
   les passages (et les réglages du morceau) et imprimer ; le crayon change le nom. Un morceau pas
-  encore commencé propose « Apprendre ». En bas, le catalogue des morceaux fournis et « Ajouter ».
+  encore commencé propose « Jouer » et « Apprendre ». En bas, le catalogue des morceaux fournis et « Ajouter ».
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
 - **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre (obligatoire), une ou deux
   portées, mesure, tonalité et tempo, puis les notes au clavier, avec leur durée (de la ronde à
@@ -129,6 +129,9 @@ premières notes.
   Les gammes ne sont pas écoutées. À la fin, on indique
   soi-même « difficile », « réussi » ou « facile », ce qui fixe la date de révision. Le temps
   passé compte dans l'objectif du jour.
+- **Jouer un morceau** en entier, sans l'apprendre : ni passages ni avancement, le morceau reste
+  « pas commencé ». Même barre au tempo et même écoute du piano que pour un passage, reprises
+  comprises ; la ligne jouée monte en haut de l'écran. Le temps passé compte dans Progrès.
 - **Intervalles, accords, groupes** (lecture) : deux notes superposées dont on nomme
   l'intervalle (de la seconde à l'octave), accords de trois notes (tierces superposées) à
   jouer au clavier dans n'importe quel ordre, ou groupes de notes en mouvement mélodique

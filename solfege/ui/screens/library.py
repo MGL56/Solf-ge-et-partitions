@@ -34,7 +34,8 @@ from ..widgets import (
 from .base import ScrollScreen, label
 from .catalogue import LevelMark
 from .pieces import (
-    TapCard, ask_source, chevron, choose, learn, open_book, passage_lines, print_score, text_column,
+    TapCard, ask_source, chevron, choose, learn, open_book, passage_lines, play_piece, print_score,
+    text_column,
 )
 
 STATUS_TEXT = Table({
@@ -247,7 +248,7 @@ class LibraryScreen(ScrollScreen):
             card = PieceCard(row, lambda: self._toggle(score_id), self._rename, opened,
                              row["level"], " · ".join(parts))
             if opened:
-                self._add_buttons(card, score_id, (tr("Apprendre"), "piano", lambda: learn(score_id)), [])
+                self._add_buttons(card, score_id, (tr("Apprendre"), "lesson", lambda: learn(score_id)), [])
             return card
         color = theme.ACCENT
         if status == lib.FAILED:
@@ -267,20 +268,32 @@ class LibraryScreen(ScrollScreen):
 
     def _add_buttons(self, card, score_id, action, others, lines=None):
         """Contenu d'une carte dépliée : une ligne de boutons, l'action principale avec son texte et
-        les autres en icônes, puis ``lines`` (détail des passages, parfois long)."""
+        les autres en icônes, puis ``lines`` (détail des passages, parfois long). « Jouer » a aussi
+        son texte quand il y a la place."""
         a = app()
         icons = [("sound", lambda: a.open_score(score_id)), *others]
         if a.library.is_composed(score_id):
             icons.append(("notes", lambda: a.continue_composition(score_id)))
         icons.append(("print", lambda: print_score(score_id)))
+        # Avec cinq icônes, il ne resterait pas la place d'écrire l'action principale.
+        named = len(icons) < 3 and bool(action)
+        if not named:
+            icons.insert(1, ("piano", lambda: play_piece(score_id)))
+        apart = len(icons) > 4
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         for icon, start in icons:
-            row.add_widget(secondary("", start, icon=icon, height=dp(48), size_hint_x=None if action else 1,
+            row.add_widget(secondary("", start, icon=icon, height=dp(48), size_hint_x=None if action and not apart else 1,
                                      width=dp(48)))
         if action:
             text, icon, start = action
-            row.add_widget(primary(text, start, icon=icon, height=dp(48), font_size="14sp",
-                                   shorten=True))
+            button = primary(text, start, icon=icon, height=dp(48), font_size="14sp", shorten=True)
+            if apart:
+                card.add_widget(button)
+            else:
+                if named:
+                    row.add_widget(secondary(tr("Jouer"), lambda: play_piece(score_id), icon="piano",
+                                             height=dp(48), font_size="14sp", shorten=True))
+                row.add_widget(button)
         card.add_widget(row)
         if lines:
             card.add_widget(lines)
