@@ -93,8 +93,8 @@ TOURS = {
     ),
     "library": (
         Step("piece", "Reprendre un morceau",
-             "« En cours » signale les morceaux que vous apprenez. Touchez-en un pour voir chaque "
-             "passage, main par main, et continuer là où vous en étiez.", since=2),
+             "« En cours » signale les morceaux que vous apprenez. Touchez-en un pour voir ses "
+             "passages, puis choisissez la main à travailler : gauche, droite ou les deux ensemble.", since=2),
         Step("import", "Ajouter vos partitions",
              "Écrivez la vôtre note par note, choisissez un fichier (PDF, image, MusicXML) ou "
              "photographiez une partition imprimée, bien à plat et bien éclairée.", since=2),
