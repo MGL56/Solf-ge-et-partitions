@@ -920,10 +920,55 @@ class SeekBar(Widget):
         pass
 
 
+def draw_half_dot(cx, cy, d, side, fill, border):
+    """Moitié gauche (``side`` 0) ou droite (1) d'une pastille, avec un jour entre les deux."""
+    way = 1 if side else -1
+    start = 0 if side else 180
+    edge = dp(1.6)
+    cx += way * dp(1)
+    r = d / 2
+    Color(*border)
+    Ellipse(pos=(cx - r, cy - r), size=(d, d), angle_start=start, angle_end=start + 180)
+    # Remplissage en retrait du bord, y compris le long de la coupe
+    cx += way * edge
+    w, h = r - 2 * edge, r - edge
+    Color(*fill)
+    Ellipse(pos=(cx - w, cy - h), size=(2 * w, 2 * h), angle_start=start, angle_end=start + 180)
+
+
+class HalvesLegend(Widget):
+    """Légende des pastilles en deux moitiés : à gauche ``left``, à droite ``right``."""
+
+    def __init__(self, left, right, **kw):
+        kw.setdefault("size_hint_y", None)
+        kw.setdefault("height", dp(16))
+        super().__init__(**kw)
+        self.texts = (left, right)
+        self.bind(pos=self._draw, size=self._draw)
+
+    def _draw(self, *_):
+        from kivy.core.text import Label as CoreLabel
+        from kivy.graphics import Rectangle
+
+        d = dp(12)
+        self.canvas.clear()
+        with self.canvas:
+            for side, text in enumerate(self.texts):
+                draw_half_dot(self.center_x, self.center_y, d, side, theme.MUTED, theme.MUTED)
+                cl = CoreLabel(text=text, font_size=dp(12))
+                cl.refresh()
+                tex = cl.texture
+                x = self.center_x + (d / 2 + dp(6) if side else -d / 2 - dp(6) - tex.width)
+                Color(*theme.MUTED)
+                Rectangle(texture=tex, pos=(x, self.center_y - tex.height / 2), size=tex.size)
+
+
 class DotRow(Widget):
     """Rangée de pastilles (jours de la semaine, vies…)."""
 
-    dots = ListProperty([])  # [(couleur_remplissage, couleur_bord, libellé), …]
+    # [(couleur_remplissage, couleur_bord, libellé), …]. Pastille en deux moitiés : un couple de
+    # couleurs (gauche, droite) à la place de chacune des deux.
+    dots = ListProperty([])
     label_color = ColorProperty()
     dot_size = NumericProperty(dp(26))
 
@@ -947,10 +992,15 @@ class DotRow(Widget):
             for i, (fill, border, label) in enumerate(self.dots):
                 cx = self.x + slot * (i + 0.5)
                 cy = self.top - d / 2 - dp(2)
-                Color(*border)
-                Ellipse(pos=(cx - d / 2, cy - d / 2), size=(d, d))
-                Color(*fill)
-                Ellipse(pos=(cx - d / 2 + dp(2), cy - d / 2 + dp(2)), size=(d - dp(4), d - dp(4)))
+                if isinstance(fill[0], (tuple, list)):
+                    for side in (0, 1):
+                        draw_half_dot(cx, cy, d, side, fill[side], border[side])
+                else:
+                    Color(*border)
+                    Ellipse(pos=(cx - d / 2, cy - d / 2), size=(d, d))
+                    Color(*fill)
+                    Ellipse(pos=(cx - d / 2 + dp(2), cy - d / 2 + dp(2)),
+                            size=(d - dp(4), d - dp(4)))
                 if label:
                     cl = CoreLabel(text=label, font_size=dp(11))
                     cl.refresh()

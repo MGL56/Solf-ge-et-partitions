@@ -3,8 +3,8 @@ from datetime import date, datetime, timedelta
 
 from solfege.core.exercise import SessionSummary
 from solfege.core.planning import (
-    DONE, EXTRA, MISSED, PARTIAL, PENDING, REST, PracticePlan, compliance, merge_statuses,
-    solfege_minutes, week_statuses,
+    DONE, EXTRA, MISSED, PARTIAL, PENDING, REST, PracticePlan, compliance,
+    solfege_minutes, week_halves, week_statuses,
 )
 from solfege.core.practice import PIECE
 from solfege.core.storage import Storage
@@ -35,11 +35,23 @@ def test_piece_time_leaves_solfege_only_from_creation():
     assert solfege_minutes(total, pieces, "2026-12-15") == {"2026-12-14": 15, "2026-12-15": 10}
 
 
-def test_merged_statuses():
-    for a, b, both in ((DONE, REST, DONE), (REST, MISSED, MISSED), (DONE, PENDING, PENDING),
-                       (DONE, MISSED, PARTIAL), (MISSED, MISSED, MISSED), (EXTRA, DONE, DONE),
-                       (PARTIAL, PENDING, PARTIAL)):
-        assert merge_statuses(a, b) == merge_statuses(b, a) == both
+def test_week_halves_with_piece_plan():
+    """Chaque moitié suit son planning ; avant sa création, le temps n'est compté qu'une fois."""
+    pieces = PracticePlan(days=[True] * 7, goal_minutes=10, since="2026-12-15")
+    total = {"2026-12-14": 12, "2026-12-15": 20, "2026-12-16": 12}
+    played = {"2026-12-14": 12, "2026-12-15": 5, "2026-12-16": 12}
+    assert week_halves(_plan(), pieces, total, played, THURSDAY) == [
+        (REST, DONE), (DONE, PARTIAL), (MISSED, DONE), (PENDING, PENDING), (PENDING, PENDING),
+        (REST, PENDING), (REST, PENDING)]
+
+
+def test_week_halves_without_piece_plan():
+    """Objectif commun : l'état du jour va à ce qui a été travaillé, au solfège sinon."""
+    total = {"2026-12-14": 12, "2026-12-15": 12, "2026-12-16": 4}
+    played = {"2026-12-14": 12, "2026-12-15": 6}
+    assert week_halves(_plan(), PracticePlan(), total, played, THURSDAY) == [
+        (REST, DONE), (DONE, DONE), (PARTIAL, REST), (PENDING, REST), (PENDING, REST),
+        (REST, REST), (REST, REST)]
 
 
 def test_minutes_by_kind():

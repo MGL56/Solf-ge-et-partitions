@@ -97,21 +97,6 @@ def week_statuses(plan: PracticePlan, minutes: Mapping[str, float], today: date)
     return out
 
 
-def merge_statuses(solfege: str, pieces: str) -> str:
-    """État d'un jour, les deux plannings réunis. Une séance sur deux faite : ``PARTIAL``."""
-    if pieces == REST or solfege == pieces:
-        return solfege
-    if solfege == REST:
-        return pieces
-    if PARTIAL in (solfege, pieces):
-        return PARTIAL
-    if PENDING in (solfege, pieces):
-        return PENDING
-    if MISSED in (solfege, pieces):
-        return PARTIAL
-    return DONE
-
-
 def solfege_minutes(minutes: Mapping[str, float], pieces: Mapping[str, float],
                     since: str) -> dict[str, float]:
     """Minutes par jour qui comptent pour le solfège : le temps passé sur les morceaux en est
@@ -120,6 +105,28 @@ def solfege_minutes(minutes: Mapping[str, float], pieces: Mapping[str, float],
         return dict(minutes)
     out = {day: m - pieces.get(day, 0.0) if day >= since else m for day, m in minutes.items()}
     return {day: m for day, m in out.items() if m > 1e-6}
+
+
+def week_halves(plan: PracticePlan, piece_plan: PracticePlan, minutes: Mapping[str, float],
+                pieces: Mapping[str, float], today: date) -> list[tuple[str, str]]:
+    """États (solfège, piano) des sept jours de la semaine. ``minutes`` : tout le temps de
+    pratique, dont ``pieces`` sur les morceaux.
+
+    Sans planning des morceaux, ou avant sa création, les deux partagent l'objectif du solfège :
+    l'état du jour revient alors à ce qui a été travaillé."""
+    since = piece_plan.since
+    solfege = week_statuses(plan, solfege_minutes(minutes, pieces, since), today)
+    piano = week_statuses(piece_plan, pieces, today) if since else [REST] * 7
+    monday = today - timedelta(days=today.weekday())
+    out = []
+    for i, halves in enumerate(zip(solfege, piano)):
+        day = (monday + timedelta(days=i)).isoformat()
+        if not since or day < since:
+            played = pieces.get(day, 0.0)
+            read = minutes.get(day, 0.0) - played > 1e-6
+            halves = (solfege[i] if read or not played else REST, solfege[i] if played else REST)
+        out.append(halves)
+    return out
 
 
 def streak(plan: PracticePlan, minutes: Mapping[str, float], today: date) -> int:
