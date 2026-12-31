@@ -277,6 +277,39 @@ def test_engrave_real_world_shapes():
     assert s.parts[0].measures[1].length == 4  # mesure vide : longueur du chiffrage
 
 
+@pytest.mark.parametrize("step, rest_voice, stem", [
+    ("E", 5, "down"), ("D", 5, "down"), ("A", 5, "down"), ("E", 6, "up"), ("E", 5, "up")])
+def test_engrave_rest_clears_the_other_voice(step, rest_voice, stem):
+    """Main gauche de valse : un soupir et deux noires, sur une blanche pointée tenue."""
+    def note(what, duration, voice, type_, extra=""):
+        return (f"<note>{what}<duration>{duration}</duration><voice>{voice}</voice>"
+                f"<type>{type_}</type>{extra}</note>")
+
+    def pitch(name):
+        return f"<pitch><step>{name}</step><octave>3</octave></pitch>"
+
+    s = musicxml.parse(_wrap(f"""
+    <measure number="1"><attributes><divisions>1</divisions>
+      <time><beats>3</beats><beat-type>4</beat-type></time>
+      <clef><sign>F</sign><line>4</line></clef></attributes>
+      {note("<rest/>", 1, rest_voice, "quarter")}
+      {note(pitch("G"), 1, rest_voice, "quarter") * 2}
+      <backup><duration>3</duration></backup>
+      {note(pitch(step), 3, 11 - rest_voice, "half", f"<dot/><stem>{stem}</stem>")}
+    </measure>"""))
+    rest = next(n for n in s.notes() if n.rest)
+    held = next(n for n in s.notes() if n.type == "half")
+    page = engrave.engrave(s, 40)
+    system = page.systems[0]
+    (_, sign), (_, head) = page.heads[rest.id][0], page.heads[held.id][0]
+    over, under = (extent / 2 for extent in engrave.REST_EXTENT["quarter"])
+    reach = engrave.STEM_LEN if (stem == "up") == (rest_voice == 5) else 0.5
+    if rest_voice == 5:  # voix du haut : le soupir passe au-dessus, sans quitter la page
+        assert system.top < sign.y - over and sign.y + under < head.y - reach
+    else:
+        assert head.y + reach < sign.y - over and sign.y + under < system.bottom
+
+
 # ------------------------------------------------------------ bibliothèque
 class FakeClient:
     def __init__(self, states, fail=None):
