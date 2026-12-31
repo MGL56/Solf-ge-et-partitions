@@ -311,7 +311,8 @@ class IconButton(AppButton):
         cx = self.center_x + (left - right) / 2  # milieu du texte
         with self.canvas.after:
             if self.icon:  # 20 dp de large, séparée du texte par 8 dp
-                draw_mode_icon(self.icon, cx - half - dp(18), self.center_y, dp(22), self.fg)
+                draw_mode_icon(self.icon, cx - half - dp(18) if self.text else self.center_x,
+                               self.center_y, dp(22), self.fg)
             if self.checked:  # 18 dp de large, séparée du texte par 8 dp
                 # Sur un bouton de couleur, le vert se verrait mal : la coche prend la couleur
                 # du texte.
