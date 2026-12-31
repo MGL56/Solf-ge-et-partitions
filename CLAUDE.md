@@ -26,6 +26,10 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
   l'utilisateur de committer et pousser, sans le faire avant son accord. Un commit par ticket, message
   en français, avec seulement les fichiers du ticket (`git add fichier1 fichier2`, jamais `git add -A`).
   Si un fichier contient aussi les modifications d'une autre session, le signaler avant de committer.
+- **Fusion depuis la discussion** : l'utilisateur ne veut pas aller sur GitHub pour fusionner. Dès
+  qu'une pull request est prête (tests réussis, sans conflit), lui proposer de la fusionner dans le
+  fil, avec une carte de décision si l'outil existe, et la fusionner soi-même dès son accord. La
+  carte qui propose l'envoi a aussi un choix « Envoyer et fusionner ». Jamais de fusion sans accord.
 - **Idée de l'utilisateur** (« idée : ... », « note que... ») : `idea "..."`, sans la développer.
   Ne pas transformer une idée en ticket (`promote N`) sans qu'il le demande.
 - **Problème découvert hors sujet** : créer un ticket plutôt que de le corriger au passage.
