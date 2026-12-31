@@ -1,26 +1,38 @@
 ---
 titre: Compte à rebours 3-2-1 avant de jouer une partition
 type: evolution
-statut: a-faire
-session:
-fichiers: solfege/core/synth.py assets/sounds/countdown.wav tests/test_core.py
-maj: 2026-12-28 22:40
+statut: fait
+session: 067ce024-8fe8-5045-b1ca-14626a6617dc
+fichiers: solfege/core/pieces.py solfege/ui/screens/pieces.py solfege/ui/metronome.py solfege/ui/practice.py tests/test_practice.py README.md
+maj: 2026-12-31 16:11
 ---
 
 # 029 · Compte à rebours 3-2-1 avant de jouer une partition
 
-**À faire** · évolution · mis à jour le 2026-12-28 22:40
+**Fait** · évolution · mis à jour le 2026-12-31 16:11
 
 ## Description
 
 Remplacer « Décompte : 1…4 » par un vrai compte à rebours avant que la barre parte.
 
-- **Compte** : 3, 2, 1 au tempo choisi, quelle que soit la mesure
+- **Compte** : 3, 2, 1, une seconde par chiffre quel que soit le tempo (demandé le 31 décembre) ; seule la lecture rythmique garde son tempo
 - **Affichage** : en très gros, par-dessus la partition
 - **Son** : différent du clic du métronome qui suit
 - **Écrans** : passage d'un morceau (pieces.py) ; même décompte 1 à 4 dans les gammes (scales.py) et la lecture rythmique (rhythm.py)
 
 ## Journal
+
+### 2026-12-31 16:11 · Fait
+
+Le compte à rebours dure une seconde par chiffre, quel que soit le tempo du morceau.
+
+- **Fait** : « Jouer », passages et gammes ; la musique part ensuite au tempo choisi, sur le « Go ! ».
+- **Fait** : « Go ! » revu à l'écran dans les morceaux, les gammes et le rythme.
+- **Décision** : la lecture rythmique garde son tempo, car les frappes y sont jugées sur la pulsation.
+- **À savoir** : au micro, le métronome est muet ; plus rien n'y fait entendre le tempo avant de jouer.
+- **Tests** : 691 OK, 10 ignorés ; durées mesurées dans l'appli à 40 et 150 bpm.
+
+### 2026-12-31 16:10 · Pris (session 067ce024)
 
 ### 2026-12-28 22:40 · Note
 

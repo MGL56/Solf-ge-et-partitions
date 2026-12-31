@@ -3,6 +3,7 @@ import time
 
 from kivy.clock import Clock
 
+from ..core.pieces import COUNT_S
 from .widgets import app
 
 
@@ -12,7 +13,7 @@ class Metronome:
         self.bpm = 60
         self.beats = 4  # pulsations par mesure (la première est accentuée)
         self.division = 1  # notes par pulsation
-        self.count_in = 0  # pulsations de compte à rebours, avec leur propre son
+        self.count_in = 0  # chiffres du compte à rebours : une seconde chacun, avec leur propre son
         self._event = None
 
     @property
@@ -34,7 +35,8 @@ class Metronome:
         now = time.monotonic()
         if now < self._next:
             return
-        interval = 60.0 / self.bpm / self.division
+        counting = self._tick < self.count_in * self.division
+        interval = (COUNT_S if counting else 60.0 / self.bpm) / self.division
         self._next += interval
         if self._next < now:  # appli figée un moment : on repart d'ici, sans rafale de clics
             self._next = now + interval

@@ -300,10 +300,10 @@ def test_daily_passages_are_grouped_by_piece_and_hand():
 def test_passage_clock():
     score = load(EXAMPLE)
     clock = pieces.PassageClock(pieces.excerpt(score, 4, 7))
-    assert clock.count_in == 3 and clock.total == 16
-    assert [(float(q), a) for q, a in clock.clicks[:5]] == [
-        (-3, False), (-2, False), (-1, False), (0, True), (1, False)]
-    assert len(clock.clicks) == 19
+    assert clock.total == 16
+    assert [(float(q), a) for q, a in clock.clicks[:2]] == [
+        (0, True), (1, False)]
+    assert len(clock.clicks) == 16
     assert clock.locate(5.5) == (1, 1.5)
     assert pieces._beat((6, 8)) == Fraction(3, 2)
     assert pieces._beat((2, 2)) == 2 and pieces._beat((3, 8)) == Fraction(1, 2)

@@ -103,11 +103,12 @@ def _beat(time: Optional[tuple]) -> Fraction:
 
 
 COUNT_IN = 3  # compte à rebours : 3, 2, 1
+COUNT_S = 1.0  # secondes par chiffre, quel que soit le tempo
 
 
 class PassageClock:
-    """Positions d'une musique jouée une fois, comptées en noires depuis le début. Le compte à
-    rebours (3 pulsations) occupe les positions négatives.
+    """Positions d'une musique jouée une fois, comptées en noires depuis le début. Pendant le
+    compte à rebours, qui ne suit pas le tempo, la position est négative.
 
     ``order`` : mesures dans l'ordre où on les joue, reprises comprises (``measure_order``) ; par
     défaut, celui où elles sont écrites. ``starts`` suit cet ordre, ``lengths`` l'ordre écrit."""
@@ -124,9 +125,6 @@ class PassageClock:
         q = Fraction(0)
         for i in self.order:
             beat, length = beats[i], self.lengths[i]
-            if not self.starts:
-                self.count_in = COUNT_IN * beat
-                self.clicks += [(-k * beat, False) for k in range(COUNT_IN, 0, -1)]
             self.starts.append(q)
             k = 0
             while k * beat < length:
