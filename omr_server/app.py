@@ -212,6 +212,8 @@ def musescore_outputs(job: Path, number: int, score: Path, tempo: Optional[float
     """
     movement = {"index": number, "mxl": score.name, "mscz": None, "ogg": None, "mpos": None,
                 "tempo": None}
+    if shutil.which(MSCORE) is None:  # sur un Mac : l'appli fait le son elle-même
+        return movement
     source = score
     try:
         root = _read_musicxml(score)

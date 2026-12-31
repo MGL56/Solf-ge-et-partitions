@@ -14,23 +14,25 @@ Téléphone ──▶ omr (FastAPI) ├─ read_pages.py : photos ou PDF → .mx
                             └─ MuseScore 3   : .mxl → .mscz, .ogg, .mpos
 ```
 
-## Sur un Mac
+## Sur un Mac, sans Docker
 
-Il faut [Docker Desktop](https://www.docker.com/products/docker-desktop/), ouvert, avec au moins
-2 Go de mémoire (Settings > Resources). Un Mac M1 ou plus récent convient, sans émulation. Dans le
-dossier du dépôt :
+Il faut un Mac M1 ou plus récent, avec macOS 14 ou plus récent. Dans l'application Terminal :
 
 ```bash
-git pull
-bash omr_server/mac.sh
+curl -fsSL https://raw.githubusercontent.com/MGL56/Solf-ge-et-partitions/main/omr_server/mac.sh | bash
 ```
 
-La même commande installe et met à jour. Elle reprend le jeton du serveur déjà lancé sur le port 8000,
-ou en crée un et l'affiche. Le serveur redémarre avec Docker Desktop. Le Mac doit rester allumé, et
-le téléphone pouvoir le joindre : même Wi-Fi, ou réseau privé (Tailscale…). La liaison n'est pas
-chiffrée par le serveur : ne l'ouvrez pas sur Internet.
+La commande affiche l'adresse et le jeton à saisir dans l'appli. La même met le serveur à jour, avec le
+même jeton. Pour tout retirer, la terminer par `| bash -s -- retirer`.
 
-## Sur un VPS, en HTTPS
+- **Place** : environ 600 Mo, dans `~/.pianauta-serveur` (Python, paquets, lecteur de notes).
+- **Mémoire** : environ 60 Mo au repos, moins de 1 Go pendant une lecture, rendus à la fin.
+- Il se lance à l'ouverture de session. Le Mac doit être allumé, réveillé, et joignable par le
+  téléphone : même Wi-Fi, ou réseau privé (Tailscale…).
+- MuseScore n'est pas installé : l'appli fait le son sur le téléphone.
+- La liaison n'est pas chiffrée par le serveur : ne l'ouvrez pas sur Internet.
+
+## Sur un VPS, avec Docker, en HTTPS
 
 - Linux avec Docker et le plugin Compose, x86_64 ou ARM, 2 Go de RAM au minimum pour le serveur.
 - Environ 2 Go de disque pour l'image.

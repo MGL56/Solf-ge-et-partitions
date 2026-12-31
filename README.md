@@ -174,7 +174,7 @@ premières notes.
   recadrage et perspective ; ou photos de la galerie), réunies en une seule partition de 20 pages au
   plus, à ranger avant la lecture ; ou PDF, lus sur le téléphone
   par [homr](https://github.com/liebharc/homr), le même lecteur sert, en option,
-  sur un serveur (un Mac, par exemple) qui y ajoute le son de MuseScore. On obtient une partition
+  sur un serveur (un Mac, ou un VPS qui y ajoute le son de MuseScore). On obtient une partition
   MusicXML et en fichier MuseScore `.mscz`. Import direct de fichiers MusicXML
   (`.mxl`/`.musicxml`). La partition est regravée pour l'écran du téléphone (accords,
   plusieurs voix, deux portées, ligatures, liaisons, triolets, armures, changements de
@@ -316,7 +316,7 @@ android_src/                  ReminderReceiver.java (rappels), FileHelper.java (
                               NoteTracker.java (reconnaissance des notes au micro),
                               OnnxSession.java et PdfPages.java (lecture des photos et des PDF)
 solfege/vendor/homr/          homr 1.0.0, copié sans changement (AGPL-3.0 et permission pour les applis)
-omr_server/                   serveur de lecture des photos et PDF (Docker, sur un Mac ou un VPS)
+omr_server/                   serveur de lecture des photos et PDF (sur un Mac, ou un VPS avec Docker)
 p4a_hook.py                   receiver des rappels et règles de sauvegarde dans l'AndroidManifest
 recipes/                      recettes Kivy et OpenCV allégées pour python-for-android
 build_apk.sh                  compilation de l'APK
