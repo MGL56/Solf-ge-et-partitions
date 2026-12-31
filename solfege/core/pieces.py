@@ -106,18 +106,25 @@ COUNT_IN = 3  # compte à rebours : 3, 2, 1
 
 
 class PassageClock:
-    """Positions d'un extrait joué une fois, dans l'ordre où il est écrit, comptées en noires
-    depuis le début. Le compte à rebours (3 pulsations) occupe les positions négatives."""
+    """Positions d'une musique jouée une fois, comptées en noires depuis le début. Le compte à
+    rebours (3 pulsations) occupe les positions négatives.
 
-    def __init__(self, score: Score):
+    ``order`` : mesures dans l'ordre où on les joue, reprises comprises (``measure_order``) ; par
+    défaut, celui où elles sont écrites. ``starts`` suit cet ordre, ``lengths`` l'ordre écrit."""
+
+    def __init__(self, score: Score, order: Optional[list[int]] = None):
         measures = score.parts[0].measures if score.parts else []
         self.lengths = [score.measure_length(i) for i in range(score.measure_count)]
-        self.starts, self.clicks = [], []  # clicks : [(position, accent)]
-        q, time = Fraction(0), None
-        for i, length in enumerate(self.lengths):
+        self.order = list(range(len(self.lengths))) if order is None else order
+        beats, time = [], None
+        for i in range(len(self.lengths)):
             time = (measures[i].time if i < len(measures) else None) or time
-            beat = _beat(time)
-            if i == 0:
+            beats.append(_beat(time))
+        self.starts, self.clicks = [], []  # clicks : [(position, accent)]
+        q = Fraction(0)
+        for i in self.order:
+            beat, length = beats[i], self.lengths[i]
+            if not self.starts:
                 self.count_in = COUNT_IN * beat
                 self.clicks += [(-k * beat, False) for k in range(COUNT_IN, 0, -1)]
             self.starts.append(q)
@@ -131,7 +138,7 @@ class PassageClock:
     def locate(self, q: float) -> tuple[int, float]:
         """``(mesure, position dans la mesure)``."""
         i = max(0, bisect_right(self.starts, q) - 1)
-        return i, float(q - self.starts[i])
+        return self.order[i], float(q - self.starts[i])
 
 
 def listen_segments(timeline: Timeline, first: int, last: int) -> list[tuple[float, float]]:
