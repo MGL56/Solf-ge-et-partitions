@@ -231,6 +231,12 @@ def test_pages_make_one_score(job, tmp_path):
     assert (tmp_path / "jobs" / ("a" * 32) / "1.mxl").read_text() == "x"
 
 
+def test_score_without_musescore(job, monkeypatch):
+    monkeypatch.setattr(omr, "MSCORE", "/absent/mscore")
+    movement, = job("open('score.mxl', 'w').write('x')")
+    assert (movement["mxl"], movement["mscz"], movement["ogg"]) == ("1.mxl", None, None)
+
+
 @pytest.mark.parametrize("code, message", [
     ("open('error.txt', 'w').write('Aucune partition reconnue.'); sys.exit(1)", "Aucune partition"),
     ("os.kill(os.getpid(), 9)", "Mémoire insuffisante"),

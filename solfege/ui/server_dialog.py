@@ -75,8 +75,8 @@ def _server_panel(optional, refill, edit):
 
         threading.Thread(target=run, daemon=True).start()
 
-    text = (tr("Votre Mac lit vos photos et vos PDF à la place du téléphone, et peut fabriquer le "
-               "son. Il doit être allumé et joignable.") if optional else
+    text = (tr("Votre Mac lit vos photos et vos PDF à la place du téléphone. "
+               "Il doit être allumé et joignable.") if optional else
             tr("Lire une photo ou un PDF demande votre serveur. Sans lui, les fichiers MusicXML et "
                "les morceaux fournis marchent, avec le son du téléphone."))
     if edit:
