@@ -6,7 +6,7 @@ from datetime import date
 
 from kivy.animation import Animation
 from kivy.clock import Clock
-from kivy.graphics import Color, Ellipse, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -39,7 +39,7 @@ from .base import ScrollScreen, label, section
 STATUS_COLORS = {NEW: "BORDER", LEARNING: "ACCENT", AT_TEMPO: "GOOD"}  # noms du thème
 HAND_COLORS = {LEFT: "BLUE", RIGHT: "WARN", BOTH: "PLUM"}
 BAR_GAP = dp(10)  # entre les barres des mains
-PASSAGE_WIDTH = dp(76)  # colonne des mesures, dans un morceau déplié
+PASSAGE_WIDTH = dp(70)  # colonne des mesures, dans un morceau déplié
 SIZES = (4, 8, 16)
 LISTEN_TITLES = Table({MIC: "Micro", MIDI: "Clavier MIDI", SCREEN: "Sans écoute"})
 LISTEN_HELP = Table({
@@ -177,29 +177,42 @@ def progress_bars(tracks, target, gap=BAR_GAP):
     return line
 
 
-class PassageLine(ButtonBehavior, BoxLayout):
-    """Passage d'un morceau déplié : ses mesures, puis une barre par main. ``now`` : passage à
-    travailler maintenant, mis en valeur."""
+class PassageCell(ButtonBehavior, BoxLayout):
+    """Case touchable d'un passage : ses mesures (``framed`` faux), ou l'avancement d'une main dans
+    un cadre. ``now`` : ce que lance le bouton principal, mis en valeur."""
 
-    def __init__(self, text, cells, on_tap, now=False, **kw):
-        super().__init__(padding=(dp(8), 0), spacing=BAR_GAP, size_hint_y=None, height=dp(40), **kw)
+    def __init__(self, content, on_tap, framed=True, now=False, **kw):
+        super().__init__(padding=(dp(9), 0) if framed else 0, **kw)
+        self.framed = framed
         self.now = now
         self._on_tap = on_tap
-        self.add_widget(label(text, size="14sp", bold=now, height=dp(40), shorten=True,
-                              shorten_from="right", size_hint_x=None, width=PASSAGE_WIDTH))
-        for cell in cells:
-            self.add_widget(cell)
+        self.add_widget(content)
         self.bind(pos=self._draw, size=self._draw, state=self._draw)
 
     def _draw(self, *_):
         self.canvas.before.clear()
-        if self.now or self.state == "down":
-            with self.canvas.before:
+        box = (self.x, self.y + dp(3), self.width, self.height - dp(6))
+        with self.canvas.before:
+            if self.now or self.state == "down":
                 Color(*theme.ACCENT_SOFT)
-                RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9)])
+                RoundedRectangle(pos=box[:2], size=box[2:], radius=[dp(9)])
+            if self.framed:
+                Color(*(theme.ACCENT if self.now else theme.BORDER))
+                Line(rounded_rectangle=(*box, dp(9)), width=dp(0.8 if self.now else 0.5))
 
     def on_release(self):
         self._on_tap()
+
+
+class PassageLine(BoxLayout):
+    """Passage d'un morceau déplié : ses mesures, puis une case par main."""
+
+    def __init__(self, **kw):
+        super().__init__(spacing=dp(6), size_hint_y=None, height=dp(44), **kw)
+
+    def on_touch_down(self, touch):
+        # À côté des cases (main qui n'a rien à jouer), un appui ne replie pas la carte.
+        return super().on_touch_down(touch) or self.collide_point(*touch.pos)
 
 
 def passage_lines(tracks, target, score, now, today):
@@ -207,7 +220,7 @@ def passage_lines(tracks, target, score, now, today):
     col = BoxLayout(orientation="vertical", size_hint_y=None)
     col.bind(minimum_height=col.setter("height"))
     hands = list(by_hand(tracks))
-    head = BoxLayout(size_hint_y=None, height=dp(24), padding=(dp(8), 0), spacing=BAR_GAP)
+    head = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(6))
     head.add_widget(label(tr("Mesures"), size="12sp", color=theme.MUTED, height=dp(20),
                           size_hint_x=None, width=PASSAGE_WIDTH))
     for hand in hands:
@@ -221,15 +234,25 @@ def passage_lines(tracks, target, score, now, today):
         first, last = (measure_number(score, passage[k]) for k in ("first", "last"))
         text = passage["name"] or (first if first == last else
                                    tr("{first} à {last}", first=first, last=last))
-        cells = [LevelBar(value=progress([rows[h]], target), color=theme.named(HAND_COLORS[h]),
-                          pos_hint={"center_y": 0.5})
-                 if h in rows and not rows[h]["silent"] else Widget() for h in hands]
         chosen = next_track(list(rows.values()), today)
         if chosen is None:  # rien à jouer
             continue
-        col.add_widget(PassageLine(text, cells,
-                                   lambda t=chosen: app().open_passage(t["id"], t["hand"]),
-                                   now=bool(now) and now["id"] == chosen["id"]))
+
+        def start(t):
+            return lambda: app().open_passage(t["id"], t["hand"])
+
+        here = bool(now) and now["id"] == chosen["id"]
+        line = PassageLine()
+        line.add_widget(PassageCell(
+            label(text, size="14sp", bold=here, height=dp(44), shorten=True, shorten_from="right"),
+            start(chosen), framed=False, size_hint_x=None, width=PASSAGE_WIDTH))
+        for hand in hands:
+            t = rows.get(hand)
+            line.add_widget(Widget() if t is None or t["silent"] else PassageCell(
+                LevelBar(value=progress([t], target), color=theme.named(HAND_COLORS[hand]),
+                         pos_hint={"center_y": 0.5}),
+                start(t), now=here and now["hand"] == hand))
+        col.add_widget(line)
     return col
 
 

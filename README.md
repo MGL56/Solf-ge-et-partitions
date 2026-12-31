@@ -101,8 +101,9 @@ premières notes.
 - **Morceaux** : une seule liste de cartes à déplier, les morceaux commencés en premier. Repliée, la
   carte montre le niveau de difficulté (petite jauge grise) et, seulement si le morceau est
   commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle détaille chaque passage avec
-  une barre par main (gauche, droite, ensemble) : toucher un passage le lance, « Continuer »
-  choisit celui à travailler. Des icônes, sur la même ligne, servent à écouter, jouer, ouvrir
+  une case par main (gauche, droite, ensemble) : toucher une case travaille ce passage avec cette
+  main. « Continuer » lance l'étape conseillée, dont la case est mise en valeur ; toucher les mesures
+  lance l'étape conseillée de ce passage. Des icônes, sur la même ligne, servent à écouter, jouer, ouvrir
   les passages (et les réglages du morceau) et imprimer ; le crayon change le nom. Un morceau pas
   encore commencé propose « Jouer » et « Apprendre ». En bas, le catalogue des morceaux fournis et « Ajouter ».
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
