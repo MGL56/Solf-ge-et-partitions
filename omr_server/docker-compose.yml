@@ -1,12 +1,11 @@
-# Serveur de conversion PDF → partition, en HTTPS (Caddy obtient le certificat).
+# Serveur de lecture des partitions (photos, PDF), en HTTPS (Caddy obtient le certificat).
 #   cp .env.example .env   # puis renseigner OMR_DOMAIN et OMR_TOKEN
 #   docker compose up -d --build
 services:
   omr:
     build:
-      context: .
-      args:
-        JAVA_XMX: ${OMR_JAVA_XMX:-3g}
+      context: ..
+      dockerfile: omr_server/Dockerfile
     restart: unless-stopped
     environment:
       OMR_TOKEN: ${OMR_TOKEN:?Renseignez OMR_TOKEN dans .env}

@@ -1,9 +1,8 @@
 """Serveur de reconnaissance de partitions (OMR) : PDF ou photos → MusicXML + MuseScore.
 
-Une file de travaux traitée par Audiveris (reconnaissance) puis MuseScore 3
-(``.mscz``, audio ``.ogg`` et instants de début des mesures ``.mpos``). Des
-photos (JPEG/PNG, une par page) sont d'abord redressées et assemblées en PDF
-(voir ``photo.py``). Un MusicXML peut aussi être envoyé directement : seule
+Une file de travaux traitée par homr, le lecteur de l'appli (``read_pages.py``), puis
+MuseScore 3 (``.mscz``, audio ``.ogg`` et instants de début des mesures ``.mpos``).
+Un MusicXML peut aussi être envoyé directement : seule
 l'étape MuseScore a lieu. Les travaux sont gardés sur disque (``OMR_DATA``)
 et survivent à un redémarrage ; ils sont effacés après ``OMR_KEEP_HOURS``.
 
@@ -19,6 +18,7 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -38,7 +38,7 @@ TOKEN = os.environ.get("OMR_TOKEN", "")
 MAX_UPLOAD = int(os.environ.get("OMR_MAX_UPLOAD_MB", "100")) * 1024 * 1024
 TIMEOUT = int(os.environ.get("OMR_TIMEOUT_S", "1200"))
 KEEP_HOURS = float(os.environ.get("OMR_KEEP_HOURS", "48"))
-AUDIVERIS = os.environ.get("AUDIVERIS_BIN", "/opt/audiveris/bin/Audiveris")
+READER = [sys.executable, str(Path(__file__).resolve().parent / "read_pages.py")]
 MSCORE = os.environ.get("MSCORE_BIN", "mscore3")
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 FILE_NAME = re.compile(r"^(\d{1,3})\.(mxl|musicxml|mscz|ogg|mpos)$")
@@ -49,7 +49,7 @@ MEDIA_TYPES = {
     "ogg": "audio/ogg",
     "mpos": "application/xml",
 }
-LOADED_PAGE = re.compile(r"Loaded image #(\d+)")
+CURRENT_PAGE = re.compile(r"^Page (\d+)/(\d+)$", re.MULTILINE)
 MIN_TOKEN_LENGTH = 24
 # Tempo (noires/minute) des partitions qui n'en indiquent pas. MuseScore prendrait
 # 120 ; l'application utilise 90 : on aligne les deux.
@@ -97,75 +97,28 @@ def _run(cmd: list[str], log_path: Path, timeout: int, env: Optional[dict] = Non
             raise ConversionError("La reconnaissance a pris trop de temps") from exc
 
 
-def _movement_number(path: Path) -> int:
-    match = re.search(r"\.mvt(\d+)\.mxl$", path.name)
-    return int(match.group(1)) if match else 0
-
-
 def _photos(job: Path) -> list[Path]:
     return sorted(p for p in job.glob("photo*.*") if p.suffix in (".jpg", ".png"))
 
 
 def _set_step(job: Path, step: str):
-    """Étape en cours, affichée par l'application : prepare, recognize ou render."""
+    """Étape en cours, affichée par l'application : recognize ou render."""
     _write_status(job.name, step=step)
 
 
-def _current_page(job: Path) -> Optional[int]:
-    """Page qu'Audiveris est en train de lire, d'après son journal."""
+def _current_page(job: Path) -> tuple[Optional[int], Optional[int]]:
+    """Page en cours de lecture et nombre de pages, d'après le journal."""
     try:
-        found = LOADED_PAGE.findall((job / "log.txt").read_text(errors="replace"))
+        found = CURRENT_PAGE.findall((job / "log.txt").read_text(errors="replace"))
     except OSError:
-        return None
-    return int(found[-1]) if found else None
-
-
-def _shrink_pdf(job: Path) -> Path:
-    """PDF à donner à Audiveris : réduit si ses portées sont grandes (plus rapide).
-    En cas de problème, le PDF d'origine est utilisé tel quel."""
-    source, target, work = job / "input.pdf", job / "reduced.pdf", job / "pages"
-    work.mkdir(exist_ok=True)
-    try:
-        import photo
-        return target if photo.shrink_pdf(source, target, work) else source
-    except Exception:  # PDF protégé, inhabituel… : Audiveris saura peut-être le lire
-        log.exception("Réduction du PDF de %s impossible", job.name)
-        return source
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-
-
-def _page_count(pdf: Path) -> Optional[int]:
-    try:
-        import pypdfium2
-        with pypdfium2.PdfDocument(pdf) as document:
-            return len(document)
-    except Exception:
-        return None
+        found = []
+    return tuple(int(n) for n in found[-1]) if found else (None, None)
 
 
 def convert(job: Path) -> list[dict]:
-    """Photos (préparées puis comme un PDF), PDF (Audiveris puis MuseScore) ou
-    MusicXML (MuseScore seulement)."""
-    photos = _photos(job)
-    if photos:
-        _set_step(job, "prepare")
-        import photo  # OpenCV : chargé seulement quand il sert
-        work = job / "pages"
-        work.mkdir(exist_ok=True)
-        try:
-            photo.photos_to_pdf(photos, job / "input.pdf", work)
-        except photo.PhotoError as exc:
-            raise ConversionError(str(exc)) from exc
-        except Exception as exc:  # image corrompue, format inattendu…
-            log.exception("Préparation des photos de %s", job.name)
-            raise ConversionError("Photos illisibles") from exc
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
-        return audiveris_convert(job, "ces photos")
-    if (job / "input.pdf").exists():
-        _set_step(job, "prepare")
-        return audiveris_convert(job, pdf=_shrink_pdf(job))
+    """Photos ou PDF (homr puis MuseScore), ou MusicXML (MuseScore seulement)."""
+    if _photos(job) or (job / "input.pdf").exists():
+        return read_pages(job)
     source = next((p for p in (job / "input.mxl", job / "input.musicxml") if p.exists()), None)
     if source is None:
         raise ConversionError("Fichier à convertir introuvable")
@@ -288,31 +241,26 @@ def _job_tempo(job: Path) -> Optional[float]:
     return status.get("tempo")
 
 
-def audiveris_convert(job: Path, source: str = "ce PDF", pdf: Optional[Path] = None) -> list[dict]:
-    """Reconnaît ``pdf`` (``job/input.pdf`` par défaut) ; renvoie les mouvements produits."""
-    pdf = pdf or job / "input.pdf"
-    _write_status(job.name, step="recognize", pages=_page_count(pdf))
-    out = job / "audiveris"
-    out.mkdir(exist_ok=True)
-    code = _run([AUDIVERIS, "-batch", "-transcribe", "-export", "-output", str(out),
-                 "--", str(pdf)], job / "log.txt", TIMEOUT)
-    produced = sorted(out.rglob("*.mxl"), key=_movement_number)
-    if not produced:
-        if code != 0:
-            raise ConversionError(f"Audiveris n'a pas pu lire {source}")
-        raise ConversionError(f"Aucune partition reconnue dans {source}")
+def read_pages(job: Path) -> list[dict]:
+    """Lit les photos ou le PDF ; toutes les pages forment une seule partition."""
+    _set_step(job, "recognize")
+    code = _run([*READER, str(job)], job / "log.txt", TIMEOUT)
+    shutil.rmtree(job / "lecture", ignore_errors=True)
+    result, error = job / "score.mxl", job / "error.txt"
+    if error.exists():
+        raise ConversionError(error.read_text())
+    if code != 0 or not result.exists():
+        # Tué par le système (code négatif) : presque toujours un manque de mémoire.
+        raise ConversionError("Mémoire insuffisante sur le serveur : donnez-lui 2 Go ou plus"
+                              if code in (-9, 137) else "La lecture a échoué sur le serveur")
+    target = job / "1.mxl"
+    result.replace(target)
     _set_step(job, "render")
-    movements = []
-    for number, mxl in enumerate(produced, start=1):
-        target = job / f"{number}.mxl"
-        shutil.copyfile(mxl, target)
-        movements.append(musescore_outputs(job, number, target, _job_tempo(job)))
-    shutil.rmtree(out, ignore_errors=True)
-    return movements
+    return [musescore_outputs(job, 1, target, _job_tempo(job))]
 
 
 class Worker:
-    """File de travaux traitée un par un (Audiveris consomme beaucoup de mémoire)."""
+    """File de travaux traitée un par un (la lecture consomme beaucoup de mémoire)."""
 
     def __init__(self, convert: Callable[[Path], list[dict]]):
         self.convert = convert
@@ -465,7 +413,8 @@ def create_app(convert: Callable[[Path], list[dict]] = convert,
         default = "Photo de partition" if kinds[0] == "photo" else "partition"
         name = Path(file[0].filename or default).stem[:120] if kinds[0] != "photo" else default
         _write_status(job_id, id=job_id, status="queued", name=name, created_at=time.time(),
-                      tempo=tempo, kind=kinds[0], pages=len(kinds))
+                      tempo=tempo, kind=kinds[0],
+                      pages=len(kinds) if kinds[0] == "photo" else None)
         worker.submit(job_id)
         return {"id": job_id, "status": "queued"}
 
@@ -478,8 +427,8 @@ def create_app(convert: Callable[[Path], list[dict]] = convert,
         elif status.get("status") == "running":
             out["step"] = status.get("step")
             if out["step"] == "recognize":
-                out["pages"] = status.get("pages")
-                out["page"] = _current_page(_job_dir(job_id))
+                page, pages = _current_page(_job_dir(job_id))
+                out.update(page=page, pages=pages or status.get("pages"))
         return out
 
     @app.get("/v1/jobs/{job_id}/files/{name}", dependencies=[Depends(authorized)])
