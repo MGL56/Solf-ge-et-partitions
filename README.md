@@ -160,6 +160,7 @@ premières notes.
   - Dans chaque onglet, l'historique des dernières séances se déplie en touchant sa ligne.
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
+  Sur l'accueil, chaque pastille de la semaine montre le solfège à gauche et le piano à droite.
   Tout exercice compte, dans la séance du jour ou en dehors ; les leçons de théorie ne comptent pas.
   Un second planning, facultatif, concerne les morceaux : ses propres jours, heure, objectif et
   rappel. Les changements s'appliquent avec « Enregistrer ».

@@ -12,7 +12,7 @@ from kivy.uix.widget import Widget
 from ...core import daily, planning
 from ...core.exercise import READ, TIMED, ExerciseConfig
 from ...core.i18n import N_, tr, trn
-from ...core.levels import SOLFEGE, SUBJECT_TITLES
+from ...core.levels import PIANO, SOLFEGE, SUBJECT_TITLES
 from ...core.mastery import note_mastery, weak_group
 from ...core.notes import TREBLE, Note, note_range, staff_position
 from ...core.path import level_notes, track_for
@@ -20,7 +20,7 @@ from ...core.practice import PIECE
 from .. import theme
 from ..staff import NoteColumns, StaffItem, StaffView
 from ..widgets import (
-    MODE_ICONS, SUBJECT_ICONS, Card, DotRow, IconButton, LevelBar, ModeIcon, app,
+    MODE_ICONS, SUBJECT_ICONS, Card, DotRow, HalvesLegend, IconButton, LevelBar, ModeIcon, app,
     fit_words, primary,
 )
 from .daily import part_done, todays_session
@@ -53,6 +53,13 @@ def week_dots(statuses):
     style = _status_style()
     letters = planning.day_letters()
     return [(*style[s], letters[i]) for i, s in enumerate(statuses)]
+
+
+def week_half_dots(halves):
+    """Pastilles en deux moitiés : solfège à gauche, piano à droite."""
+    style = _status_style()
+    letters = planning.day_letters()
+    return [(*zip(style[left], style[right]), letters[i]) for i, (left, right) in enumerate(halves)]
 
 
 class NavTile(ButtonBehavior, Card):
@@ -169,6 +176,8 @@ class HomeScreen(Screen):
         self.piece_goal.add_widget(self.piece_bar)
         self.week = DotRow()
         goal_card.add_widget(self.week)
+        # Présente seulement quand les pastilles sont en deux moitiés.
+        self.week_legend = HalvesLegend(SUBJECT_TITLES[SOLFEGE], SUBJECT_TITLES[PIANO])
         # La séance du jour, en deux parties qui se lancent l'une sans l'autre.
         goal_card.add_widget(label(tr("Séance du jour"), size="14sp", bold=True))
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
@@ -347,13 +356,13 @@ class HomeScreen(Screen):
         self.goal_bar.value = done / goal if goal else 0
         self.goal_bar.color = theme.GOOD if done >= goal else theme.ACCENT
 
-        statuses = planning.week_statuses(plan, minutes, today)
+        worked = a.storage.minutes_by_day(PIECE)
+        halves = planning.week_halves(plan, a.piece_plan, a.storage.minutes_by_day(), worked, today)
         pieces = a.piece_plan
         card = self.goal_card
         if self.piece_goal.parent:
             card.remove_widget(self.piece_goal)
         if pieces.since:
-            worked = a.storage.minutes_by_day(PIECE)
             spent = worked.get(today.isoformat(), 0.0)
             self.goal_value.text = tr("Solfège : {progress}", progress=self.goal_value.text)
             if pieces.is_planned(today) or spent:
@@ -363,6 +372,10 @@ class HomeScreen(Screen):
                 self.piece_bar.color = (theme.GOOD if spent >= pieces.goal_minutes
                                         else theme.ACCENT)
                 card.add_widget(self.piece_goal, index=card.children.index(self.goal_bar))
-            statuses = [planning.merge_statuses(*pair) for pair in
-                        zip(statuses, planning.week_statuses(pieces, worked, today))]
-        self.week.dots = week_dots(statuses)
+        if self.week_legend.parent:
+            card.remove_widget(self.week_legend)
+        if pieces.since or any(piano != planning.REST for _, piano in halves):
+            self.week.dots = week_half_dots(halves)
+            card.add_widget(self.week_legend, index=card.children.index(self.week))
+        else:  # que du solfège : pastilles entières
+            self.week.dots = week_dots([solfege for solfege, _ in halves])
