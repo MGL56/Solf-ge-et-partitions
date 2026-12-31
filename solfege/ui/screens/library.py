@@ -1,5 +1,5 @@
-"""Rubrique « Morceaux » : morceaux en cours, et partitions de l'utilisateur (celles fournies avec
-l'appli sont dans catalogue.py). Import par un seul bouton (photo prise sur place, ou fichier PDF, photo ou MusicXML ; photos
+"""Rubrique « Morceaux » : une seule liste de cartes à déplier, les morceaux en cours puis les autres
+partitions de l'utilisateur (celles fournies avec l'appli sont dans catalogue.py). Import par un seul bouton (photo prise sur place, ou fichier PDF, photo ou MusicXML ; photos
 et PDF sont convertis sur le téléphone ou par un serveur), suivi des conversions, ouverture d'une partition."""
 from __future__ import annotations
 
@@ -8,34 +8,33 @@ import shutil
 from datetime import date
 
 from kivy.animation import Animation
+from kivy.clock import Clock
 from kivy.core.window import Window
+from kivy.graphics import Color, Line
 from kivy.metrics import dp
-from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.label import Label
+from kivy.uix.widget import Widget
 
 from ...core import edition
 from ...core import library as lib
-from ...core.i18n import Table, labelled, tr, trn, upper_first
+from ...core.i18n import Table, labelled, tr, trn
 from ...core.musicxml import ScoreError
 from ...core.omr_client import OmrError
 from ...core.page_reader import DOWNLOAD_MB
 from ...core.page_stack import PageStack
-from ...core.pieces import is_due
-from ...core.practice import due_text
+from ...core.pieces import is_due, next_track, progress
 from ...platform import files
 from .. import theme
 from ..pages_dialog import PagesDialog
 from ..server_dialog import open_server_settings
 from ..widgets import (
-    NAME_HINT, BusyBar, Card, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
-    ask_text, confirm, primary,
+    NAME_HINT, BusyBar, GearButton, LevelBar, ModeIcon, NameField, PencilButton, app,
+    ask_text, confirm, primary, secondary,
 )
-from .base import ScrollScreen, label, section
-from .catalogue import LevelTag
+from .base import ScrollScreen, label
+from .catalogue import LevelTag, Tag
 from .pieces import (
-    TapCard, ask_source, by_hand, chevron, choose, choose_use, hands_legend, open_book,
-    plain_passage_title, progress_bars, text_column,
+    TapCard, ask_source, chevron, choose, learn, open_book, passage_lines, print_score, text_column,
 )
 
 STATUS_TEXT = Table({
@@ -48,7 +47,7 @@ STATUS_TEXT = Table({
 class NameLine(BoxLayout):
     """Nom d'une partition et crayon qui le rend modifiable sur place."""
 
-    def __init__(self, row, on_rename, **label_kw):
+    def __init__(self, row, on_rename, pencil=True, **label_kw):
         super().__init__(size_hint_y=None, height=dp(24))
         self.row = row
         self.name = label(row["title"], size="16sp", bold=True, pos_hint={"center_y": 0.5},
@@ -57,7 +56,8 @@ class NameLine(BoxLayout):
         self.add_widget(self.name)
         self.pencil = PencilButton(color=theme.MUTED)
         self.pencil.bind(on_release=lambda *_: on_rename(row))
-        self.add_widget(self.pencil)
+        if pencil:
+            self.add_widget(self.pencil)
 
     def edit(self, on_done):
         """Remplace le nom par un champ de saisie, que l'écran retire en refaisant la liste."""
@@ -69,65 +69,47 @@ class NameLine(BoxLayout):
         return field
 
 
-class ScoreCard(ButtonBehavior, Card):
-    def __init__(self, row, on_open, on_rename, **kw):
-        super().__init__(**kw)
-        self.row = row
-        self.on_open = on_open
-        self.spacing = dp(4)
-        head = BoxLayout(size_hint_y=None)
+class Arrow(Widget):
+    """Flèche d'une carte : vers le bas repliée, vers le haut dépliée."""
+
+    def __init__(self, up, **kw):
+        super().__init__(size_hint=(None, None), size=(dp(20), dp(24)),
+                         pos_hint={"center_y": 0.5}, **kw)
+        self.up = up
+        self.bind(pos=self._draw, size=self._draw)
+
+    def _draw(self, *_):
+        x, y, w = self.center_x, self.center_y, dp(5)
+        h = dp(2.5) if self.up else -dp(2.5)
+        self.canvas.clear()
+        with self.canvas:
+            Color(*theme.MUTED)
+            Line(points=(x - w, y - h, x, y + h, x + w, y - h), width=dp(0.9), cap="round",
+                 joint="round")
+
+
+class PieceCard(TapCard):
+    """Morceau de la liste. Repliée, la carte dit s'il est en cours ; dépliée, elle reçoit en plus
+    le détail et les boutons (``LibraryScreen._add_buttons``)."""
+
+    def __init__(self, row, on_tap, on_rename, opened=False, tag=None, detail="",
+                 detail_color=None, **kw):
+        super().__init__(on_tap, **kw)
+        self.line = NameLine(row, on_rename, pencil=opened)
+        head = BoxLayout(size_hint_y=None, spacing=dp(8))
         head.bind(minimum_height=head.setter("height"))
-        self.line = NameLine(row, on_rename, height=dp(24), shorten=True, shorten_from="right")
-        head.add_widget(self.line)
-        head.add_widget(Label(text="\u203A", color=theme.FAINT, font_size="24sp",
-                              size_hint=(None, None), size=(dp(20), dp(24)),
-                              pos_hint={"center_y": 0.5}))
-        self.add_widget(head)
-        status = row["status"]
-        if status == lib.READY:
-            parts = [trn("{n} mesure", "{n} mesures", row["measures"]) if row.get("measures") else tr("Prête")]
-            if app().library.is_composed(row["id"]):
-                parts.insert(0, tr("Écrite par vous"))
-            if row.get("has_mscz"):
-                parts.append(tr("fichier .mscz"))
-            if row.get("has_audio"):
-                parts.append("audio")
-            parts.append(lib.added_on(row))
-            text, color = " · ".join(parts), theme.MUTED
-        elif status == lib.FAILED:
-            text, color = tr("Échec : {error}", error=row.get("error") or tr("erreur inconnue")), theme.BAD
-        else:
-            text = STATUS_TEXT.get(status, status)
-            if status == lib.CONVERTING and row.get("progress"):
-                text = row["progress"]  # étape en cours, annoncée par le serveur
-            elif row.get("progress"):
-                text += f" ({row['progress']})"
-            color = theme.ACCENT
-        details = label(text, size="13sp", color=color)
-        if status == lib.READY and row["level"]:
+        details = label(detail, size="13sp", color=detail_color or theme.MUTED)
+        if tag:
             line = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
-            line.add_widget(LevelTag(row["level"]))
+            line.add_widget(tag)
             details.pos_hint = {"center_y": 0.5}
             line.add_widget(details)
             details.bind(height=lambda _w, h: setattr(line, "height", max(dp(24), h)))
-            self.add_widget(line)
-        else:
-            self.add_widget(details)
-        if status in STATUS_TEXT:
-            part = app().library.fractions.get(row["id"])
-            self.add_widget(BusyBar(height=dp(6)) if part is None
-                            else LevelBar(value=part, height=dp(6)))
-
-    def on_press(self):
-        self.bg = theme.ACCENT_SOFT
-
-    def on_release(self):
-        self.bg = theme.CARD
-        self.on_open(self.row)
-
-    def on_touch_up(self, touch):
-        self.bg = theme.CARD
-        return super().on_touch_up(touch)
+            details = line
+        head.add_widget(text_column(self.line, details))
+        # Une conversion en attente ou ratée n'a rien à déplier : elle ouvre une fenêtre.
+        head.add_widget(Arrow(opened) if row["status"] == lib.READY else chevron())
+        self.add_widget(head)
 
 
 class FooterTile(TapCard):
@@ -142,7 +124,7 @@ class FooterTile(TapCard):
 
 
 class LibraryScreen(ScrollScreen):
-    """Morceaux : ceux que l'on apprend, les partitions importées, et l'accès au catalogue."""
+    """Morceaux de l'utilisateur, commencés ou non, et accès au catalogue."""
 
     title = "Morceaux"
 
@@ -168,6 +150,7 @@ class LibraryScreen(ScrollScreen):
         self._tour = {}
         self._cards = {}
         self._field = None  # nom en cours de saisie
+        self._opened = None  # morceau déplié
 
     def on_pre_enter(self, *_):
         self.refresh()
@@ -185,15 +168,10 @@ class LibraryScreen(ScrollScreen):
         self._cards = {}
         self._tour = {"import": self.add_button, "catalogue": self.catalogue_link,
                       "settings": self.gear}
+        today = date.today()
         book = open_book()
         pieces = book.pieces()
-        if pieces:
-            self._fill_current(book, pieces)
-
-        c.add_widget(section(tr("Mes partitions"), "score"))
         mine = a.library.split_scores()[0]
-        learning = {p["score_id"] for p in pieces}
-        rows = [r for r in mine if r["id"] not in learning]
         if not mine:
             c.add_widget(label(
                 tr("Aucune partition pour l'instant. Écrivez la vôtre, ou photographiez une partition "
@@ -204,59 +182,127 @@ class LibraryScreen(ScrollScreen):
                     tr("Cette conversion demande un serveur, à régler avec l'engrenage, en haut à "
                        "droite. Un fichier MusicXML s'importe et s'écoute sans serveur.")),
                 size="14sp", color=theme.MUTED))
-        elif not rows:
-            c.add_widget(label(tr("Toutes vos partitions sont en cours d'apprentissage."),
-                               size="14sp", color=theme.MUTED))
-        for row in rows:
-            card = ScoreCard(row, self._open, self._rename)
-            self._cards[row["id"]] = card
-            self._tour.setdefault("first", card)
-            c.add_widget(card)
-
-    def _fill_current(self, book, pieces):
-        """Morceaux commencés ; celui à travailler maintenant vient en premier."""
-        today = date.today()
+        # Les morceaux commencés d'abord, et parmi eux celui à travailler maintenant.
         chosen = book.next(today)
         if chosen:
-            pieces = sorted(pieces, key=lambda p: p["score_id"] != chosen["score_id"])
-        self.content.add_widget(section(tr("En cours"), "play"))
-        tracks = {p["score_id"]: book.tracks(p["score_id"]) for p in pieces}
-        if any(len(by_hand(rows)) > 1 for rows in tracks.values()):
-            self.content.add_widget(hands_legend())
+            pieces.sort(key=lambda p: p["score_id"] != chosen["score_id"])
         for piece in pieces:
-            now = chosen if chosen and chosen["score_id"] == piece["score_id"] else None
-            card = self._piece_card(piece, tracks[piece["score_id"]], now, today)
-            self._tour.setdefault("piece", card)
-            self.content.add_widget(card)
+            self._add_card("piece", self._piece_card(piece, book.tracks(piece["score_id"]), today))
+        learning = {p["score_id"] for p in pieces}
+        for row in mine:
+            if row["id"] not in learning:
+                self._add_card("first", self._score_card(row))
 
-    def _piece_card(self, piece, tracks, now, today):
-        """Avancement d'un morceau. ``now`` : passage à travailler, lancé par « Continuer »."""
-        a = app()
-        score_id = piece["score_id"]
-        card = TapCard(lambda: choose_use(piece["title"], lambda: score_id,
-                                          self._composed(score_id)))
-        card.line = NameLine({"id": score_id, "title": piece["title"]}, self._rename)
-        self._cards[score_id] = card
-        texts = [card.line]
+    def _add_card(self, step, card):
+        self._cards[card.line.row["id"]] = card
+        self._tour.setdefault(step, card)
+        self.content.add_widget(card)
+
+    def _piece_card(self, piece, tracks, today):
+        """Morceau que l'on apprend."""
+        score_id, target = piece["score_id"], piece["target_bpm"]
+        share = progress(tracks, target)
         due = sum(1 for t in tracks if is_due(t, today))
-        if now:
-            texts.append(label(upper_first(due_text(now["due"], today)), size="13sp",
-                               bold=True, color=theme.ACCENT))
-        elif due:
-            texts.append(label(tr("{n} à revoir", n=due), size="13sp", bold=True, color=theme.ACCENT))
-        head = BoxLayout(size_hint_y=None, spacing=dp(8))
-        head.bind(minimum_height=head.setter("height"))
-        head.add_widget(text_column(*texts))
-        head.add_widget(chevron())
-        card.add_widget(head)
-        card.add_widget(progress_bars(tracks, piece["target_bpm"]))
-        if now:
-            verb = tr("Continuer") if now["due"] else tr("Commencer")
-            card.add_widget(primary(
-                labelled(verb, plain_passage_title(now, a.load_score(score_id))),
-                lambda: a.open_passage(now["id"], now["hand"]), height=dp(48), shorten=True,
-                icon="play"))
+        detail = tr("{n} %", n=int(share * 100))
+        if due:
+            detail += " · " + tr("{n} à revoir", n=due)
+        opened = self._opened == score_id
+        card = PieceCard({"id": score_id, "title": piece["title"], "status": lib.READY},
+                         lambda: self._toggle(score_id), self._rename, opened,
+                         Tag(tr("Au tempo"), "GOOD") if share >= 1 else Tag(tr("En cours"), "BLUE"),
+                         detail)
+        if opened:
+            a = app()
+            now = next_track(tracks, today)
+            action = None
+            if now:
+                action = (tr("Continuer") if now["due"] else tr("Commencer"), "play",
+                          lambda: a.open_passage(now["id"], now["hand"]))
+            self._add_buttons(card, score_id, action, [
+                (tr("Passages"), "list", lambda: a.open_notebook(score_id))],
+                passage_lines(tracks, target, a.load_score(score_id), now, today))
         return card
+
+    def _score_card(self, row):
+        """Partition importée ou écrite, pas encore commencée."""
+        status, score_id = row["status"], row["id"]
+        if status == lib.READY:
+            parts = [trn("{n} mesure", "{n} mesures", row["measures"]) if row.get("measures") else tr("Prête")]
+            if app().library.is_composed(score_id):
+                parts.insert(0, tr("Écrite par vous"))
+            if row.get("has_mscz"):
+                parts.append(tr("fichier .mscz"))
+            if row.get("has_audio"):
+                parts.append("audio")
+            parts.append(lib.added_on(row))
+            opened = self._opened == score_id
+            card = PieceCard(row, lambda: self._toggle(score_id), self._rename, opened,
+                             LevelTag(row["level"]) if row["level"] else None, " · ".join(parts))
+            if opened:
+                self._add_buttons(card, score_id, (tr("Apprendre"), "piano", lambda: learn(score_id)), [])
+            return card
+        color = theme.ACCENT
+        if status == lib.FAILED:
+            text, color = tr("Échec : {error}", error=row.get("error") or tr("erreur inconnue")), theme.BAD
+        else:
+            text = STATUS_TEXT.get(status, status)
+            if status == lib.CONVERTING and row.get("progress"):
+                text = row["progress"]  # étape en cours, annoncée par le serveur
+            elif row.get("progress"):
+                text += f" ({row['progress']})"
+        card = PieceCard(row, lambda: self._open(row), self._rename, detail=text, detail_color=color)
+        if status in STATUS_TEXT:
+            part = app().library.fractions.get(score_id)
+            card.add_widget(BusyBar(height=dp(6)) if part is None
+                            else LevelBar(value=part, height=dp(6)))
+        return card
+
+    def _add_buttons(self, card, score_id, action, others, lines=None):
+        """Contenu d'une carte dépliée : « Écouter » et l'action principale, ``lines`` (détail des
+        passages, parfois long), puis les autres boutons."""
+        a = app()
+        style = dict(height=dp(48), font_size="14sp", shorten=True)
+        rows = [[secondary(tr("Écouter"), lambda: a.open_score(score_id), icon="score", **style)]]
+        if action:
+            text, icon, start = action
+            rows[0].append(primary(text, start, icon=icon, **style))
+        if a.library.is_composed(score_id):
+            others = [*others, (tr("Continuer à écrire"), "write",
+                                lambda: a.continue_composition(score_id))]
+        others = [*others, (tr("Imprimer"), "print", lambda: print_score(score_id))]
+        for k in range(0, len(others), 2):
+            rows.append([secondary(text, start, icon=icon, **style)
+                         for text, icon, start in others[k:k + 2]])
+        for k, buttons in enumerate(rows):
+            if k == 1 and lines:
+                card.add_widget(lines)
+            line = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+            for button in buttons:
+                line.add_widget(button)
+            card.add_widget(line)
+
+    def _toggle(self, score_id):
+        """Déplie une carte (une seule à la fois) ou la replie, sans qu'elle bouge à l'écran, sauf
+        pour montrer ce qui vient de se déplier."""
+        if self._field:
+            return
+        scroll, c = self.scroll, self.content
+        top = self._cards[score_id].to_window(0, self._cards[score_id].top)[1]
+        self._opened = None if self._opened == score_id else score_id
+        self.refresh()
+
+        def place(*_):
+            card = self._cards.get(score_id)
+            hidden = c.height - scroll.height
+            if card is None or hidden <= 0:
+                scroll.scroll_y = 1
+                return
+            bottom, ceiling = scroll.to_window(0, scroll.y)[1], scroll.to_window(0, scroll.top)[1]
+            wanted = min(ceiling - dp(4), max(top, bottom + card.height + dp(8)))
+            above = c.top - card.top  # du haut de la liste au haut de la carte
+            scroll.scroll_y = 1 - max(0, min(hidden, above - (ceiling - wanted))) / hidden
+
+        Clock.schedule_once(place, 0)
 
     def _settings(self):
         if edition.play_store():  # pas de serveur à régler
@@ -272,14 +318,9 @@ class LibraryScreen(ScrollScreen):
         return self._tour
 
     # ------------------------------------------------------------ actions
-    @staticmethod
-    def _composed(score_id):
-        return score_id if app().library.is_composed(score_id) else None
-
     def _open(self, row):
-        if row["status"] == lib.READY:
-            choose_use(row["title"], lambda: row["id"], self._composed(row["id"]))
-        elif row["status"] == lib.FAILED:
+        """Conversion ratée ou en attente."""
+        if row["status"] == lib.FAILED:
             confirm(row["title"], row.get("error") or tr("La conversion a échoué."), [
                 (tr("Réessayer"), lambda: self._retry(row), True, "again"),
                 (tr("Renommer"), lambda: self._rename(row), False, "write"),

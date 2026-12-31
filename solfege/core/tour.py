@@ -93,14 +93,14 @@ TOURS = {
     ),
     "library": (
         Step("piece", "Reprendre un morceau",
-             "« Continuer » lance le passage à travailler maintenant. Les barres montrent où vous "
-             "en êtes : une couleur par main, et une pour les deux ensemble.", since=2),
+             "« En cours » signale les morceaux que vous apprenez. Touchez-en un pour voir chaque "
+             "passage, main par main, et continuer là où vous en étiez.", since=2),
         Step("import", "Ajouter vos partitions",
              "Écrivez la vôtre note par note, choisissez un fichier (PDF, image, MusicXML) ou "
              "photographiez une partition imprimée, bien à plat et bien éclairée.", since=2),
         Step("first", "Écouter ou apprendre",
-             "Touchez une partition pour l'écouter, l'apprendre ou l'imprimer. Le crayon change son "
-             "nom. Son niveau est estimé d'après ses notes.", since=2),
+             "Touchez une partition pour la déplier : vous pouvez l'écouter, l'apprendre, "
+             "l'imprimer ou changer son nom. Son niveau est estimé d'après ses notes.", since=2),
         Step("catalogue", "Des morceaux prêts à jouer",
              "Ils sont fournis avec l'appli et classés du plus facile au plus difficile."),
         Step("settings", "L'appli vous écoute",
