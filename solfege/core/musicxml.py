@@ -4,8 +4,8 @@ Python pur (``xml.etree`` + ``zipfile``) : fonctionne sur Android sans
 dépendance. On garde ce qu'il faut pour graver et jouer une partition de
 piano : notes et accords, silences, voix, portées multiples, liaisons de
 prolongation et d'expression, ligatures, triolets, armures, chiffrages,
-changements de clé, tempo, nuances, soufflets, accents, reprises et cases
-(1re/2e fois).
+changements de clé, tempo, nuances, soufflets, accents, pédale, reprises et
+cases (1re/2e fois).
 
 Les durées et positions sont des ``Fraction`` en *noires* : aucun arrondi,
 même avec des triolets.
@@ -116,6 +116,7 @@ class Measure:
     tempos: list = field(default_factory=list)  # [(position, noires/minute)]
     dynamics: list = field(default_factory=list)  # [(position, portée, nuance)] : pp, ff, sfz…
     wedges: list = field(default_factory=list)  # [(position, portée, sens ou stop, numéro)]
+    pedals: list = field(default_factory=list)  # [(position, start, change ou stop)] : pédale forte
     repeat_forward: bool = False
     repeat_backward: bool = False
     repeat_times: int = 2
@@ -337,6 +338,7 @@ def _parse_part(part_el: ET.Element, part: Part, counter: list):
                 if tempo:
                     m.tempos.append((at, tempo))
                 _parse_dynamics(child, at, m)
+                _parse_pedal(child, at, m)
             elif tag == "sound":
                 if child.get("tempo"):
                     try:
@@ -384,6 +386,14 @@ def _parse_dynamics(direction: ET.Element, at: Fraction, m: Measure):
         for wedge in kind.findall("wedge"):
             if wedge.get("type") in ("crescendo", "diminuendo", "stop"):
                 m.wedges.append((at, staff, wedge.get("type"), wedge.get("number", "1")))
+
+
+def _parse_pedal(direction: ET.Element, at: Fraction, m: Measure):
+    marks = [p.get("type") for p in direction.findall("direction-type/pedal")]
+    sound = direction.find("sound")
+    if not marks and sound is not None:  # pédale jouée sans être dessinée
+        marks = [{"yes": "start", "no": "stop"}.get(sound.get("damper-pedal"))]
+    m.pedals += [(at, kind) for kind in marks if kind in ("start", "change", "stop")]
 
 
 def _direction_tempo(direction: ET.Element) -> Optional[float]:

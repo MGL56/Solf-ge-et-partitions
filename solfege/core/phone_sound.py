@@ -138,7 +138,7 @@ def _notes(timeline: Timeline, stretch: float) -> list[tuple[float, int, float, 
     loudest: dict = {}
     for event in timeline.events:
         key = (event.start, event.midi)
-        longest[key] = max(longest.get(key, 0.0), event.end - event.start)
+        longest[key] = max(longest.get(key, 0.0), (event.ring or event.end) - event.start)
         loudest[key] = max(loudest.get(key, 0.0), event.volume)
     return [(start * stretch, midi, length * stretch, loudest[start, midi])
             for (start, midi), length in sorted(longest.items())]
@@ -214,20 +214,22 @@ class PhoneSounds:
         self.folder = folder
         self.piano_folder = piano_folder
 
-    def path(self, score_id: int, version: tuple, tempo: int) -> str:
-        return os.path.join(self.folder, f"{score_id}-{version[1]}-{int(tempo)}-v{VERSION}.wav")
+    def path(self, score_id: int, version: tuple, tempo: int, pedal: bool = False) -> str:
+        name = f"{score_id}-{version[1]}-{int(tempo)}{'-ped' if pedal else ''}-v{VERSION}.wav"
+        return os.path.join(self.folder, name)
 
-    def find(self, score_id: int, version: tuple, tempo: int) -> Optional[str]:
-        path = self.path(score_id, version, tempo)
+    def find(self, score_id: int, version: tuple, tempo: int, pedal: bool = False) -> Optional[str]:
+        path = self.path(score_id, version, tempo, pedal)
         return path if os.path.exists(path) else None
 
     def make(self, score_id: int, version: tuple, tempo: int, timeline: Timeline,
-             should_stop: Callable[[], bool] = lambda: False) -> str:
+             should_stop: Callable[[], bool] = lambda: False, pedal: bool = False) -> str:
+        """``pedal`` : la chronologie a été construite avec la pédale."""
         os.makedirs(self.folder, exist_ok=True)
         for name in os.listdir(self.folder):
             if name.endswith(".tmp"):  # appli fermée pendant une fabrication
                 os.remove(os.path.join(self.folder, name))
-        path = self.path(score_id, version, tempo)
+        path = self.path(score_id, version, tempo, pedal)
         render(timeline, tempo, Piano(self.piano_folder), path, should_stop)
         self._prune(path)
         return path

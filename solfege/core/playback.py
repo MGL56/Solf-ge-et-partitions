@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Optional
 
+from . import pedal as damper
 from .dynamics import volumes
 from .musicxml import Score
 
@@ -71,6 +72,7 @@ class NoteEvent:
     occurrence: int  # rang de la mesure dans l'ordre de lecture
     end_q: Fraction = field(default=Fraction(0), repr=False)
     volume: float = 1.0  # nuances et accents ; 1 = son d'origine
+    ring: Optional[float] = None  # fin du son si la pédale le prolonge après ``end``
 
 
 @dataclass
@@ -154,7 +156,8 @@ class _TempoMap:
         return pt + float(q - pq) * 60.0 / bpm
 
 
-def build_timeline(score: Score) -> Timeline:
+def build_timeline(score: Score, pedal: bool = False) -> Timeline:
+    """``pedal`` : les notes résonnent avec la pédale, écrite ou devinée."""
     order = measure_order(score)
     lengths = [score.measure_length(i) for i in range(score.measure_count)]
     starts_q: list[Fraction] = []
@@ -211,6 +214,8 @@ def build_timeline(score: Score) -> Timeline:
                     by_key.pop(key, None)
     for event in timeline.events:
         event.end = tmap.seconds(event.end_q)
+    if pedal and order:
+        damper.hold(timeline.events, damper.spans(score, order, starts_q), tmap.seconds)
     timeline.events.sort(key=lambda e: (e.start, e.midi))
     timeline.slices = sorted(
         (Slice(time=tmap.seconds(starts_q[occ] + onset), occurrence=occ,

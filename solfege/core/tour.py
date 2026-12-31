@@ -17,7 +17,7 @@ HOME = "home"
 # 2 : séances Solfège et Piano, Morceaux, écriture, impression, mode sombre
 # 3 : réglages communs aux exercices
 # 4 : partition en plein écran
-VERSION = 5
+VERSION = 6
 
 
 @translated("title", "text")
@@ -114,9 +114,9 @@ TOURS = {
              "Moins de mesures par ligne : des notes plus grandes. Touchez le nombre pour revenir en "
              "automatique.", since=5),
         Step("player", "Écouter",
-             "Lancez la musique et avancez avec la barre. Ralentir le tempo aide à suivre. Les "
-             "quatre coins mettent la partition en plein écran, et les mêmes en font sortir.",
-             since=4),
+             "Ralentir le tempo aide à suivre. « Ped » fait résonner les notes, comme la pédale du "
+             "piano. Les quatre coins mettent la partition en plein écran, et les mêmes en font "
+             "sortir.", since=6),
         Step("edit", "Corriger une note",
              "Une photo peut être mal lue. Touchez le crayon, puis la note à changer."),
         Step("menu", "Aller plus loin",

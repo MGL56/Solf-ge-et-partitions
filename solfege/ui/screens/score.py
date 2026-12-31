@@ -26,6 +26,7 @@ from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 
 from ...core import library as lib
+from ...core import pedal as damper
 from ...core.audio_sync import parse_mpos
 from ...core.exercise import COUNT, ExerciseConfig
 from ...core.i18n import tr, trn
@@ -60,14 +61,15 @@ def _icon_button(text, size, on_release):
 class IconButton(AppButton):
     """Bouton dessiné. ``icon`` : ``play``, ``pause``, ``stop`` ou ``restart`` (lecteur audio),
     ``undo``, ``up`` ou ``down`` (note et flèche), ou un signe de la police de gravure :
-    altération, figure de note ou silence (``SIGNS``)."""
+    altération, figure de note, silence ou pédale (``SIGNS``)."""
 
     icon = StringProperty("")
 
     # signe SMuFL, décalage vertical (en corps) pour centrer le dessin
     SIGNS = {"flat": ("\ue260", -0.13), "natural": ("\ue261", 0), "sharp": ("\ue262", 0),
              "whole": ("\ue1d2", 0), "half": ("\ue1d3", -0.33), "quarter": ("\ue1d5", -0.33),
-             "eighth": ("\ue1d7", -0.33), "16th": ("\ue1d9", -0.33), "rest": ("\ue4e5", 0)}
+             "eighth": ("\ue1d7", -0.33), "16th": ("\ue1d9", -0.33), "rest": ("\ue4e5", 0),
+             "pedal": ("\ue650", -0.25)}
     NOTEHEAD = "\ue0a4"
 
     def __init__(self, icon, on_release, **kw):
@@ -94,7 +96,7 @@ class IconButton(AppButton):
             Color(*self.fg)
             if self.icon in self.SIGNS:
                 char, shift = self.SIGNS[self.icon]
-                px = dp(34)
+                px = dp(26) if self.icon == "pedal" else dp(34)
                 self._glyph(char, cx, cy + shift * px, px)
                 return
             h = dp(9)
@@ -224,6 +226,10 @@ class ScoreScreen(Screen):
                              fmt=lambda v: tr("Tempo {n}", n=int(v)))
         self.tempo.bind(value=self._on_tempo)
         self.controls.add_widget(self.tempo)
+        self.pedal = False  # la pédale est-elle appliquée à ce morceau ?
+        self.pedal_button = IconButton("pedal", self._toggle_pedal, size_hint=(None, None),
+                                       size=(dp(52), dp(52)), radius=dp(26))
+        self.controls.add_widget(self.pedal_button)
         # Version repliée
         self.compact = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(4))
         self.compact_play = IconButton("play", self._toggle, size_hint=(None, None),
@@ -488,7 +494,7 @@ class ScoreScreen(Screen):
         except (ScoreError, OSError) as exc:
             self._show_message(tr("Partition illisible : {exc}", exc=exc))
             return
-        self.timeline = build_timeline(self.score)
+        self._set_pedal(damper.is_on(self.row["pedal"], self.score))
         self.view.per_line = self.row["per_line"] or 0
         self.view.score = self.score
         self.scroll.scroll_y = 1
@@ -590,11 +596,11 @@ class ScoreScreen(Screen):
         l'appareil ; fait rendre la version exacte par le serveur, s'il est utilisé."""
         a = app()
         wanted = int(self.tempo.value)
-        versions = a.library.audio_versions(self.row)
+        versions = self._server_versions()
         current = getattr(self.player, "version", None)
         if versions:
             chosen = self._nearest_version(versions, wanted)
-            if self.player and self.player.playing and self.player.can_stretch:
+            if self._keeps_playing():
                 self._swap_on_pause = chosen != current
             elif self.player is None or chosen != current:
                 ogg, mpos = versions[chosen]
@@ -606,7 +612,7 @@ class ScoreScreen(Screen):
                     player.release()
                     self._no_sound(tr("Audio illisible sur cet appareil."))
                     return
-                player.version = chosen
+                player.version, player.pedal = chosen, self.pedal
                 player.audio_tempo = round(self.timeline.base_tempo * player.tempo_ratio)
                 self._swap_player(player)
             self._apply_tempo()
@@ -614,7 +620,7 @@ class ScoreScreen(Screen):
         else:
             exact = False
             self._use_phone_sound(wanted)
-            if not a.uses_server():
+            if not a.uses_server() or not self._server_fits():
                 return
         stretched = bool(self.player and self.player.can_stretch)
         if exact or (stretched and not a.uses_server()):
@@ -633,30 +639,65 @@ class ScoreScreen(Screen):
                            else tr("Tempo {n} appliqué. Un son plus fidèle se prépare…", n=wanted)
                            if stretched else tr("Le son au tempo {n} se prépare…", n=wanted))
 
+    def _server_fits(self) -> bool:
+        """MuseScore joue toujours la pédale écrite, et ne la devine jamais."""
+        return self.pedal == damper.is_written(self.score)
+
+    def _server_versions(self) -> dict:
+        return app().library.audio_versions(self.row) if self._server_fits() else {}
+
+    def _keeps_playing(self) -> bool:
+        """Le son en cours suffit jusqu'à la pause : seul le tempo diffère, et il est étiré."""
+        p = self.player
+        return bool(p and p.playing and p.can_stretch and p.pedal == self.pedal)
+
+    def _set_pedal(self, on):
+        self.pedal = on
+        self.timeline = build_timeline(self.score, on)
+        self.pedal_button.bg = theme.ACCENT if on else theme.CARD
+        self.pedal_button.fg = theme.ON_ACCENT if on else theme.INK
+
+    def _toggle_pedal(self):
+        """Avec ou sans pédale, pour ce morceau : entendu dès que le son est prêt."""
+        if self.player is None:
+            return
+        self._set_pedal(not self.pedal)
+        self.row["pedal"] = int(self.pedal)
+        app().library.update(self.row["id"], pedal=self.row["pedal"])
+        self._swap_on_pause = False
+        self._use_musescore()
+        self._show_message(
+            tr("Sans pédale.") if not self.pedal
+            else tr("Avec la pédale écrite sur la partition.") if damper.is_written(self.score)
+            else tr("Pédale devinée d'après les accords : la partition n'en indique pas."))
+        if self._message_event is None:
+            self._message_event = Clock.schedule_once(lambda *_: self._show_message(""), 4)
+
     def _use_phone_sound(self, wanted):
         """Joue le son fabriqué sur l'appareil à ce tempo ; le fabrique s'il manque."""
-        score_id, key = self.row["id"], ("phone", wanted)
+        score_id, key = self.row["id"], ("phone", wanted, self.pedal)
         version = app().library.version(score_id)
         if version is None:
             self._no_sound(tr("Partition introuvable."))
             return
-        path = phone_renderer().find(score_id, version, wanted)
+        path = phone_renderer().find(score_id, version, wanted, self.pedal)
         if path is None:
             if self.player is None:
                 self._no_sound(tr("Le son se prépare…"))
             phone_renderer().request(score_id, version, wanted, self.timeline,
-                                     lambda done: self._phone_ready(score_id, version, done))
-        elif self.player and self.player.playing and self.player.can_stretch:
+                                     lambda done: self._phone_ready(score_id, version, done),
+                                     self.pedal)
+        elif self._keeps_playing():
             self._swap_on_pause = self.player.version != key
         elif self.player is None or self.player.version != key:
             player = phone_player(self.timeline, path, wanted)
             if player is None:
                 self._phone_failed()
                 return
-            player.version = key
+            player.version, player.pedal = key, self.pedal
             self._show_controls(True)
             self._swap_player(player)
-            if not app().audio_rendering(score_id):
+            if not app().audio_rendering(score_id) and self._message_event is None:
                 self._show_message("")
         self._apply_tempo()
 
@@ -664,7 +705,7 @@ class ScoreScreen(Screen):
         a = app()
         if self.row is None or self.row["id"] != score_id or self.editor is not None \
                 or a.library.version(score_id) != version \
-                or a.library.audio_versions(self.row):
+                or self._server_versions():
             return  # autre partition, correction en cours, ou son MuseScore arrivé avant
         if path is None:
             self._phone_failed()

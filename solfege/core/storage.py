@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS scores (
     audio_tempo INTEGER,
     origin TEXT,
     level INTEGER,
-    per_line INTEGER
+    per_line INTEGER,
+    pedal INTEGER
 );
 CREATE TABLE IF NOT EXISTS scale_log (
     id INTEGER PRIMARY KEY,
@@ -152,7 +153,8 @@ class Storage:
         for name, decl in (("has_audio", "INTEGER NOT NULL DEFAULT 0"), ("audio_status", "TEXT"),
                            ("audio_job", "TEXT"), ("audio_error", "TEXT"),
                            ("audio_tempo", "INTEGER"), ("origin", "TEXT"),
-                           ("level", "INTEGER"), ("per_line", "INTEGER")):
+                           ("level", "INTEGER"), ("per_line", "INTEGER"),
+                           ("pedal", "INTEGER")):
             if name not in columns:  # bases créées avant l'audio MuseScore, puis avant ``origin``, ``level``…
                 with self.db:
                     self.db.execute(f"ALTER TABLE scores ADD COLUMN {name} {decl}")
