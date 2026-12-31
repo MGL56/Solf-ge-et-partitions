@@ -220,7 +220,7 @@ class LibraryScreen(ScrollScreen):
                 action = (tr("Continuer") if now["due"] else tr("Commencer"), "play",
                           lambda: a.open_passage(now["id"], now["hand"]))
             self._add_buttons(card, score_id, action, [
-                (tr("Passages"), "list", lambda: a.open_notebook(score_id))],
+                ("list", lambda: a.open_notebook(score_id))],
                 passage_lines(tracks, target, a.load_score(score_id), now, today))
         return card
 
@@ -266,28 +266,24 @@ class LibraryScreen(ScrollScreen):
         return card
 
     def _add_buttons(self, card, score_id, action, others, lines=None):
-        """Contenu d'une carte dépliée : « Écouter » et l'action principale, ``lines`` (détail des
-        passages, parfois long), puis les autres boutons."""
+        """Contenu d'une carte dépliée : une ligne de boutons, l'action principale avec son texte et
+        les autres en icônes, puis ``lines`` (détail des passages, parfois long)."""
         a = app()
-        style = dict(height=dp(48), font_size="14sp", shorten=True)
-        rows = [[secondary(tr("Écouter"), lambda: a.open_score(score_id), icon="score", **style)]]
+        icons = [("sound", lambda: a.open_score(score_id)), *others]
+        if a.library.is_composed(score_id):
+            icons.append(("notes", lambda: a.continue_composition(score_id)))
+        icons.append(("print", lambda: print_score(score_id)))
+        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        for icon, start in icons:
+            row.add_widget(secondary("", start, icon=icon, height=dp(48), size_hint_x=None if action else 1,
+                                     width=dp(48)))
         if action:
             text, icon, start = action
-            rows[0].append(primary(text, start, icon=icon, **style))
-        if a.library.is_composed(score_id):
-            others = [*others, (tr("Continuer à écrire"), "write",
-                                lambda: a.continue_composition(score_id))]
-        others = [*others, (tr("Imprimer"), "print", lambda: print_score(score_id))]
-        for k in range(0, len(others), 2):
-            rows.append([secondary(text, start, icon=icon, **style)
-                         for text, icon, start in others[k:k + 2]])
-        for k, buttons in enumerate(rows):
-            if k == 1 and lines:
-                card.add_widget(lines)
-            line = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-            for button in buttons:
-                line.add_widget(button)
-            card.add_widget(line)
+            row.add_widget(primary(text, start, icon=icon, height=dp(48), font_size="14sp",
+                                   shorten=True))
+        card.add_widget(row)
+        if lines:
+            card.add_widget(lines)
 
     def _toggle(self, score_id):
         """Déplie une carte (une seule à la fois) ou la replie, sans qu'elle bouge à l'écran, sauf
