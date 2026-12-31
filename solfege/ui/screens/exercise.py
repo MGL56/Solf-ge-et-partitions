@@ -29,6 +29,7 @@ from ...core.exercise import (
     SCROLL_MIN_NPM, SCROLL_NPM_STEP, TASK_TITLES, TEMPO, TIMED, WRITE, WRONG,
     READ, CHORDS, CONTENT_TITLES, EAR, REFERENCE_MIDI, INTERVAL_NAMES, INTERVAL_SHORT, INTERVALS, NOTES, Exercise, spell,
 )
+from ...core import course
 from ...core.i18n import labelled, lower_first, tr, trn, upper_first
 from ...core.notes import (
     Note, NoteGenerator, letter_names, note_at, position_range, staff_position,
@@ -364,6 +365,7 @@ class ExerciseScreen(Screen):
             track = track_for(config.path, config.octaves)
             prefix = tr("Écriture") + " · " if self.writing else ""
             self.sub_label.text = prefix + tr("Parcours {name} · étape {level}", name=lower_first(track.title), level=config.level + 1)
+        self.sub_label.text = course.label(config.goal) or self.sub_label.text
         self.lives.dots = []
         self.bar.color = theme.ACCENT
         self._update_header()

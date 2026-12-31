@@ -84,13 +84,13 @@ premières notes.
   hauteur écrite et sans signaler les fausses notes. Pas de micro pour l'oreille ni le rythme.
   Le son de l'appli est alors coupé. « Tester le micro ou le clavier MIDI » affiche les notes
   entendues.
-- **Mon parcours** : un niveau en solfège et un niveau au piano, de 1 à 5, qui montent sur de
-  vraies réussites (leçons acquises, notes lues, exercices de rapidité, passages et morceaux au
-  tempo), et la
-  prochaine étape de chacun. Répondre vite et juste fait sauter une étape, hésiter la fait
-  refaire, se tromper ajoute un exercice court sur les notes ratées. Au piano, le tempo proposé
-  suit la réponse « Facile », « Réussi » ou « Difficile ». Un test permet de passer ce qu'on sait
-  déjà ; un niveau trop simple se passe aussi sans rien faire, et on peut y revenir.
+- **Mon parcours** : 100 petits niveaux en solfège, rangés en dix parties, et cinq niveaux au piano.
+  Un niveau de solfège ne demande qu'une chose : une leçon, une ou deux notes de plus à lire ou à
+  écrire, ou un exercice de rapidité sur ce qui est déjà appris. Répondre vite et juste l'acquiert
+  en une fois et fait sauter les chronos plus lents, hésiter demande une deuxième fois, se tromper
+  ajoute un exercice court sur les notes ratées. Au piano, le tempo proposé suit la réponse
+  « Facile », « Réussi » ou « Difficile ». Un niveau trop simple se passe sans le faire, et on peut
+  reprendre le parcours où on veut.
 - **Séance du jour** : deux parties, solfège et piano, qui se lancent l'une sans l'autre et durent
   le temps de leur objectif dans le planning. Elle enchaîne les prochains exercices du parcours et
   les passages du morceau à apprendre, réunis sous son nom. Les prochaines leçons de théorie sont proposées à part, sous
@@ -245,6 +245,7 @@ solfege/core/                 logique sans interface, testée
   exercise.py                 moteur des 4 modes (temps injecté)
   mastery.py                  maîtrise des notes (justesse, vitesse, oubli) et confusions
   levels.py                   niveaux en solfège et au piano : objectifs et mesure
+  course.py                   les 100 niveaux du parcours de solfège
   journey.py                  « Mon parcours » : prochaine étape et allure
   path.py                     parcours par notes repères (pistes, niveaux, indices)
   keys.py                     armures, altérations affichées (règle de la mesure)

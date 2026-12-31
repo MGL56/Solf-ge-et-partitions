@@ -1,11 +1,12 @@
 """Niveau en solfège et niveau au piano.
 
-Un niveau est une courte liste d'objectifs, tous mesurés sur ce que l'appli enregistre déjà :
-leçons acquises, notes maîtrisées, passages et morceaux joués au tempo. On passe
-au niveau suivant quand tous ses objectifs sont atteints. L'oreille
-(trop difficile pour un débutant), les gammes et la lecture rythmique restent des exercices libres,
-hors du parcours. Un niveau trop simple peut être passé sans le faire, et repris plus tard. Rien n'est verrouillé : le niveau dit
-où on en est et quoi faire ensuite.
+Au piano, un niveau est une courte liste d'objectifs ; en solfège, une seule chose à faire (voir
+``course.py``). Tout est mesuré sur ce que l'appli enregistre déjà : leçons acquises, notes
+maîtrisées, exercices de rapidité, passages et morceaux joués au tempo. On passe au niveau suivant
+quand tout y est réussi. L'oreille (trop difficile pour un débutant), les gammes et la lecture
+rythmique restent des exercices libres, hors du parcours. Un niveau trop simple peut être passé
+sans le faire, et repris plus tard. Rien n'est verrouillé : le niveau dit où on en est et quoi
+faire ensuite.
 
 Un objectif atteint le reste (réglage ``levels``), même si la maîtrise baisse ou si le morceau
 est supprimé ensuite : on ne recule pas.
@@ -16,15 +17,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Callable, Iterable, Optional
 
-from . import theory
-from .exercise import NOTES as NOTES_CONTENT, READ, SCROLL, TEMPO, TIMED, WRITE
+from . import course, theory
+from .course import ANSWERS, LESSON, NOTES, PART_SIZE, SPEED
+from .exercise import NOTES as NOTES_CONTENT, READ, SCROLL, TEMPO, TIMED
 from .i18n import Table, tr, translated, trn
 from .library import PIECE as CATALOGUE_PIECE
 from .mastery import note_mastery
-from .notes import BASS, TREBLE
-from .path import (
-    TRACKS_BY_OCTAVES, all_notes, is_mastered, level_notes, progress_key, track_for,
-)
+from .path import TRACKS_BY_OCTAVES, is_mastered, level_notes, progress_key, track_for
 from .pieces import BOTH, Notebook, progress
 from .practice import GOOD
 
@@ -32,14 +31,14 @@ SOLFEGE, PIANO = "solfege", "piano"
 SUBJECT_TITLES = Table({SOLFEGE: "Solfège", PIANO: "Piano"})
 TITLES = Table(enumerate(("Découverte", "Premiers pas", "Débutant", "Intermédiaire", "Avancé")))
 
-# Ce que travaille un objectif.
-LESSON, NOTES, SPEED, PASSAGE, PIECE = "lesson", "notes", "speed", "passage", "piece"
+PASSAGE, PIECE = "passage", "piece"  # ce que travaille un objectif au piano
 
 # Réglages : objectifs atteints, niveaux déjà annoncés, niveaux passés sans les faire.
 DONE_KEY, SEEN_KEY, SKIPPED_KEY = "levels", "levels_seen", "levels_skipped"
+VERSION_KEY, VERSION = "levels_version", 2  # 2 : 100 niveaux en solfège, au lieu de 5
 
 # Rapidité : ce qu'une séance doit valoir pour compter.
-MIN_SPEED_ANSWERS, MIN_CHRONO_S = 12, 45
+MIN_SPEED_ANSWERS, MIN_CHRONO_S = 12, 45  # moins de réponses si l'objectif est plus bas
 CHRONO_ACCURACY, SCROLL_ACCURACY = 0.85, 0.9
 SURVIVAL_NPM = 30  # au moins une note toutes les deux secondes au départ
 IMPORTED_LEVEL = 1  # difficulté inconnue : compte seulement comme un morceau facile
@@ -75,35 +74,27 @@ class Facts:
         """Séances de lecture chronométrées, défilantes ou de survie, notes à renforcer exclues."""
         return [s for s in self.storage.sessions_of(TIMED, SCROLL, TEMPO)
                 if s["config"].get("task", READ) == READ and not s["config"].get("focus")
-                and s["config"].get("content", NOTES_CONTENT) == NOTES_CONTENT
                 and not s["config"].get("score_id")]
 
-    def speed_sessions(self, goal: Goal) -> list[dict]:
-        """Séances du même exercice que ``goal``, ou sur plus de notes, dans l'ordre."""
-        out = []
-        for s in self._speed_sessions:
-            cfg = s["config"]
-            if (s["mode"] == goal.mode and set(goal.clefs) <= set(cfg.get("clefs", ()))
-                    and cfg.get("octaves", 1) >= goal.octaves
-                    # Une étape de « Apprendre les notes » n'a pas toute la portée.
-                    and (goal.landmarks or not cfg.get("path"))):
-                out.append(s)
-        return out
+    def speed_sessions(self, level: course.Level) -> list[dict]:
+        """Séances du même exercice que ``level``, ou sur plus de notes, dans l'ordre."""
+        return [s for s in self._speed_sessions
+                if s["mode"] == level.mode and _covers(s["config"], level)]
 
-    def speed(self, goal: Goal) -> int:
-        """Meilleur résultat : notes justes par minute, vitesse de défilement tenue, ou notes
+    def speed(self, level: course.Level) -> int:
+        """Meilleur résultat : réponses justes par minute, vitesse de défilement tenue, ou notes
         trouvées en survie."""
         best = 0
-        for s in self.speed_sessions(goal):
+        for s in self.speed_sessions(level):
             answered, cfg = s["answered"], s["config"]
-            if goal.mode == TEMPO:
+            if level.mode == TEMPO:
                 if cfg.get("bpm", 60) / cfg.get("beats_per_note", 2) >= SURVIVAL_NPM:
                     best = max(best, s["score"])
-            elif answered >= MIN_SPEED_ANSWERS:
+            elif answered >= min_answers(level):
                 accuracy = s["correct"] / answered
-                if goal.mode == SCROLL and accuracy >= SCROLL_ACCURACY:
+                if level.mode == SCROLL and accuracy >= SCROLL_ACCURACY:
                     best = max(best, cfg.get("scroll_average", cfg.get("scroll_npm", 0)))
-                elif (goal.mode == TIMED and accuracy >= CHRONO_ACCURACY
+                elif (level.mode == TIMED and accuracy >= CHRONO_ACCURACY
                       and s["duration_s"] >= MIN_CHRONO_S):
                     best = max(best, round(s["correct"] / (s["duration_s"] / 60)))
         return best
@@ -148,9 +139,26 @@ class Facts:
                     if lv >= level and share < 1), default=(0.0, None))[1]
 
 
+def min_answers(level: course.Level) -> int:
+    return min(MIN_SPEED_ANSWERS, level.total)
+
+
+def _covers(cfg: dict, level: course.Level) -> bool:
+    """La séance fait-elle travailler au moins ce que demande ``level`` ?"""
+    if (cfg.get("content", NOTES_CONTENT) != level.content
+            or level.key and cfg.get("key", 0) != level.key
+            or cfg.get("accidentals", 0) < level.accidentals):
+        return False
+    if cfg.get("path"):  # une étape de « Apprendre les notes » n'a pas toute la portée
+        return (cfg["path"] == level.track and cfg.get("octaves", 1) == level.octaves
+                and cfg.get("level", 0) >= level.step)
+    return set(level.clefs) <= set(cfg.get("clefs", ())) and cfg.get("octaves", 1) >= level.octaves
+
+
 @translated("title", "hint")
 @dataclass(frozen=True)
 class Goal:
+    """Objectif au piano ; en solfège, un niveau du parcours en tient lieu (``course.Level``)."""
     id: str  # enregistré : ne pas changer
     title: str
     hint: str
@@ -159,56 +167,7 @@ class Goal:
     unit: str = ""  # voir ``progress_text`` ; vide : l'avancement s'affiche en pourcentage
     # Ce qu'il faut travailler (voir ``journey.py``), selon ``kind``.
     kind: str = ""
-    task: str = READ  # notes
-    clefs: tuple[str, ...] = ()  # notes, rapidité
-    octaves: int = 1  # notes, rapidité
-    mode: str = ""  # rapidité : TIMED, SCROLL ou TEMPO (survie)
-    landmarks: bool = False  # rapidité : les notes repères suffisent
-    after: tuple[str, ...] = ()  # objectifs à bien entamer avant celui-ci
-    level: int = 0  # leçons : chapitre ; morceau : difficulté
-
-
-def _lessons(index: int) -> Goal:
-    chapter = theory.CHAPTERS[index]
-    ids = {lesson.id for lesson in chapter.lessons}
-    return Goal(f"theory{index + 1}", f"Théorie : {chapter.title[0].lower()}{chapter.title[1:]}",
-                "Les leçons du chapitre, avec leurs questions.", len(ids),
-                lambda f: len(ids & f.lessons), LESSON, LESSON, level=index)
-
-
-def _notes(goal_id: str, title: str, hint: str, notes: Iterable[tuple], octaves: int,
-           clefs: tuple[str, ...], task: str = READ) -> Goal:
-    notes = frozenset(notes)
-    return Goal(goal_id, title, hint, len(notes), lambda f: len(notes & f.notes(task)), NOTES,
-                NOTES, task=task, clefs=clefs, octaves=octaves)
-
-
-CLEF_TITLES = Table({TREBLE: "clé de sol", BASS: "clé de fa"})
-
-
-def _landmarks(clef: str) -> Goal:
-    return _notes(f"landmarks_{clef}", f"Les notes repères en {CLEF_TITLES[clef]}",
-                  "Justes et sans hésiter.", level_notes(track_for(clef, 1), 0), 1, (clef,))
-
-
-def _reading(clef: str, octaves: int, title: str, hint: str) -> Goal:
-    return _notes(f"read{octaves}_{clef}", f"{title} en {CLEF_TITLES[clef]}", hint,
-                  all_notes(track_for(clef, octaves)), octaves, (clef,))
-
-
-SPEED_HINTS = {
-    TIMED: "Une minute de lecture, sans trop d'erreurs.",
-    SCROLL: "Les notes défilent : trouvez-les avant la ligne.",
-    TEMPO: "Trois vies, et le tempo accélère.",
-}
-
-
-def _speed(goal_id: str, title: str, mode: str, clefs: tuple[str, ...], octaves: int, target: int,
-           after: tuple[str, ...], landmarks: bool = False) -> Goal:
-    goal = Goal(goal_id, title, SPEED_HINTS[mode], target, lambda f: f.speed(goal),
-                NOTES if mode == TEMPO else SPEED, SPEED, clefs=clefs,
-                octaves=octaves, mode=mode, landmarks=landmarks, after=after)
-    return goal
+    level: int = 0  # morceau : difficulté
 
 
 def _piece(level: int, title: str, hint: str) -> Goal:
@@ -224,42 +183,8 @@ def _pieces(level: int, total: int, title: str, hint: str) -> Goal:
 
 # Objectifs de chaque niveau, dans l'ordre de ``TITLES``. Les morceaux du niveau 2 au piano sont
 # les plus faciles de la bibliothèque, et ainsi de suite : mêmes noms que dans ``catalogue.LEVELS``.
-GOALS: dict[str, tuple[tuple[Goal, ...], ...]] = {
-    SOLFEGE: (
-        (_lessons(0), _landmarks(TREBLE), _landmarks(BASS),
-         _speed("speed1", "Chrono : les notes repères", TIMED, (TREBLE,), 1, 15,
-                ("landmarks_treble",), landmarks=True)),
-        (_lessons(1),
-         _reading(TREBLE, 1, "Toute la portée", "Les lignes et les interlignes, sans hésiter."),
-         _reading(BASS, 1, "Toute la portée", "Les lignes et les interlignes, sans hésiter."),
-         _speed("speed2_treble", "Chrono en clé de sol", TIMED, (TREBLE,), 1, 20,
-                ("read1_treble",)),
-         _speed("speed2_bass", "Défilement en clé de fa", SCROLL, (BASS,), 1, 20,
-                ("read1_bass",))),
-        (_lessons(2),
-         _reading(TREBLE, 2, "Deux octaves", "Avec le do central et une ligne supplémentaire."),
-         _reading(BASS, 2, "Deux octaves", "Avec le do central et une ligne supplémentaire."),
-         _speed("speed3_timed", "Chrono dans les deux clés", TIMED, (TREBLE, BASS), 2, 25,
-                ("read2_treble", "read2_bass")),
-         _speed("speed3_tempo", "Survie dans les deux clés", TEMPO, (TREBLE, BASS), 2, 20,
-                ("read2_treble", "read2_bass"))),
-        (_lessons(3),
-         _notes("write", "Écrire les notes sur la portée",
-                "En clé de sol et en clé de fa, sans hésiter.",
-                all_notes(track_for(TREBLE, 1)) + all_notes(track_for(BASS, 1)), 1,
-                (TREBLE, BASS), WRITE),
-         _speed("speed4_scroll", "Défilement dans les deux clés", SCROLL, (TREBLE, BASS), 2, 35,
-                ("read2_treble", "read2_bass")),
-         _speed("speed4_tempo", "Survie, plus longtemps", TEMPO, (TREBLE, BASS), 2, 40,
-                ("read2_treble", "read2_bass"))),
-        (_lessons(4),
-         _reading(TREBLE, 3, "Trois octaves", "Jusqu'à trois lignes supplémentaires."),
-         _reading(BASS, 3, "Trois octaves", "Jusqu'à trois lignes supplémentaires."),
-         _speed("speed5_timed", "Chrono sur trois octaves", TIMED, (TREBLE, BASS), 3, 35,
-                ("read3_treble", "read3_bass")),
-         _speed("speed5_scroll", "Défilement sur trois octaves", SCROLL, (TREBLE, BASS), 3, 45,
-                ("read3_treble", "read3_bass"))),
-    ),
+GOALS: dict[str, tuple[tuple, ...]] = {
+    SOLFEGE: tuple((level,) for level in course.LEVELS),
     PIANO: (
         (Goal("passage", "Réussir un premier passage", "Quelques mesures, une main à la fois.",
               1, lambda f: f.passages, PASSAGE, PASSAGE, level=1),
@@ -291,6 +216,9 @@ def progress_text(unit: str, n: int, total: int) -> str:
     if unit == SPEED:
         return trn("{n} note par minute sur {total}", "{n} notes par minute sur {total}", n,
                    total=total)
+    if unit == ANSWERS:
+        return trn("{n} réponse par minute sur {total}", "{n} réponses par minute sur {total}", n,
+                   total=total)
     if unit == PASSAGE:
         return trn("{n} passage sur {total}", "{n} passages sur {total}", n, total=total)
     return trn("{n} morceau sur {total}", "{n} morceaux sur {total}", n, total=total)
@@ -298,7 +226,7 @@ def progress_text(unit: str, n: int, total: int) -> str:
 
 @dataclass(frozen=True)
 class GoalState:
-    goal: Goal
+    goal: Goal  # ou ``course.Level``
     count: float
     done: bool
     score_id: Optional[int] = None  # morceau à travailler pour cet objectif
@@ -351,8 +279,13 @@ class SubjectState:
         return self.index + 1
 
     @property
+    def part(self) -> int:
+        """Partie du parcours de solfège."""
+        return self.index // PART_SIZE
+
+    @property
     def title(self) -> str:
-        return TITLES[self.index]
+        return course.PARTS[self.part] if self.subject == SOLFEGE else TITLES[self.index]
 
     @property
     def goals(self) -> tuple[GoalState, ...]:
@@ -360,12 +293,16 @@ class SubjectState:
 
     @property
     def share(self) -> float:
-        """Avancement dans le niveau en cours."""
-        return sum(g.share for g in self.goals) / len(self.goals)
+        """Avancement dans le niveau en cours ; en solfège, dans la partie en cours."""
+        share = sum(g.share for g in self.goals) / len(self.goals)
+        if self.subject != SOLFEGE:
+            return share
+        return (self.index % PART_SIZE + share) / PART_SIZE
 
 
 def evaluate(storage, catalogue: Iterable[dict] = ()) -> dict[str, SubjectState]:
     """Niveau dans chaque matière. Enregistre les objectifs qui viennent d'être atteints."""
+    _convert(storage)
     facts = Facts(storage, catalogue)
     saved = storage.get(DONE_KEY, [])
     known, gained = set(saved), []
@@ -392,6 +329,34 @@ def evaluate(storage, catalogue: Iterable[dict] = ()) -> dict[str, SubjectState]
     return out
 
 
+def _convert(storage):
+    """Reprend les réglages des cinq anciens niveaux de solfège : ce qui y était atteint le reste,
+    et ce que demandaient les niveaux terminés ou passés n'est pas à refaire."""
+    if storage.get(VERSION_KEY) == VERSION:
+        return
+    done, seen = storage.get(DONE_KEY, []), storage.get(SEEN_KEY)
+    gained = set().union(*(course.FORMER.get(goal, ()) for goal in done)) - set(done)
+    if gained:
+        storage.set(DONE_KEY, done + sorted(gained))
+    skipped = storage.get(SKIPPED_KEY, {})
+    former = set(skipped.get(SOLFEGE, ())) | set(range((seen or {}).get(SOLFEGE, 0)))
+    known = set().union(*(course.FORMER_LEVELS[i] for i in former))
+    storage.set(SKIPPED_KEY, {**skipped, SOLFEGE: sorted(course.RANK[x] for x in known)})
+    if seen:  # le nouveau numéro ne s'annonce pas
+        storage.set(SEEN_KEY, {k: v for k, v in seen.items() if k != SOLFEGE})
+    storage.set(VERSION_KEY, VERSION)
+
+
+def go_to(storage, state: SubjectState, index: int):
+    """Place le parcours au niveau ``index`` : ceux d'avant qui ne sont pas faits sont passés."""
+    _set_skipped(storage, state.subject, range(index))
+
+
+def add_skipped(storage, state: SubjectState, indexes: Iterable[int]):
+    """Passe ces niveaux sans changer les autres."""
+    _set_skipped(storage, state.subject, state.skipped | set(indexes))
+
+
 def skip_level(storage, state: SubjectState):
     """Passe le niveau en cours sans le faire. Le dernier ne se passe pas."""
     if state.number < len(state.levels):
@@ -409,10 +374,16 @@ def _set_skipped(storage, subject: str, indexes: Iterable[int]):
 
 
 def take_news(storage, states: dict[str, SubjectState]) -> list[SubjectState]:
-    """Matières où un niveau vient d'être passé, à annoncer une seule fois. À la première
-    utilisation, le niveau de départ est noté sans être annoncé."""
+    """Matières où un niveau vient d'être passé, à annoncer une seule fois ; en solfège, où ils
+    sont courts, seulement une nouvelle partie. À la première utilisation, le niveau de départ est
+    noté sans être annoncé."""
     seen = storage.get(SEEN_KEY)
     now = {subject: s.passed for subject, s in states.items()}
     if now != seen:
         storage.set(SEEN_KEY, now)
-    return [] if seen is None else [s for k, s in states.items() if s.passed > seen.get(k, 0)]
+
+    def news(state: SubjectState) -> bool:
+        before = (seen or {}).get(state.subject, state.passed)
+        size = PART_SIZE if state.subject == SOLFEGE else 1
+        return state.passed // size > before // size
+    return [s for s in states.values() if news(s)]

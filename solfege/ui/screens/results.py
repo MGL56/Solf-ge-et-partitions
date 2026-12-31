@@ -7,7 +7,7 @@ from kivy.uix.gridlayout import GridLayout
 from ...core.exercise import (
     CHORDS, CONTENT_TITLES, EAR, INTERVAL_SHORT, INTERVALS, MODE_TITLES, NOTES, TASK_TITLES, TEMPO,
 )
-from ...core import levels
+from ...core import course, levels
 from ...core.i18n import N_, Table, labelled, lower_first, tr, trn
 from ...core.journey import FAST, SHAKY, STEADY
 from ...core.mastery import diagnose, note_mastery
@@ -84,7 +84,8 @@ class ResultsScreen(ScrollScreen):
             level = summary.config.get("level", 0)
             track = track_for(path_key, summary.config["octaves"])
             kind = tr("Parcours {name} · étape {level}", name=lower_first(track.title), level=level + 1)
-        head.add_widget(label(f"{task} · {kind} · {END_REASONS[summary.end_reason]}",
+        numbered = course.label(summary.config.get("goal", ""))
+        head.add_widget(label(f"{numbered or f'{task} · {kind}'} · {END_REASONS[summary.end_reason]}",
                               size="13sp", color=theme.MUTED, halign="center"))
         if summary.mode == TEMPO:
             big = trn("{n} note", "{n} notes", summary.score)

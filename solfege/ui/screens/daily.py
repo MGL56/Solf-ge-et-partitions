@@ -62,6 +62,18 @@ def _review():
                          "params": {}}
 
 
+def _update(steps, path):
+    """Solfège commencé : les exercices pas encore faits suivent le parcours, qui a pu avancer. Leur
+    durée ne change pas."""
+    waiting = [s for s in steps if not s["done"] and s["params"].get("journey")]
+    actions = path.session(SOLFEGE, len(waiting))
+    for step, action in zip(waiting, actions):
+        kind, detail = _step(action)
+        step.pop("title", None)
+        step.update(kind=kind, **detail)
+    return steps
+
+
 def _part(part, minutes, path):
     """Étapes d'une partie : le parcours, puis des révisions s'il est terminé."""
     actions = path.session(part, daily.step_count(part, minutes))
@@ -73,7 +85,7 @@ def _part(part, minutes, path):
 
 
 def todays_session(path=None):
-    """Séance du jour. Une partie commencée ne change plus ; l'autre suit le parcours et les
+    """Séance du jour. Une partie commencée garde ses durées ; l'autre suit le parcours et les
     objectifs du planning."""
     a = app()
     today = date.today().isoformat()
@@ -84,10 +96,11 @@ def todays_session(path=None):
     minutes = daily.targets(a.plan, a.piece_plan, has_pieces)
     steps = []
     for part in daily.PARTS:
+        path = path or open_journey()
         if daily.started(saved, part):
-            steps += [s for _, s in daily.part_steps(saved, part)]
+            kept = [s for _, s in daily.part_steps(saved, part)]
+            steps += _update(kept, path) if part == SOLFEGE else kept
         else:
-            path = path or open_journey()
             steps += _part(part, minutes[part], path)
     session = {"day": today, "steps": steps}
     a.storage.set(KEY, session)
@@ -119,9 +132,8 @@ def start_step(index):
     elif kind:
         # Le parcours a pu avancer depuis la composition de la séance.
         path = open_journey()
-        state = next(g for subject in path.states.values() for goals in subject.levels
-                     for g in goals if g.goal.id == params["goal"])
-        action = path.action(state) if not state.done else None
+        state = path.goal(params["goal"])
+        action = path.action(state) if state and not state.done else None
         launch(kind, action.params if action else params, params["goal"], minutes)
     else:
         cfg = _notes_config()
