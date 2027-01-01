@@ -301,8 +301,9 @@ solfege/core/                 logique sans interface, testée
   tour.py                     visites guidées : explications de chaque écran, visites déjà vues
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
-  feedback.py                 remarques notées en testant : captures et textes à envoyer
-  remark_post.py              envoi des remarques dans un dépôt GitHub privé
+  feedback.py                 message en préparation pour Claude : texte et captures
+  remark_post.py              messages à Claude dans un dépôt GitHub privé
+  talks.py                    discussions avec Claude relues de ce dépôt : messages, captures, état
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
@@ -330,7 +331,8 @@ tools/ticket.py, tickets/     suivi du développement : tickets et idées
 tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
-  feedback.py                 bouton de remarque par-dessus les écrans
+  feedback.py                 bouton pour écrire à Claude, par-dessus les écrans
+  talks.py                    liste des discussions avec Claude, et leurs messages
   screens/passage.py          jouer un passage : le lecteur de score.py, réduit à quelques mesures
   play_along.py               jouer avec la partition : barre au tempo, notes jugées
 android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
@@ -395,20 +397,21 @@ de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune a
 - **Il faut un nouvel APK** quand `android_src/`, `recipes/`, `p4a_hook.py` ou `buildozer.spec`
   changent (hors version, icônes et listes de fichiers `source.*`). L'appli le signale et ouvre la page de compilation.
 
-### Noter des remarques en testant
+### Discuter avec Claude en testant
 
-**Réglages > Remarques > Bouton de remarque** affiche une pastille sur tous les écrans (elle se
-déplace en la faisant glisser). La toucher capture l'écran et demande ce qui ne va pas. Les
-remarques s'accumulent, puis « Tout envoyer à Claude » les envoie toutes, avec le texte écrit
-au-dessus de chaque capture, l'écran concerné et la version. Absent de la version Play Store.
+**Réglages > Discuter avec Claude > Bouton pour écrire à Claude** affiche une pastille sur tous les
+écrans (elle se déplace en la faisant glisser). La toucher capture l'écran et ouvre un message : un
+texte, et autant de captures que voulu (les toucher les agrandit). « Mes discussions » montre les
+réponses de Claude et l'état de chaque discussion ; la pastille compte celles à lire. Absent de la
+version Play Store.
 
-- **Avec une clé GitHub** (Réglages > Remarques > Ajouter une clé GitHub) : envoi direct dans le
-  dépôt privé `MGL56/Pianauta-remarques`, une issue par envoi. Son arrivée lance une tâche du
-  projet Claude, qui lit les remarques avec `python3 tools/remarques.py` et les traite. La
-  clé lit le code et écrit des issues, rien d'autre ; elle reste sur le téléphone, hors des
-  sauvegardes.
-- **Sans clé** : partage vers l'appli Claude (Android 10 ou plus). Les captures passent par l'album
-  « Pianauta » de la galerie, vidé à la remarque suivante.
+- **Avec une clé GitHub** (même rubrique > Ajouter une clé GitHub) : une issue par discussion dans le
+  dépôt privé `MGL56/Pianauta-remarques`, un commentaire par message. Chaque envoi lance une tâche du
+  projet Claude, qui lit et répond avec `python3 tools/remarques.py`. La clé lit le code et écrit des
+  issues, rien d'autre ; elle reste sur le téléphone, hors des sauvegardes.
+- **Réponses** : relues quand l'appli est ouverte, sans notification.
+- **Sans clé** : partage vers l'appli Claude (Android 10 ou plus), sans réponse dans l'appli. Les
+  captures passent par l'album « Pianauta » de la galerie, vidé au message suivant.
 
 ## Compiler l'APK Android
 

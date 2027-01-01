@@ -1,44 +1,65 @@
+import json
 import os
 
-from solfege.core.feedback import Remarks
+from solfege.core.feedback import DETAILS, FILE, Draft
 
 
-def _add(remarks, screen, text):
-    image = remarks.new_image()
+def _add(draft, screen, version="0.6.0"):
+    image = draft.new_image()
     with open(image, "wb") as f:
         f.write(b"png")
-    remarks.add(image, screen, text)
+    draft.add(image, screen, version)
     return image
 
 
-def test_remarks_survive_closing_the_app(tmp_path):
-    folder = str(tmp_path / "r")
-    remarks = Remarks(folder)
-    assert remarks.waiting == 0
-    first, second = _add(remarks, "library", " trop petit \n"), _add(remarks, "score", "")
-    assert first != second
-    again = Remarks(folder)
-    assert again.waiting == 2 and [again.path(i) for i in again.items] == [first, second]
-    text = again.message("0.6.0 · Android 15")
-    assert "1. Écran « library » : trop petit\n" in text and "2. Écran « score »\n" in text
-    assert text.endswith("0.6.0 · Android 15")
+def test_a_message_survives_closing_the_app(tmp_path):
+    draft = Draft(str(tmp_path / "r"))
+    assert draft.empty
+    first, second = _add(draft, "library", "a1"), _add(draft, "score", "b2")
+    draft.text, draft.talk = " trop petit \n", 4
+    draft.save()
+    again = Draft(draft.folder)
+    assert again.paths() == [first, second] and again.talk == 4 and not again.empty
+    text = again.message("0.6.0")
+    assert text.startswith(f"trop petit\n\n{DETAILS}\n")
+    # Chaque capture garde la version où elle a été prise.
+    assert "Capture 1 : écran « library », a1\nCapture 2 : écran « score », b2" in text
 
 
-def test_sent_remarks_can_be_sent_again_then_cleared(tmp_path):
-    remarks = Remarks(str(tmp_path / "r"))
-    image = _add(remarks, "home", "a")
-    remarks.mark_sent(["content://1"])
-    again = Remarks(remarks.folder)
-    assert again.waiting == 0 and len(again.items) == 1
-    assert again.clear() == ["content://1"]
-    assert not os.path.exists(image) and Remarks(remarks.folder).items == []
+def test_a_removed_capture_does_not_come_back(tmp_path):
+    draft = Draft(str(tmp_path / "r"))
+    first, second = _add(draft, "home"), _add(draft, "home")
+    draft.remove(0)
+    assert not os.path.exists(first) and Draft(draft.folder).paths() == [second]
+    assert draft.new_image().endswith("3.png")
 
 
-def test_a_damaged_file_or_a_missing_image_is_ignored(tmp_path):
-    remarks = Remarks(str(tmp_path))
-    image = _add(remarks, "home", "a")
-    _add(remarks, "home", "b")
-    os.remove(image)
-    assert [i["text"] for i in Remarks(str(tmp_path)).items] == ["b"]
-    (tmp_path / "remarques.json").write_text("{")
-    assert Remarks(str(tmp_path)).items == []
+def test_clearing_keeps_the_gallery_copies_to_delete(tmp_path):
+    draft = Draft(str(tmp_path / "r"))
+    image = _add(draft, "home")
+    draft.clear(["content://1"])
+    assert draft.empty and not os.path.exists(image)
+    assert Draft(draft.folder).shared == ["content://1"]
+
+
+def test_the_title_is_the_start_of_the_text(tmp_path):
+    draft = Draft(str(tmp_path / "r"))
+    _add(draft, "score")
+    assert draft.title() == "Écran « score »"
+    draft.text = "mot " * 40 + "\nsuite"
+    assert len(draft.title()) <= 60 and draft.title().endswith("…")
+
+
+def test_remarks_kept_before_the_update_are_found_again(tmp_path):
+    (tmp_path / "1.png").write_bytes(b"png")
+    old = {"items": [{"image": "1.png", "screen": "home", "text": "a"}], "sent": False, "shared": []}
+    (tmp_path / FILE).write_text(json.dumps(old))
+    draft = Draft(str(tmp_path))
+    assert draft.text == "a" and draft.images[0]["screen"] == "home"
+    (tmp_path / FILE).write_text(json.dumps({**old, "sent": True}))
+    assert Draft(str(tmp_path)).empty
+
+
+def test_a_damaged_file_is_ignored(tmp_path):
+    (tmp_path / FILE).write_text("{")
+    assert Draft(str(tmp_path)).empty

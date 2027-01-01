@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from solfege.core import remark_post
+from solfege.core import remark_post, talks
 from solfege.platform import github_key
 
 spec = importlib.util.spec_from_file_location(
@@ -16,7 +16,7 @@ spec.loader.exec_module(reader)
 def calls(monkeypatch):
     calls = []
 
-    def call(method, url, key, data):
+    def call(method, url, key, data=None):
         calls.append((method, url.removeprefix(remark_post.API), data))
         return {"number": 7}
 
@@ -27,13 +27,28 @@ def calls(monkeypatch):
 
 def test_the_reader_finds_the_captures_again(calls):
     first, second = os.urandom(150_000), b"petite"
-    remark_post.post("k", "2 remarques", "texte", [first, second])
-    assert calls[0] == ("POST", "", {"title": remark_post.SENDING, "body": "texte"})
-    assert calls[-1] == ("PATCH", "/7", {"title": "2 remarques"})
+    assert remark_post.post("k", "Titre", "texte", [first, second]) == 7
+    assert calls[0] == ("POST", "", {"title": talks.SENDING, "body": "texte\n\n<!-- captures 1,2 -->"})
+    assert calls[-1] == ("PATCH", "/7", {"title": "Titre"})
     bodies = [data["body"] for _, url, data in calls[1:-1] if url == "/7/comments"]
     assert len(bodies) == 5 and max(map(len, bodies)) < 65536
-    assert reader.images(reversed(bodies)) == {1: ("png", first), 2: ("png", second)}
-    assert list(reader.images(bodies[1:])) == [2]  # morceau manquant : capture ignorée
+    assert talks.images(reversed(bodies)) == {1: ("png", first), 2: ("png", second)}
+    assert list(talks.images(bodies[1:])) == [2]  # morceau manquant : capture ignorée
+
+
+def test_a_reply_wakes_claude_by_changing_the_issue(calls, monkeypatch):
+    bodies = iter(["texte", "texte\n\n<!-- envoi 2 -->"])
+    call = remark_post._call
+    monkeypatch.setattr(remark_post, "_call", lambda m, u, k, d=None:
+                        {"body": next(bodies)} if m == "GET" else call(m, u, k, d))
+    remark_post.reply("k", 7, "encore", [b"a"])
+    capture, message, wake = calls
+    number = int(capture[2]["body"].split()[1])
+    assert number >= talks.FIRST_REPLY
+    assert message == ("POST", "/7/comments", {"body": f"encore\n\n<!-- captures {number} -->"})
+    assert wake == ("PATCH", "/7", {"body": "texte\n\n<!-- envoi 2 -->", "labels": [], "state": "open"})
+    remark_post.reply("k", 7, "fin", [])
+    assert calls[-1][2]["body"] == "texte\n\n<!-- envoi 3 -->"
 
 
 def test_a_remark_is_taken_only_once(monkeypatch, capsys):
@@ -41,7 +56,7 @@ def test_a_remark_is_taken_only_once(monkeypatch, capsys):
     sent = []
 
     def gh(*args):
-        if "POST" in args:
+        if "PUT" in args:
             sent.append(args)
             issue["labels"] = [{"name": reader.TAKEN}]
         return issue
@@ -55,8 +70,8 @@ def test_a_remark_is_taken_only_once(monkeypatch, capsys):
 
 
 def test_an_unfinished_sending_waits():
-    assert reader.SENDING == remark_post.SENDING
-    assert not reader.waiting({"title": remark_post.SENDING, "labels": []})
+    assert not reader.waiting({"title": talks.SENDING, "labels": []})
+    assert not reader.waiting({"title": "a", "labels": [{"name": talks.ANSWERED}]})
     assert reader.waiting({"title": "1 remarque", "labels": []})
 
 

@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
-"""Lit les remarques envoyées depuis l'appli (dépôt privé MGL56/Pianauta-remarques), avec ``gh``.
+"""Lit les messages envoyés depuis l'appli (dépôt privé MGL56/Pianauta-remarques) et y répond, avec ``gh``.
 
-    python3 tools/remarques.py             # affiche les envois à prendre, enregistre les captures
-    python3 tools/remarques.py --take 3    # avant de traiter l'envoi n° 3 : les autres sessions le laissent
+    python3 tools/remarques.py             # affiche les discussions à prendre, enregistre les captures
+    python3 tools/remarques.py --show 3    # affiche la discussion n° 3, même déjà prise
+    python3 tools/remarques.py --take 3    # avant de traiter la n° 3 : les autres sessions la laissent
+    python3 tools/remarques.py --reply 3 "texte" [--working] [--link URL]
+                                           # répond dans l'appli ; --working : le travail continue
+    python3 tools/remarques.py --close 3   # quand plus rien n'est attendu : « Terminé » dans l'appli
     python3 tools/remarques.py --out DIR   # dossier des captures (/tmp/remarques par défaut)
-    python3 tools/remarques.py --close 3   # une fois les tickets créés : ferme l'envoi n° 3
+
+Ne jamais modifier le titre ni le corps d'une issue : cela relancerait la tâche automatique.
 """
 import argparse
-import base64
 import json
 import os
-import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from solfege.core.talks import ANSWERED, SENDING, TAKEN, TRIAL, images, read_message  # noqa: E402
+
 API = "repos/MGL56/Pianauta-remarques/issues"
-HEAD = re.compile(r"capture (\d+) (\d+)/(\d+) (jpg|png)\s+```\s+([A-Za-z0-9+/=\s]+)```")
-TAKEN = "pris en charge"  # étiquette GitHub : une session s'en occupe
-SENDING = "Envoi en cours"  # comme dans solfege/core/remark_post.py
 
 
 def waiting(issue):
-    """Envoi complet, que personne ne traite encore."""
-    return issue["title"] != SENDING and TAKEN not in [label["name"] for label in issue["labels"]]
+    """Message complet, que personne ne traite encore."""
+    labels = [label["name"] for label in issue["labels"]]
+    return issue["title"] != SENDING and not {TAKEN, ANSWERED, TRIAL} & set(labels)
 
 
 def gh(*args):
@@ -39,49 +44,95 @@ def pages(path):
         page += 1
 
 
-def images(bodies):
-    """``{numéro: (extension, contenu)}``, sans les captures incomplètes."""
-    parts = {}
-    for body in bodies:
-        match = HEAD.match(body.replace("\r", ""))
-        if match:
-            number, part, total, extension, text = match.groups()
-            parts.setdefault((int(number), int(total), extension), {})[int(part)] = "".join(text.split())
-    return {number: (extension, base64.b64decode("".join(texts[i] for i in sorted(texts))))
-            for (number, total, extension), texts in parts.items() if len(texts) == total}
+def conversation(issue, comments):
+    """Messages dans l'ordre, avec le texte complet (écrans et versions compris)."""
+    found = [(read_message(issue["body"], issue["created_at"], first=True), issue["body"])]
+    for comment in comments:
+        message = read_message(comment["body"], comment["created_at"])
+        if message:
+            found.append((message, comment["body"]))
+    return found
+
+
+def show(issue, out):
+    number = issue["number"]
+    print(f"=== Discussion {number} · {issue['title']} · {issue['user']['login']}")
+    folder = os.path.join(out, str(number))
+    os.makedirs(folder, exist_ok=True)
+    comments = pages(f"{API}/{number}/comments")
+    shots = images(c["body"] for c in comments)
+    for message, body in conversation(issue, comments):
+        who = "Claude" if message["claude"] else "Maxime"
+        print(f"\n--- {who} · {message['time']}" + (f" · fil {message['link']}" if message["link"] else ""))
+        print(body.strip())
+        numbers = message["captures"]
+        for n in sorted(n for n in shots if n < 1_000_000) if numbers is None else numbers:
+            if n not in shots:
+                print(f"capture {n} : incomplète")
+                continue
+            extension, data = shots[n]
+            path = os.path.join(folder, f"{n}.{extension}")
+            with open(path, "wb") as f:
+                f.write(data)
+            print("capture :", path)
+    print()
+
+
+def set_label(number, name):
+    gh("-X", "PUT", f"{API}/{number}/labels", "-f", f"labels[]={name}")
+
+
+def unanswered(messages):
+    """Messages de Maxime arrivés depuis la dernière réponse de Claude, ou tous."""
+    found = []
+    for message, _body in messages:
+        found = [] if message["claude"] else found + [message]
+    return found
+
+
+def reply(number, text, working, link):
+    issue = gh(f"{API}/{number}")
+    late = unanswered(conversation(issue, pages(f"{API}/{number}/comments")))
+    gh("-X", "POST", f"{API}/{number}/comments", "-f", f"body=<!-- claude{' ' + link if link else ''} -->\n{text}")
+    set_label(number, TAKEN if working else ANSWERED)
+    print(f"Réponse envoyée dans la discussion {number}.")
+    print("Messages de Maxime depuis la réponse d'avant, à couvrir tous :")
+    for message in late:
+        print("-", message["text"])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", default="/tmp/remarques")
+    parser.add_argument("--show", type=int, metavar="N")
     parser.add_argument("--take", type=int, metavar="N")
     parser.add_argument("--close", type=int, metavar="N")
+    parser.add_argument("--reply", nargs=2, metavar=("N", "TEXTE"))
+    parser.add_argument("--working", action="store_true")
+    parser.add_argument("--link", default="")
     args = parser.parse_args()
+    if args.reply:
+        reply(int(args.reply[0]), args.reply[1], args.working, args.link)
+        return
+    if args.show:
+        show(gh(f"{API}/{args.show}"), args.out)
+        return
     if args.close:
         gh("-X", "PATCH", f"{API}/{args.close}", "-f", "state=closed")
-        print(f"Envoi {args.close} fermé.")
+        print(f"Discussion {args.close} fermée.")
         return
     if args.take:
         issue = gh(f"{API}/{args.take}")
         if issue["state"] != "open" or not waiting(issue):
-            sys.exit(f"Envoi {args.take} déjà pris en charge, fermé ou incomplet : ne pas le traiter.")
-        gh("-X", "POST", f"{API}/{args.take}/labels", "-f", f"labels[]={TAKEN}")
-        print(f"Envoi {args.take} pris en charge.")
+            sys.exit(f"Discussion {args.take} déjà prise en charge, fermée ou incomplète : ne pas la traiter.")
+        set_label(args.take, TAKEN)
+        print(f"Discussion {args.take} prise en charge.")
         return
     found = [issue for issue in pages(f"{API}?state=open&direction=asc") if waiting(issue)]
     for issue in found:
-        print(f"=== Envoi {issue['number']} · {issue['title']} · {issue['created_at']}\n{issue['body']}")
-        folder = os.path.join(args.out, str(issue["number"]))
-        os.makedirs(folder, exist_ok=True)
-        shots = images(c["body"] for c in pages(f"{API}/{issue['number']}/comments"))
-        for number, (extension, data) in sorted(shots.items()):
-            path = os.path.join(folder, f"{number}.{extension}")
-            with open(path, "wb") as f:
-                f.write(data)
-            print("capture :", path)
-        print()
+        show(issue, args.out)
     if not found:
-        print("Aucune remarque en attente.")
+        print("Aucun message en attente.")
 
 
 if __name__ == "__main__":
