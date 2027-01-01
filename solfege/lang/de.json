@@ -179,6 +179,7 @@
 "Besoin d'aide ?": "Brauchen Sie Hilfe?",
 "Bienvenue !": "Willkommen!",
 "Blanche": "Halbe Note",
+"Bouton de remarque": "Anmerkungsknopf",
 "Branche : {name}": "Branch: {name}",
 "Branche introuvable sur GitHub (supprimée ?).": "Branch auf GitHub nicht gefunden (gelöscht?).",
 "Branche à tester": "Branch zum Testen",
@@ -212,6 +213,7 @@
 "C'était un {expected}, pas un {given}": "Es war {expected}, nicht {given}",
 "C'était une {interval}, pas une {given}": "Es war eine {interval}, keine {given}",
 "C, c'est la mesure à quatre temps.": "C steht für den Viervierteltakt.",
+"Capture l'écran, à envoyer à Claude": "Nimmt den Bildschirm auf, für Claude",
 "Catalogue": "Katalog",
 "Ce PDF a {count} pages : {max} au plus par partition.": "Dieses PDF hat {count} Seiten: höchstens {max} pro Stück.",
 "Ce PDF ne s'ouvre pas : il est abîmé ou protégé.": "Dieses PDF lässt sich nicht öffnen: Es ist beschädigt oder geschützt.",
@@ -228,6 +230,7 @@
 "Ce n'est pas un {note}": "Das ist nicht {note}",
 "Ce n'est pas une {interval}": "Das ist keine {interval}",
 "Ce que je faisais, et ce qui s'est passé :": "Was ich gerade tat und was passiert ist:",
+"Ce qui ne va pas, ou ce que vous voudriez": "Was nicht stimmt oder was Sie sich wünschen",
 "Ce signe au-dessus d'une note demande de…": "Dieses Zeichen über einer Note verlangt…",
 "Ce téléphone ne gère pas le MIDI.": "Dieses Handy unterstützt kein MIDI.",
 "Ceci est un {written}, pas un {target}": "Das ist {written}, nicht {target}",
@@ -409,6 +412,7 @@
 "Déjà à jour ({name}, {sha}).": "Bereits aktuell ({name}, {sha}).",
 "Désactivez pour vous entraîner sans aide": "Ausschalten, um ohne Hilfe zu üben",
 "Effacer": "Löschen",
+"Effacer les remarques": "Anmerkungen löschen",
 "Effacer les statistiques ?": "Statistiken löschen?",
 "Effacer toutes les statistiques": "Alle Statistiken löschen",
 "Elle remplacera toutes les données actuelles de l'appli, qui va redémarrer.": "Sie ersetzt alle aktuellen Daten der App, die dann neu startet.",
@@ -508,6 +512,7 @@
 "Gamme du jour": "Tonleiter des Tages",
 "Gammes": "Tonleitern",
 "Gammes et arpèges": "Tonleitern und Arpeggien",
+"Garder et continuer": "Speichern und weiter",
 "Gauche": "Links",
 "Gens et pays étrangers, op. 15 n° 1": "Von fremden Ländern und Menschen, op. 15 Nr. 1",
 "GitHub injoignable ({reason}).": "GitHub nicht erreichbar ({reason}).",
@@ -594,6 +599,7 @@
 "L'avancement sera effacé. La partition reste dans la bibliothèque.": "Der Fortschritt wird gelöscht. Die Noten bleiben in der Bibliothek.",
 "L'engrenage règle ces quatre exercices d'un coup : accords, armure, notes d'une partition, notes par page…": "Das Zahnrad stellt diese vier Übungen auf einmal ein: Akkorde, Tonart, Noten eines Stücks, Noten pro Seite…",
 "L'engrenage règle l'écoute de votre piano (au micro, par câble ou sans écoute) et la lecture des photos.": "Über das Zahnrad stellen Sie ein, wie die App Ihrem Klavier zuhört (Mikrofon, Kabel oder gar nicht) und wie Fotos gelesen werden.",
+"L'envoi n'a pas pu s'ouvrir.": "Das Teilen konnte nicht geöffnet werden.",
 "L'exercice est en pause.": "Die Übung ist pausiert.",
 "L'impression n'a pas pu démarrer sur cet appareil ({exc}).": "Der Druck konnte auf diesem Gerät nicht starten ({exc}).",
 "L'index": "Der Zeigefinger",
@@ -1128,6 +1134,8 @@
 "Relever la pédale": "Pedal loslassen",
 "Reliez le piano au téléphone par un câble USB. Les notes sont reconnues exactement, accords compris.": "Verbinden Sie das Klavier per USB-Kabel mit dem Handy. Die Noten werden genau erkannt, auch Akkorde.",
 "Relire la leçon": "Lektion noch einmal lesen",
+"Remarque n° {n}": "Anmerkung Nr. {n}",
+"Remarques": "Anmerkungen",
 "Remplacer et redémarrer": "Ersetzen und neu starten",
 "Remplacer vos données ?": "Ihre Daten ersetzen?",
 "Renommer": "Umbenennen",
@@ -1302,6 +1310,7 @@
 "Tout": "Alles",
 "Tout en bas": "Ganz unten",
 "Tout en haut": "Ganz oben",
+"Tout envoyer à Claude": "Alles an Claude senden",
 "Tout le morceau": "Ganzes Stück",
 "Tout le parcours": "Der ganze Lernweg",
 "Tout se joue sur la 3e note : plus basse d'un demi-ton en mineur.": "Alles hängt vom 3. Ton ab: in Moll einen Halbton tiefer.",
@@ -1794,6 +1803,14 @@
 "{n} Passagen von {total}"
 ],
 "{n} photos au plus par partition": "Höchstens {n} Fotos pro Stück",
+"{n} remarque déjà gardée": [
+"{n} Anmerkung schon gespeichert",
+"{n} Anmerkungen schon gespeichert"
+],
+"{n} remarque gardée": [
+"{n} Anmerkung gespeichert",
+"{n} Anmerkungen gespeichert"
+],
 "{n} réponse": [
 "{n} Antwort",
 "{n} Antworten"

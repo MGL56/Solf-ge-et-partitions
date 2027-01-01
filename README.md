@@ -298,6 +298,7 @@ solfege/core/                 logique sans interface, testée
   tour.py                     visites guidées : explications de chaque écran, visites déjà vues
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
+  feedback.py                 remarques notées en testant : captures et textes à envoyer
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
@@ -305,6 +306,7 @@ solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Jav
 solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
 solfege/platform/crash_report.py  rapport d'erreur : version, téléphone, partage
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
+solfege/platform/share.py     partage d'images et d'un texte avec l'appli Claude
 solfege/platform/phone_render.py fabrication du son d'une partition en tâche de fond
 solfege/platform/page_reading.py lecture des photos sur Android : pages d'un PDF, écran allumé
 solfege/platform/onnx_android.py calculs de homr sur Android (ONNX Runtime en Java)
@@ -323,6 +325,7 @@ tools/ticket.py, tickets/     suivi du développement : tickets et idées
 tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
+  feedback.py                 bouton de remarque par-dessus les écrans
   play_along.py               jouer avec la partition : barre au tempo, notes jugées
 android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
                               ScanHelper.java (scanner de documents ML Kit), MidiInput.java et
@@ -385,6 +388,15 @@ de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune a
   installé, et le code utilisé.
 - **Il faut un nouvel APK** quand `android_src/`, `recipes/`, `p4a_hook.py` ou `buildozer.spec`
   changent (hors version, icônes et listes de fichiers `source.*`). L'appli le signale et ouvre la page de compilation.
+
+### Noter des remarques en testant
+
+**Réglages > Remarques > Bouton de remarque** affiche une pastille sur tous les écrans (elle se
+déplace en la faisant glisser). La toucher capture l'écran et demande ce qui ne va pas. Les
+remarques s'accumulent, puis « Tout envoyer à Claude » ouvre l'appli Claude avec les captures, le
+texte écrit au-dessus de chacune, l'écran concerné et la version. Android 10 ou plus ; les captures
+passent par l'album « Pianauta » de la galerie, vidé à la remarque suivante. Absent de la version
+Play Store.
 
 ## Compiler l'APK Android
 

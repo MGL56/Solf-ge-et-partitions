@@ -1,0 +1,249 @@
+"""Bouton de remarque, par-dessus tous les écrans : il capture l'écran, on note ce qui ne va pas, et
+toutes les remarques partent ensemble vers Claude. Réservé au mode test."""
+import os
+
+from kivy.clock import Clock
+from kivy.core.text import Label as CoreLabel
+from kivy.core.window import Window
+from kivy.graphics import Color, Ellipse, Fbo, Rectangle
+from kivy.logger import Logger
+from kivy.metrics import dp, sp
+from kivy.uix.image import Image
+from kivy.uix.textinput import TextInput
+from kivy.uix.widget import Widget
+
+from ..core.feedback import Remarks
+from ..core.i18n import tr, trn
+from ..platform import share
+from . import theme
+from .practice import modal
+from .screens.base import label, section
+from .widgets import Card, SwitchRow, app, draw_mode_icon, primary, secondary
+
+SETTING = "feedback_button"
+PLACE = "feedback_place"  # [part de la largeur, part de la hauteur]
+
+
+class FeedbackButton(Widget):
+    """Pastille que l'on touche, ou que l'on fait glisser pour la ranger ailleurs."""
+
+    def __init__(self, tool, **kw):
+        super().__init__(size_hint=(None, None), size=(dp(46), dp(46)), **kw)
+        self.tool = tool
+        self._moved = False
+        self.bind(pos=self.draw)
+        Window.bind(size=self.place)
+        self.place()
+
+    def place(self, *_):
+        x, y = app().settings_get(PLACE) or (1, 0.4)
+        self.pos = x * (Window.width - self.width), y * (Window.height - self.height)
+        self.draw()
+
+    def draw(self, *_):
+        self.canvas.clear()
+        count = self.tool.remarks.waiting
+        with self.canvas:
+            Color(*theme.OCHRE[:3], 0.9)
+            Ellipse(pos=self.pos, size=self.size)
+            draw_mode_icon("idea", self.center_x, self.center_y, dp(26), theme.ON_ACCENT)
+            if count:
+                text = CoreLabel(text=str(count), font_size=dp(12), bold=True)
+                text.refresh()
+                side = dp(20)
+                x, y = self.x - dp(4), self.top - side + dp(4)
+                Color(*theme.BAD)
+                Ellipse(pos=(x, y), size=(side, side))
+                Color(*theme.ON_ACCENT)
+                w, h = text.texture.size
+                Rectangle(texture=text.texture, pos=(x + (side - w) / 2, y + (side - h) / 2), size=(w, h))
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        touch.grab(self)
+        self._moved = False
+        return True
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is not self:
+            return False
+        if abs(touch.x - touch.ox) + abs(touch.y - touch.oy) > dp(12):
+            self._moved = True
+        if self._moved:
+            self.center = (min(max(touch.x, self.width / 2), Window.width - self.width / 2),
+                           min(max(touch.y, self.height / 2), Window.height - self.height / 2))
+        return True
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is not self:
+            return False
+        touch.ungrab(self)
+        if self._moved:
+            app().settings_set(PLACE, [self.x / (Window.width - self.width),
+                                       self.y / (Window.height - self.height)])
+        else:
+            self.tool.capture()
+        return True
+
+
+class FeedbackTool:
+    def __init__(self):
+        self.remarks = Remarks(os.path.join(app().data_dir, "remarques"))
+        self.button = None
+        self._watch = None
+
+    def apply(self):
+        """Montre ou retire le bouton, selon le réglage."""
+        self._hide()
+        if self._watch is not None:
+            self._watch.cancel()
+            self._watch = None
+        if app().settings_get(SETTING, False):
+            self._show()
+            self._watch = Clock.schedule_interval(self._stay_on_top, 0.5)
+
+    def _show(self):
+        if self.button is None:
+            self.button = FeedbackButton(self)
+            Window.add_widget(self.button)
+
+    def _hide(self):
+        if self.button is not None:
+            Window.unbind(size=self.button.place)
+            Window.remove_widget(self.button)
+            self.button = None
+
+    def _stay_on_top(self, _dt):
+        """Une fenêtre ouverte après lui le recouvrirait : on veut aussi pouvoir la capturer."""
+        if self.button is not None and Window.children[0] is not self.button:
+            Window.remove_widget(self.button)
+            Window.add_widget(self.button)
+
+    # ------------------------------------------------------------- capture
+    def capture(self):
+        if self.remarks.sent:
+            share.forget(self.remarks.clear())
+        self._hide()
+        Clock.schedule_once(self._shoot, 0)
+
+    def _shoot(self, _dt):
+        image = self.remarks.new_image()
+        try:
+            if os.path.exists(image):  # capture précédente abandonnée
+                os.remove(image)
+            # Redessiné juste avant : après l'affichage, le contenu de l'écran n'est plus garanti.
+            Window.dispatch("on_draw")
+            os.replace(Window.screenshot(image), image)
+        except (OSError, TypeError) as exc:
+            Logger.warning(f"Remarque : capture impossible ({exc})")
+            self._show()
+            return
+        self._ask(image)
+
+    def _ask(self, image):
+        remarks, screen = self.remarks, app().sm.current
+        number = len(remarks.items) + 1
+        view, card = modal(tr("Remarque n° {n}", n=number))
+        view.pos_hint = {"center_x": 0.5, "top": 0.97}  # le clavier d'Android prend le bas
+        view.auto_dismiss = False
+        card.add_widget(Image(source=image, nocache=True, size_hint_y=None, height=dp(150)))
+        field = TextInput(hint_text=tr("Ce qui ne va pas, ou ce que vous voudriez"),
+                          hint_text_color=theme.FAINT, size_hint_y=None, height=dp(88),
+                          font_size="16sp", padding=(dp(10), dp(10)), background_normal="",
+                          background_active="", background_color=theme.PAPER,
+                          foreground_color=theme.INK, cursor_color=theme.ACCENT)
+        card.add_widget(field)
+
+        def add():
+            write_on(image, f"{number}. {screen}" + (f" : {field.text.strip()}" if field.text.strip() else ""))
+            remarks.add(image, screen, field.text)
+
+        def keep():
+            add()
+            view.dismiss()
+
+        def send():
+            if field.text.strip() or not remarks.items:
+                add()
+            view.dismiss()
+            self.send()
+
+        card.add_widget(primary(tr("Garder et continuer"), keep, icon="save"))
+        card.add_widget(secondary(tr("Tout envoyer à Claude"), send, icon="send"))
+        if remarks.items:
+            kept = len(remarks.items)
+            card.add_widget(label(trn("{n} remarque déjà gardée", "{n} remarques déjà gardées", kept),
+                                  size="13sp", color=theme.MUTED, halign="center"))
+        card.add_widget(secondary(tr("Annuler"), view.dismiss))
+        view.bind(on_dismiss=lambda *_: self._show())
+        view.open()
+
+    # --------------------------------------------------------------- envoi
+    def send(self):
+        """Ouvre Claude avec toutes les remarques. Faux si rien n'est parti."""
+        remarks = self.remarks
+        if not remarks.items:
+            return False
+        share.forget(remarks.shared)
+        remarks.shared = []
+        images = [(remarks.path(i), f"remarque-{n}.png") for n, i in enumerate(remarks.items, 1)]
+        shared = share.send_to_claude(images, remarks.message(app()._version()))
+        if shared is not None:
+            remarks.mark_sent(shared)
+        if self.button is not None:
+            self.button.draw()
+        return shared is not None
+
+
+def write_on(path, text):
+    """Écrit ``text`` au-dessus de la capture : il reste avec elle, où qu'elle arrive."""
+    from kivy.core.image import Image as CoreImage
+
+    shot = CoreImage(path, nocache=True).texture
+    width, margin = shot.width, int(dp(10))
+    line = CoreLabel(text=text, font_size=sp(16), bold=True, color=(0, 0, 0, 1),
+                     text_size=(width - 2 * margin, None))
+    line.refresh()
+    top = line.texture.height + 2 * margin
+    fbo = Fbo(size=(width, shot.height + top))
+    with fbo:
+        Color(1, 1, 1, 1)
+        Rectangle(pos=(0, 0), size=fbo.size)
+        Rectangle(texture=shot, pos=(0, 0), size=shot.size)
+        Color(0, 0, 0, 1)
+        Rectangle(texture=line.texture, pos=(margin, shot.height + margin), size=line.texture.size)
+    fbo.draw()
+    fbo.texture.save(path, flipped=True)
+
+
+class FeedbackCard(Card):
+    """Réglages : affiche le bouton, et renvoie les dernières remarques."""
+
+    def __init__(self, tool, **kw):
+        super().__init__(**kw)
+        self.tool = tool
+        self.add_widget(section(tr("Remarques"), "idea"))
+        row = SwitchRow(tr("Bouton de remarque"), tr("Capture l'écran, à envoyer à Claude"), icon="idea",
+                        active=bool(app().settings_get(SETTING, False)))
+        row.bind(active=self._switch)
+        self.add_widget(row)
+        if tool.remarks.items:
+            self.info = label(trn("{n} remarque gardée", "{n} remarques gardées", len(tool.remarks.items)),
+                              size="13sp", color=theme.MUTED)
+            self.add_widget(self.info)
+            self.add_widget(secondary(tr("Tout envoyer à Claude"), self._send, icon="send"))
+            self.add_widget(secondary(tr("Effacer les remarques"), self._clear, icon="delete"))
+
+    def _switch(self, _w, active):
+        app().settings_set(SETTING, active)
+        self.tool.apply()
+
+    def _send(self):
+        if not self.tool.send():
+            self.info.text = tr("L'envoi n'a pas pu s'ouvrir.")
+
+    def _clear(self):
+        share.forget(self.tool.remarks.clear())
+        self.tool.apply()
+        app().sm.current_screen.on_pre_enter()

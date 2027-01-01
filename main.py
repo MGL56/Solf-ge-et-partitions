@@ -54,6 +54,7 @@ from solfege.ui.screens.daily import DailyScreen, mark_done  # noqa: E402
 from solfege.ui.screens.exercise import ExerciseScreen  # noqa: E402
 from solfege.ui.screens.exercise_options import ExerciseOptionsScreen  # noqa: E402
 from solfege.ui.screens.exercises import ExercisesScreen  # noqa: E402
+from solfege.ui.feedback import FeedbackTool  # noqa: E402
 from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
 from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
@@ -125,6 +126,7 @@ class PianoNotesApp(App):
 
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
+        self.feedback = None if edition.play_store() else FeedbackTool()
         self._create_screens("home" if self.settings_get(i18n.SETTING) else "language")
         Window.bind(size=lambda *_: Clock.schedule_once(self._apply_insets, 0.25))
         return self.root_box
@@ -158,6 +160,8 @@ class PianoNotesApp(App):
         self.tours = TourGuide(self.sm)
         self.root_box.clear_widgets()
         self.root_box.add_widget(self.sm)
+        if self.feedback is not None:
+            self.feedback.apply()  # dessiné aux nouvelles couleurs
 
     def set_dark(self, dark):
         """Clair ou sombre, tout de suite. Les écrans sont recréés avec les nouvelles couleurs. Rien

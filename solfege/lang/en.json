@@ -179,6 +179,7 @@
 "Besoin d'aide ?": "Need help?",
 "Bienvenue !": "Welcome!",
 "Blanche": "Half note",
+"Bouton de remarque": "Feedback button",
 "Branche : {name}": "Branch: {name}",
 "Branche introuvable sur GitHub (supprimée ?).": "Branch not found on GitHub (deleted?).",
 "Branche à tester": "Branch to test",
@@ -212,6 +213,7 @@
 "C'était un {expected}, pas un {given}": "It was {expected}, not {given}",
 "C'était une {interval}, pas une {given}": "Correct answer: {interval}, not {given}",
 "C, c'est la mesure à quatre temps.": "C means 4/4 time.",
+"Capture l'écran, à envoyer à Claude": "Captures the screen, to send to Claude",
 "Catalogue": "Catalog",
 "Ce PDF a {count} pages : {max} au plus par partition.": "This PDF has {count} pages: {max} at most per score.",
 "Ce PDF ne s'ouvre pas : il est abîmé ou protégé.": "This PDF can't be opened: it is damaged or protected.",
@@ -228,6 +230,7 @@
 "Ce n'est pas un {note}": "It isn't {note}",
 "Ce n'est pas une {interval}": "Wrong answer: {interval}",
 "Ce que je faisais, et ce qui s'est passé :": "What I was doing, and what happened:",
+"Ce qui ne va pas, ou ce que vous voudriez": "What is wrong, or what you would like",
 "Ce signe au-dessus d'une note demande de…": "This sign above a note asks you to…",
 "Ce téléphone ne gère pas le MIDI.": "This phone doesn't support MIDI.",
 "Ceci est un {written}, pas un {target}": "This is {written}, not {target}",
@@ -409,6 +412,7 @@
 "Déjà à jour ({name}, {sha}).": "Already up to date ({name}, {sha}).",
 "Désactivez pour vous entraîner sans aide": "Turn off to practice without help",
 "Effacer": "Delete",
+"Effacer les remarques": "Delete the notes",
 "Effacer les statistiques ?": "Erase the statistics?",
 "Effacer toutes les statistiques": "Erase all statistics",
 "Elle remplacera toutes les données actuelles de l'appli, qui va redémarrer.": "It will replace all the app's current data, and the app will restart.",
@@ -508,6 +512,7 @@
 "Gamme du jour": "Scale of the day",
 "Gammes": "Scales",
 "Gammes et arpèges": "Scales and arpeggios",
+"Garder et continuer": "Keep and continue",
 "Gauche": "Left",
 "Gens et pays étrangers, op. 15 n° 1": "Of Foreign Lands and Peoples, Op. 15 No. 1",
 "GitHub injoignable ({reason}).": "GitHub can't be reached ({reason}).",
@@ -594,6 +599,7 @@
 "L'avancement sera effacé. La partition reste dans la bibliothèque.": "Its progress will be erased. The score stays in the library.",
 "L'engrenage règle ces quatre exercices d'un coup : accords, armure, notes d'une partition, notes par page…": "The gear sets these four exercises all at once: chords, key signature, notes from a score, notes per page…",
 "L'engrenage règle l'écoute de votre piano (au micro, par câble ou sans écoute) et la lecture des photos.": "The gear sets how the app listens to your piano (microphone, cable or no listening) and how photos are read.",
+"L'envoi n'a pas pu s'ouvrir.": "Sharing could not be opened.",
 "L'exercice est en pause.": "The exercise is paused.",
 "L'impression n'a pas pu démarrer sur cet appareil ({exc}).": "Printing couldn't start on this device ({exc}).",
 "L'index": "The index finger",
@@ -1128,6 +1134,8 @@
 "Relever la pédale": "Release the pedal",
 "Reliez le piano au téléphone par un câble USB. Les notes sont reconnues exactement, accords compris.": "Connect the piano to the phone with a USB cable. Notes are recognized exactly, chords included.",
 "Relire la leçon": "Read the lesson again",
+"Remarque n° {n}": "Note no. {n}",
+"Remarques": "Notes",
 "Remplacer et redémarrer": "Replace and restart",
 "Remplacer vos données ?": "Replace your data?",
 "Renommer": "Rename",
@@ -1302,6 +1310,7 @@
 "Tout": "All",
 "Tout en bas": "At the very bottom",
 "Tout en haut": "At the very top",
+"Tout envoyer à Claude": "Send everything to Claude",
 "Tout le morceau": "Whole piece",
 "Tout le parcours": "The whole path",
 "Tout se joue sur la 3e note : plus basse d'un demi-ton en mineur.": "It all depends on the 3rd note: a half step lower in minor.",
@@ -1794,6 +1803,14 @@
 "{n} passages of {total}"
 ],
 "{n} photos au plus par partition": "{n} photos at most per score",
+"{n} remarque déjà gardée": [
+"{n} note already kept",
+"{n} notes already kept"
+],
+"{n} remarque gardée": [
+"{n} note kept",
+"{n} notes kept"
+],
 "{n} réponse": [
 "{n} answer",
 "{n} answers"
