@@ -7,7 +7,7 @@ fichiers: tools/publish_site.py tools/site_public/README.md tests/test_publish_s
 maj: 2026-12-29 22:48
 ---
 
-# 130 · Site et homr dans un dépôt public à part
+# 132 · Site et homr dans un dépôt public à part
 
 **En cours** · technique · mis à jour le 2026-12-29 22:48
 

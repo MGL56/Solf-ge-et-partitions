@@ -7,7 +7,7 @@ fichiers: solfege/core/dev_code.py solfege/ui/dev_card.py solfege/core/edition.p
 maj: 2027-01-01 14:15
 ---
 
-# 131 · Passer le code en privé sans perdre le mode test
+# 133 · Passer le code en privé sans perdre le mode test
 
 **En cours** · technique · mis à jour le 2027-01-01 14:15
 

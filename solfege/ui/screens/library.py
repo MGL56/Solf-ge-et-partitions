@@ -33,13 +33,13 @@ from ..pages_dialog import PagesDialog
 from ..server_dialog import open_server_settings
 from ..widgets import (
     NAME_HINT, BusyBar, GearButton, LevelBar, ModeIcon, NameField, app,
-    ask_text, confirm, primary, scroll_page, secondary,
+    ask_text, confirm, primary, scroll_page,
 )
 from .base import ScrollScreen, label
 from .catalogue import LevelMark
 from .pieces import (
     WHOLE, PassageGrid, TapCard, ask_source, ask_split, chevron, choose, open_book,
-    passage_title, play_piece, print_score, text_column,
+    passage_title, print_score, text_column,
 )
 
 STATUS_TEXT = Table({
@@ -144,9 +144,9 @@ class FooterTile(TapCard):
 class ChoicePanel(BoxLayout):
     """En haut d'un morceau déplié : ce qui est choisi, et ce que l'on peut en faire. Sa hauteur ne
     change pas d'un choix à l'autre.
-    ``action`` : ``(texte, icône, fonction)`` du bouton principal."""
+    ``play`` ouvre la partition, où l'on écoute et où l'on joue."""
 
-    def __init__(self, name, info, advised, listen, action, **kw):
+    def __init__(self, name, info, advised, play, **kw):
         super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(8),
                          padding=(dp(10), dp(8), dp(10), dp(10)), **kw)
         self.bind(minimum_height=self.setter("height"), pos=self._draw, size=self._draw)
@@ -156,11 +156,7 @@ class ChoicePanel(BoxLayout):
             label(name, size="15sp", bold=True, height=dp(22), shorten=True, shorten_from="right"),
             label(info, size="13sp", color=theme.ACCENT if advised else theme.MUTED, height=dp(18),
                   shorten=True, shorten_from="right")))
-        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-        row.add_widget(secondary(tr("Écouter"), listen, icon="sound", height=dp(48)))
-        text, icon, start = action
-        row.add_widget(primary(text, start, icon=icon, height=dp(48)))
-        self.add_widget(row)
+        self.add_widget(primary(tr("Jouer"), play, icon="piano", height=dp(48)))
 
     def on_touch_down(self, touch):
         # À côté des boutons, un appui ne replie pas la carte.
@@ -357,8 +353,7 @@ class LibraryScreen(ScrollScreen):
         choice = self._choice or advised or WHOLE
         if choice == WHOLE:
             self._show(choice, tr("Tout le morceau"), measures, False,
-                       lambda: a.open_score(score_id),
-                       (tr("Jouer"), "piano", lambda: play_piece(score_id)))
+                       lambda: a.open_score(score_id))
             return
         t = next(t for t in tracks if (t["id"], t["hand"]) == choice)
         info = STATUS_TITLES[t["status"]] + (f" · {t['bpm']} bpm" if t["bpm"] else "")
@@ -369,8 +364,7 @@ class LibraryScreen(ScrollScreen):
         name = passage_title(t, score) + " \u00b7 " + lower_first(HAND_TITLES[t["hand"]])
         draft = t if t["id"] < 0 else None
         self._show(choice, name, info, choice == advised,
-                   lambda: a.open_passage(*choice, listen=True, draft=draft),
-                   (tr("Jouer"), "piano", lambda: a.open_passage(*choice, draft=draft)))
+                   lambda: a.open_passage(*choice, draft=draft))
 
     def _menu(self, row, learning):
         """Ce qui concerne le morceau entier et sert moins souvent."""
