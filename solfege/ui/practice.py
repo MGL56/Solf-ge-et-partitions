@@ -34,6 +34,17 @@ def modal(title):
     return view, card
 
 
+def ask_save(screen):
+    """Retour demandé pendant une séance. Renvoie vrai si une question est posée avant de quitter."""
+    if screen.elapsed < MIN_SAVED:
+        return False
+    confirm(tr("Quitter ?"), tr("Vous avez joué {duration}.", duration=fmt_duration(screen.elapsed)), [
+        (tr("Noter ma séance"), screen.ask_finish, True, "save"),
+        (tr("Quitter sans enregistrer"), lambda: app().leave_practice(), False, "leave"),
+        (tr("Continuer"), None, False, "play")])
+    return True
+
+
 class PracticeScreen(Screen):
     """Les écrans dérivés remplissent ``content`` et définissent ``ask_finish`` et ``on_tick``."""
 
@@ -169,10 +180,4 @@ class PracticeScreen(Screen):
     def ask_leave(self):
         """Retour demandé. Renvoie vrai si une question est posée avant de quitter."""
         self.stop_run()
-        if self.elapsed < MIN_SAVED:
-            return False
-        confirm(tr("Quitter ?"), tr("Vous avez joué {duration}.", duration=fmt_duration(self.elapsed)), [
-            (tr("Noter ma séance"), self.ask_finish, True, "save"),
-            (tr("Quitter sans enregistrer"), lambda: app().leave_practice(), False, "leave"),
-            (tr("Continuer"), None, False, "play")])
-        return True
+        return ask_save(self)

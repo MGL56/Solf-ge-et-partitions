@@ -14,7 +14,6 @@ from typing import Optional
 from .i18n import Table
 from .library import with_title
 from .musicxml import Part, Score
-from .playback import Timeline
 from .practice import GOOD, HARD, due_date, next_interval
 
 LEFT, RIGHT, BOTH = "left", "right", "both"
@@ -140,33 +139,11 @@ class PassageClock:
         return self.order[i], float(q - self.starts[i])
 
 
-def listen_segments(timeline: Timeline, first: int, last: int) -> list[tuple[float, float]]:
-    """Portions ``(début, fin)`` de la chronologie du morceau à jouer pour entendre une fois
-    chaque mesure de ``first`` à ``last`` : les reprises sont sautées."""
-    ends = timeline.occurrence_start[1:] + [timeline.duration]
-    out = []
-    m = first
-    while m <= last:
-        if m not in timeline.order:
-            m += 1
-            continue
-        occ = timeline.order.index(m)
-        start = timeline.occurrence_start[occ]
-        while m < last and occ + 1 < len(timeline.order) and timeline.order[occ + 1] == m + 1:
-            occ, m = occ + 1, m + 1
-        out.append((start, ends[occ]))
-        m += 1
-    return out
-
-
-def timeline_place(timeline: Timeline, score: Score, seconds: float) -> tuple[int, float]:
-    """``(mesure, position en noires)`` d'un instant de la chronologie."""
-    occ = max(0, bisect_right(timeline.occurrence_start, seconds + 1e-6) - 1)
-    start = timeline.occurrence_start[occ]
-    end = (timeline.occurrence_start + [timeline.duration])[occ + 1]
-    measure = timeline.order[occ]
-    share = (seconds - start) / (end - start) if end > start else 0.0
-    return measure, min(1.0, max(0.0, share)) * float(score.measure_length(measure))
+def played_once(score: Score) -> Score:
+    """La même partition sans ses reprises : chaque mesure est entendue une fois."""
+    return replace(score, parts=[replace(part, measures=[
+        replace(m, repeat_forward=False, repeat_backward=False, endings=(), ending_start=False, ending_stop=False)
+        for m in part.measures]) for part in score.parts])
 
 
 def written_tempo(score: Score) -> int:

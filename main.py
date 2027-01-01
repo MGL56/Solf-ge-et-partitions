@@ -65,7 +65,8 @@ from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.composer import Composition  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
-from solfege.ui.screens.pieces import PieceSettingsScreen, PassageScreen  # noqa: E402
+from solfege.ui.screens.passage import PassageScreen  # noqa: E402
+from solfege.ui.screens.pieces import PieceSettingsScreen  # noqa: E402
 from solfege.ui.screens.plan import PlanScreen  # noqa: E402
 from solfege.ui.screens.results import ResultsScreen  # noqa: E402
 from solfege.ui.screens.rhythm import RhythmScreen  # noqa: E402
