@@ -125,7 +125,8 @@ premières notes.
   par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
   portée. L'appli propose le passage à jouer maintenant. « Commencer » lance un
   compte à rebours (3, 2, 1, Go !), puis une barre avance sur l'extrait gravé au tempo choisi ; « Écouter » joue
-  seulement les mesures affichées, et une seule main si on n'en joue qu'une.
+  seulement les mesures affichées, et une seule main si on n'en joue qu'une. C'est le même lecteur
+  que pour un morceau entier : barre à déplacer, tempo, pédale, mesures par ligne, plein écran.
   Pendant que la barre avance, le piano est écouté, au micro ou en MIDI (au choix avec
   l'engrenage de « Morceaux ») : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
   bilan à la fin. Au micro, les accords sont reconnus parmi les notes attendues, et le
@@ -330,6 +331,7 @@ tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
   feedback.py                 bouton de remarque par-dessus les écrans
+  screens/passage.py          jouer un passage : le lecteur de score.py, réduit à quelques mesures
   play_along.py               jouer avec la partition : barre au tempo, notes jugées
 android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
                               ScanHelper.java (scanner de documents ML Kit), MidiInput.java et
@@ -401,9 +403,10 @@ remarques s'accumulent, puis « Tout envoyer à Claude » les envoie toutes, ave
 au-dessus de chaque capture, l'écran concerné et la version. Absent de la version Play Store.
 
 - **Avec une clé GitHub** (Réglages > Remarques > Ajouter une clé GitHub) : envoi direct dans le
-  dépôt privé `MGL56/Pianauta-remarques`, une issue par envoi. Écrire ensuite « remarques » dans le
-  projet Claude, qui les lit avec `python3 tools/remarques.py`. La clé lit le code et écrit des
-  issues, rien d'autre ; elle reste sur le téléphone, hors des sauvegardes.
+  dépôt privé `MGL56/Pianauta-remarques`, une issue par envoi. Son arrivée lance une tâche du
+  projet Claude, qui lit les remarques avec `python3 tools/remarques.py` et les traite. La
+  clé lit le code et écrit des issues, rien d'autre ; elle reste sur le téléphone, hors des
+  sauvegardes.
 - **Sans clé** : partage vers l'appli Claude (Android 10 ou plus). Les captures passent par l'album
   « Pianauta » de la galerie, vidé à la remarque suivante.
 

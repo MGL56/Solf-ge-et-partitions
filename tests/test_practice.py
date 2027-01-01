@@ -330,18 +330,10 @@ def test_passage_clock():
     assert pieces._beat((2, 2)) == 2 and pieces._beat((3, 8)) == Fraction(1, 2)
 
 
-def test_listen_only_the_passage():
+def test_a_passage_is_heard_without_its_repeats():
     score = load(EXAMPLE)
-    timeline = build_timeline(score)
-    starts = timeline.occurrence_start + [timeline.duration]
-    last = score.measure_count - 1
-    for first in range(last):
-        for end in range(first, last + 1):
-            heard = [timeline.order[i] for a, b in pieces.listen_segments(timeline, first, end)
-                     for i in range(len(timeline.order)) if a <= starts[i] < b]
-            assert heard == list(range(first, end + 1))  # chaque mesure une fois, rien d'autre
-    # Reprise au milieu du passage : 0 1 | 0 1 | 2
-    t = Timeline(order=[0, 1, 0, 1, 2], occurrence_start=[0, 1, 2, 3, 4], duration=5)
-    assert pieces.listen_segments(t, 0, 2) == [(0, 2), (4, 5)]
-    measure, onset = pieces.timeline_place(timeline, score, timeline.occurrence_start[1])
-    assert (measure, onset) == (timeline.order[1], 0)
+    score.parts[0].measures[1].repeat_backward = True
+    part = pieces.excerpt(score, 0, 2)
+    assert build_timeline(part).order == [0, 1, 0, 1, 2]
+    assert build_timeline(pieces.played_once(part)).order == [0, 1, 2]
+    assert part.parts[0].measures[1].repeat_backward  # toujours dessinée

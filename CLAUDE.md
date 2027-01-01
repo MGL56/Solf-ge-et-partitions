@@ -32,8 +32,11 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
   carte qui propose l'envoi a aussi un choix « Envoyer et fusionner ». Jamais de fusion sans accord.
 - **Idée de l'utilisateur** (« idée : ... », « note que... ») : `idea "..."`, sans la développer.
   Ne pas transformer une idée en ticket (`promote N`) sans qu'il le demande.
-- **« remarques »** (remarques envoyées depuis l'appli) : `python3 tools/remarques.py` les affiche et
-  enregistre les captures, à regarder une par une. Un ticket par remarque, sauf si elle en rejoint un ;
-  puis `--close N` et un résumé à l'utilisateur.
+- **Remarques envoyées depuis l'appli** : chaque envoi lance une tâche Claude, sans que l'utilisateur
+  écrive rien (s'il écrit « remarques », faire la même chose). `python3 tools/remarques.py` affiche
+  celles qui attendent et enregistre les captures, à regarder une par une ; `--take N` avant de
+  commencer, pour que deux sessions ne fassent pas le même envoi. Un ticket par remarque, sauf si elle
+  en rejoint un, puis la corriger ; une question reçoit une réponse. `--close N` une fois les tickets
+  créés, et un résumé à l'utilisateur. Envoi du code et fusion : sur son accord, comme d'habitude.
 - **Problème découvert hors sujet** : créer un ticket plutôt que de le corriger au passage.
 - Ne jamais annuler ni committer les modifications non committées d'une autre session.

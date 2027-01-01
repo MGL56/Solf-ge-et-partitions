@@ -203,7 +203,7 @@ class FeedbackTool:
                 remarks.mark_sent()
             self._set_sending(False)
             if failure is None:
-                confirm(tr("Remarques envoyées"), tr("Écrivez « remarques » dans le projet Claude."),
+                confirm(tr("Remarques envoyées"), tr("Claude s'en occupe, sans rien d'autre à faire."),
                         [(tr("Continuer"), None, True)])
             else:
                 confirm(tr("Remarques non envoyées"), failure,

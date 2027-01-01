@@ -1,5 +1,5 @@
 """Jouer au piano avec la partition : une barre avance au tempo et les notes jouées sont jugées.
-Commun à un passage (``PassageScreen``) et à tout un morceau (``ScoreScreen``)."""
+Sert à tout un morceau (``ScoreScreen``) et à un passage (``PassageScreen``)."""
 import time
 from math import ceil
 
@@ -27,7 +27,7 @@ class PlayAlong:
 
     COUNTDOWN = True
     FOLLOW_TOP = False  # la ligne jouée monte en haut, pour lire d'avance la suivante
-    DONE = N_("Passage terminé : recommencez, ou touchez « J'ai terminé ».")
+    DONE = N_("Morceau terminé.")
 
     def __init__(self, **kw):
         self._run = None  # avancée de la barre
@@ -65,7 +65,7 @@ class PlayAlong:
         """Entrée prête, ou refusée : ``note_input.source`` est alors ``SCREEN``."""
         a = app()
         if not self._asking:  # message tardif : clavier branché ou non
-            if self._run is not None and self._q < 0 and message:
+            if self._run is not None and self._wait > 0 and message:
                 self._say(message, theme.ACCENT)
             return
         self._asking = False
@@ -117,9 +117,6 @@ class PlayAlong:
             self._judge = None
         self._stop_listening()
         self.show_stopped()
-        if getattr(self, "passage", None):
-            self.view.set_playhead(None, None, ())
-            self._show_info()
 
     def _advance(self, _dt):
         now = time.monotonic()
@@ -131,7 +128,7 @@ class PlayAlong:
             return
         if self._wait > 0:
             self._wait -= dt
-            self._q = -self._wait * self.tempo.value / 60
+            self._q = self._start_q - self._wait * self.tempo.value / 60
         else:
             self._q += dt * self.tempo.value / 60
         due = [c for c in self._clicks if c[0] <= self._q]
@@ -144,16 +141,15 @@ class PlayAlong:
         if self._q >= self.clock.total + tail:
             self._end_run()
             return
-        if self._q < 0:
+        if self._wait > 0:
             number = ceil(self._wait / COUNT_S)
             if number <= COUNT_IN and number != self.countdown.number:
                 self.countdown.number = number
                 app().play_countdown()
-            self._bar(0, 0.0)
+            self._bar(*self.clock.locate(self._start_q))
             return
         if self.COUNTDOWN:
             self.countdown.go()
-        self.played = True
         if due:
             self._say(tr("À vous · {n} bpm", n=int(self.tempo.value)), theme.ACCENT)
         self._bar(*self.clock.locate(self._q))

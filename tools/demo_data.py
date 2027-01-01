@@ -203,6 +203,7 @@ def _answer(run, kind):
 
 def _played(screen):
     """Passage à moitié joué : notes justes en vert, une en rouge, barre au milieu."""
+    screen._ui_event.cancel()  # remettrait la barre au début
     judge = PlayJudge(screen.view.score, screen.clock.starts, screen.clock.order)
     q = float(screen.clock.starts[2]) + 1
     bpm = screen.tempo.value
