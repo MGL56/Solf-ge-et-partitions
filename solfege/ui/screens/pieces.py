@@ -44,7 +44,7 @@ PASSAGE_WIDTH = dp(70)  # colonne des mesures, dans un morceau déplié
 SIZES = (4, 8, 16)
 LISTEN_TITLES = Table({MIC: "Micro", MIDI: "Clavier MIDI", SCREEN: "Sans écoute"})
 LISTEN_HELP = Table({
-    MIC: "Posez le téléphone près du piano. Le métronome se tait après le compte à rebours, "
+    MIC: "Posez le téléphone près du piano. Le métronome se tait pendant que vous jouez, "
          "pour ne pas être entendu avec le piano.",
     MIDI: "Reliez le piano au téléphone par un câble USB. Les notes sont reconnues exactement, "
           "accords compris.",
@@ -516,6 +516,7 @@ class PassageScreen(PracticeScreen):
     Pendant que la barre avance, le piano est écouté (micro ou MIDI) : chaque note passe en vert
     si elle est juste et en rythme, en rouge sinon."""
 
+    COUNTDOWN = True
     DONE = N_("Passage terminé : recommencez, ou touchez « J'ai terminé ».")
 
     def __init__(self, **kw):
@@ -621,7 +622,8 @@ class PassageScreen(PracticeScreen):
 
     def _start_bar(self):
         self.start_button.mode = "stop"
-        self._wait = COUNT_IN * COUNT_S + 0.3  # secondes avant la première note (0,3 s de marge)
+        # Secondes avant la première note (0,3 s de marge avant le 3).
+        self._wait = COUNT_IN * COUNT_S + 0.3 if self.COUNTDOWN else 0.0
         self._q = -self._wait * self.tempo.value / 60
         self._clicks = list(self.clock.clicks)
         self._time = time.monotonic()
@@ -655,7 +657,7 @@ class PassageScreen(PracticeScreen):
         due = [c for c in self._clicks if c[0] <= self._q]
         if due:
             del self._clicks[:len(due)]
-            # Au micro, pas de clic après le compte à rebours : il serait entendu avec le piano.
+            # Au micro, pas de clic : il serait entendu avec le piano.
             if self._judge is None or app().note_input.source != MIC:
                 app().play_click(accent=due[-1][1])
         tail = self._hear() if self._judge else 0
@@ -882,8 +884,10 @@ class PassageScreen(PracticeScreen):
 
 class PieceScreen(PassageScreen):
     """Tout le morceau joué au piano, reprises comprises : même barre et même écoute que pour un
-    passage, mais rien n'est noté dans un carnet. Seul le temps de piano compte."""
+    passage, mais sans compte à rebours, et rien n'est noté dans un carnet. Seul le temps de
+    piano compte."""
 
+    COUNTDOWN = False
     DONE = N_("Morceau terminé : recommencez, ou touchez « J'ai terminé ».")
 
     def __init__(self, **kw):

@@ -133,8 +133,9 @@ premières notes.
   soi-même « difficile », « réussi » ou « facile », ce qui fixe la date de révision. Le temps
   passé compte dans l'objectif du jour.
 - **Jouer un morceau** en entier, sans l'apprendre : ni passages ni avancement, le morceau reste
-  « pas commencé ». Même barre au tempo et même écoute du piano que pour un passage, reprises
-  comprises ; la ligne jouée monte en haut de l'écran. Le temps passé compte dans Progrès.
+  « pas commencé ». Même barre au tempo et même écoute du piano que pour un passage, mais sans
+  compte à rebours, reprises comprises ; la ligne jouée monte en haut de l'écran. Le temps passé
+  compte dans Progrès.
 - **Intervalles, accords, groupes** (lecture) : deux notes superposées dont on nomme
   l'intervalle (de la seconde à l'octave), accords de trois notes (tierces superposées) à
   jouer au clavier dans n'importe quel ordre, ou groupes de notes en mouvement mélodique
