@@ -63,3 +63,16 @@ def test_only_new_answers_are_unread(tmp_path):
     assert found.unread == 1 and not found.pending
     found.mark_seen(2)
     assert Talks(str(tmp_path)).unread == 0
+
+
+def test_claude_names_a_conversation_without_making_it_unread(tmp_path):
+    found = Talks(str(tmp_path))
+    found.update([issue(title="2 remarques · 0.6.0", state="closed")])
+    found.mark_seen(3)
+    named = {**issue(title="2 remarques · 0.6.0", state="closed", updated="2027-01-01T11:00:00Z"),
+             "milestone": {"title": "Changer le tempo"}}
+    found.update([named])
+    assert found.get(3)["title"] == "Changer le tempo" and found.unread == 0
+    found.update([{**named, "state": "open", "labels": [{"name": talks.ANSWERED}],
+                   "updated_at": "2027-01-01T12:00:00Z"}])
+    assert found.unread == 1

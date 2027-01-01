@@ -1,12 +1,15 @@
 """Quand laisser le clavier d'Android corriger ce qu'on écrit.
 
 Le clavier corrige dans sa propre copie du texte, et l'appli n'en reçoit que des effacements et
-des ajouts, appliqués là où est le curseur. Cette copie part vide à chaque ouverture du clavier.
-La correction n'est donc sûre que si le champ était vide lui aussi, et si le curseur reste à la
-fin : sinon elle modifierait le mauvais mot, et la touche d'effacement ne ferait plus rien.
+des ajouts, appliqués là où est le curseur. On lui donne donc le texte placé avant le curseur
+(``platform/keyboard.py``). Sa copie reste juste tant que la suite du texte ne change pas : écrire
+et effacer ne touchent que ce qui précède. Si le curseur bouge, il faut lui redonner le texte,
+sinon il modifierait le mauvais mot.
 """
+from __future__ import annotations
 
 
-def can_correct(correcting: bool, length: int, cursor: int, selected: bool) -> bool:
-    """``correcting`` : le clavier corrige déjà, et tout le texte du champ vient de lui."""
-    return length == 0 or (correcting and cursor == length and not selected)
+def split(text: str, cursor: int, selected: bool) -> tuple[str, str] | None:
+    """Texte à donner au clavier, et suite à surveiller. ``None`` : pas de correction, car une
+    sélection se remplace en entier, ce que le clavier ne sait pas."""
+    return None if selected else (text[:cursor], text[cursor:])
