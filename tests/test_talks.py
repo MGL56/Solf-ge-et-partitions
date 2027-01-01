@@ -87,3 +87,16 @@ def test_a_sent_message_shows_at_once_then_gives_way_to_the_real_one(tmp_path):
     assert not list((tmp_path / "talks").glob("*local*"))
     found.update([])
     assert not found.items
+
+
+def test_claude_names_a_conversation_without_making_it_unread(tmp_path):
+    found = Talks(str(tmp_path))
+    found.update([issue(title="2 remarques · 0.6.0", state="closed")])
+    found.mark_seen(3)
+    named = {**issue(title="2 remarques · 0.6.0", state="closed", updated="2027-01-01T11:00:00Z"),
+             "milestone": {"title": "Changer le tempo"}}
+    found.update([named])
+    assert found.get(3)["title"] == "Changer le tempo" and found.unread == 0
+    found.update([{**named, "state": "open", "labels": [{"name": talks.ANSWERED}],
+                   "updated_at": "2027-01-01T12:00:00Z"}])
+    assert found.unread == 1

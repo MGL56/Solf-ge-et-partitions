@@ -1,27 +1,25 @@
-"""Correction du clavier : seulement quand sa copie du texte est celle du champ."""
+"""Correction du clavier : sa copie du texte doit rester celle du champ, jusqu'au curseur."""
 import ast
 from importlib.util import find_spec
 from pathlib import Path
 
-from solfege.core.correction import can_correct
+from solfege.core.correction import split
 
 
-def test_an_empty_field_is_corrected():
-    assert can_correct(False, 0, 0, False)
-    assert can_correct(True, 0, 0, False)
+def test_the_keyboard_gets_the_text_before_the_cursor():
+    assert split("", 0, False) == ("", "")
+    assert split("bonjour", 7, False) == ("bonjour", "")
+    assert split("bonjour", 3, False) == ("bon", "jour")
 
 
-def test_writing_at_the_end_keeps_the_correction():
-    assert can_correct(True, 7, 7, False)
+def test_writing_or_erasing_leaves_the_rest_alone_but_moving_does_not():
+    tail = split("un mot ici", 6, False)[1]
+    assert split("un mots ici", 7, False)[1] == split("un  ici", 3, False)[1] == tail
+    assert split("un mot ici", 2, False)[1] != tail
 
 
-def test_moving_the_cursor_or_selecting_stops_it():
-    assert not can_correct(True, 7, 3, False)
-    assert not can_correct(True, 7, 7, True)
-
-
-def test_text_already_there_is_never_corrected():
-    assert not can_correct(False, 7, 7, False)
+def test_a_selection_is_never_corrected():
+    assert split("bonjour", 7, True) is None
 
 
 def _methods(path):
