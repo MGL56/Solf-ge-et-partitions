@@ -401,7 +401,7 @@ Ensuite, pas besoin d'y revenir : l'accueil propose chaque nouvelle version de l
 et un bouton reste dans « Mes discussions » tant qu'elle n'est pas installée. Il la télécharge, puis
 redémarre l'appli.
 
-- **Dépôt privé** : il faut la clé GitHub de **Réglages > Remarques**, avec accès à ce dépôt.
+- **Dépôt privé** : il faut la clé GitHub de **Réglages > Discuter avec Claude**, avec accès à ce dépôt.
 - **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
 - **Nouvel APK installé** : il remplace le code téléchargé.
