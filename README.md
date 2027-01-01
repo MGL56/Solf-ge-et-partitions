@@ -301,6 +301,7 @@ solfege/core/                 logique sans interface, testée
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
   feedback.py                 remarques notées en testant : captures et textes à envoyer
+  remark_post.py              envoi des remarques dans un dépôt GitHub privé
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
@@ -308,6 +309,7 @@ solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Jav
 solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
 solfege/platform/crash_report.py  rapport d'erreur : version, téléphone, partage
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
+solfege/platform/github_key.py  clé d'accès GitHub, gardée hors des sauvegardes
 solfege/platform/share.py     partage d'images et d'un texte avec l'appli Claude
 solfege/platform/phone_render.py fabrication du son d'une partition en tâche de fond
 solfege/platform/page_reading.py lecture des photos sur Android : pages d'un PDF, écran allumé
@@ -395,10 +397,15 @@ de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune a
 
 **Réglages > Remarques > Bouton de remarque** affiche une pastille sur tous les écrans (elle se
 déplace en la faisant glisser). La toucher capture l'écran et demande ce qui ne va pas. Les
-remarques s'accumulent, puis « Tout envoyer à Claude » ouvre l'appli Claude avec les captures, le
-texte écrit au-dessus de chacune, l'écran concerné et la version. Android 10 ou plus ; les captures
-passent par l'album « Pianauta » de la galerie, vidé à la remarque suivante. Absent de la version
-Play Store.
+remarques s'accumulent, puis « Tout envoyer à Claude » les envoie toutes, avec le texte écrit
+au-dessus de chaque capture, l'écran concerné et la version. Absent de la version Play Store.
+
+- **Avec une clé GitHub** (Réglages > Remarques > Ajouter une clé GitHub) : envoi direct dans le
+  dépôt privé `MGL56/Pianauta-remarques`, une issue par envoi. Écrire ensuite « remarques » dans le
+  projet Claude, qui les lit avec `python3 tools/remarques.py`. La clé lit le code et écrit des
+  issues, rien d'autre ; elle reste sur le téléphone, hors des sauvegardes.
+- **Sans clé** : partage vers l'appli Claude (Android 10 ou plus). Les captures passent par l'album
+  « Pianauta » de la galerie, vidé à la remarque suivante.
 
 ## Compiler l'APK Android
 

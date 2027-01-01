@@ -1,24 +1,26 @@
 """Bouton de remarque, par-dessus tous les écrans : il capture l'écran, on note ce qui ne va pas, et
 toutes les remarques partent ensemble vers Claude. Réservé au mode test."""
 import os
+import threading
 
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
-from kivy.graphics import Color, Ellipse, Fbo, Rectangle
+from kivy.graphics import ClearBuffers, ClearColor, Color, Ellipse, Fbo, Rectangle
 from kivy.logger import Logger
 from kivy.metrics import dp, sp
 from kivy.uix.image import Image
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
+from ..core import remark_post
 from ..core.feedback import Remarks
 from ..core.i18n import tr, trn
-from ..platform import share
+from ..platform import dev_mode, github_key, share
 from . import theme
 from .practice import modal
 from .screens.base import label, section
-from .widgets import Card, SwitchRow, app, draw_mode_icon, primary, secondary
+from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, primary, secondary
 
 SETTING = "feedback_button"
 PLACE = "feedback_place"  # [part de la largeur, part de la hauteur]
@@ -42,7 +44,7 @@ class FeedbackButton(Widget):
 
     def draw(self, *_):
         self.canvas.clear()
-        count = self.tool.remarks.waiting
+        count = "…" if self.tool.sending else self.tool.remarks.waiting
         with self.canvas:
             Color(*theme.OCHRE[:3], 0.9)
             Ellipse(pos=self.pos, size=self.size)
@@ -91,6 +93,7 @@ class FeedbackTool:
     def __init__(self):
         self.remarks = Remarks(os.path.join(app().data_dir, "remarques"))
         self.button = None
+        self.sending = False
         self._watch = None
 
     def apply(self):
@@ -122,6 +125,8 @@ class FeedbackTool:
 
     # ------------------------------------------------------------- capture
     def capture(self):
+        if self.sending:
+            return
         if self.remarks.sent:
             share.forget(self.remarks.clear())
         self._hide()
@@ -130,12 +135,8 @@ class FeedbackTool:
     def _shoot(self, _dt):
         image = self.remarks.new_image()
         try:
-            if os.path.exists(image):  # capture précédente abandonnée
-                os.remove(image)
-            # Redessiné juste avant : après l'affichage, le contenu de l'écran n'est plus garanti.
-            Window.dispatch("on_draw")
-            os.replace(Window.screenshot(image), image)
-        except (OSError, TypeError) as exc:
+            take_picture(image)
+        except OSError as exc:
             Logger.warning(f"Remarque : capture impossible ({exc})")
             self._show()
             return
@@ -181,7 +182,59 @@ class FeedbackTool:
 
     # --------------------------------------------------------------- envoi
     def send(self):
-        """Ouvre Claude avec toutes les remarques. Faux si rien n'est parti."""
+        """Dépose les remarques sur GitHub si l'appli a une clé, sinon les partage."""
+        key = github_key.read()
+        if key and self.remarks.items:
+            self._post(key)
+        elif not self._share():
+            confirm(tr("Remarques"), tr("L'envoi n'a pas pu s'ouvrir."), [(tr("Fermer"), None, False)])
+
+    def _post(self, key):
+        if self.sending:
+            return
+        remarks, count = self.remarks, len(self.remarks.items)
+        version = app()._version()
+        title = trn("{n} remarque", "{n} remarques", count) + f" · {version}"
+        message, paths = remarks.message(version), [remarks.path(i) for i in remarks.items]
+        self._set_sending(True)
+
+        def finish(failure):
+            if failure is None:
+                remarks.mark_sent()
+            self._set_sending(False)
+            if failure is None:
+                confirm(tr("Remarques envoyées"), tr("Écrivez « remarques » dans le projet Claude."),
+                        [(tr("Continuer"), None, True)])
+            else:
+                confirm(tr("Remarques non envoyées"), failure,
+                        [(tr("Réessayer"), self.send, True, "again"),
+                         (tr("Partager avec l'appli Claude"), self._share, False, "send"),
+                         (tr("Fermer"), None, False)])
+
+        def run():
+            failure = None
+            try:
+                images = []
+                for path in paths:
+                    with open(path, "rb") as f:
+                        images.append(f.read())
+                remark_post.post(key, title, message, images)
+            except remark_post.PostError as exc:
+                failure = str(exc)
+            except Exception as exc:
+                Logger.exception("Remarque : échec de l'envoi")
+                failure = tr("Erreur inattendue ({exc}).", exc=exc)
+            Clock.schedule_once(lambda *_: finish(failure), 0)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _set_sending(self, sending):
+        self.sending = sending
+        if self.button is not None:
+            self.button.draw()
+
+    def _share(self):
+        """Ouvre l'appli Claude avec toutes les remarques. Faux si rien n'est parti."""
         remarks = self.remarks
         if not remarks.items:
             return False
@@ -194,6 +247,27 @@ class FeedbackTool:
         if self.button is not None:
             self.button.draw()
         return shared is not None
+
+
+def take_picture(path):
+    """Enregistre l'écran dans ``path``, en le redessinant dans une image à part.
+
+    ``Window.screenshot`` relit l'écran lui-même, en RGB : sur téléphone, l'image sort noire."""
+    fbo = Fbo(size=Window.size, with_stencilbuffer=True)
+    with fbo:
+        ClearColor(*Window.clearcolor)
+        ClearBuffers(clear_stencil=True)
+    layers = [w.canvas for w in reversed(Window.children)]  # du fond vers le dessus
+    for layer in layers:
+        Window.canvas.remove(layer)
+        fbo.add(layer)
+    try:
+        fbo.draw()
+        fbo.texture.save(path, flipped=True)
+    finally:
+        for layer in layers:
+            fbo.remove(layer)
+            Window.canvas.add(layer)
 
 
 def write_on(path, text):
@@ -229,19 +303,49 @@ class FeedbackCard(Card):
         row.bind(active=self._switch)
         self.add_widget(row)
         if tool.remarks.items:
-            self.info = label(trn("{n} remarque gardée", "{n} remarques gardées", len(tool.remarks.items)),
-                              size="13sp", color=theme.MUTED)
-            self.add_widget(self.info)
+            self.add_widget(label(trn("{n} remarque gardée", "{n} remarques gardées", len(tool.remarks.items)),
+                                  size="13sp", color=theme.MUTED))
             self.add_widget(secondary(tr("Tout envoyer à Claude"), self._send, icon="send"))
             self.add_widget(secondary(tr("Effacer les remarques"), self._clear, icon="delete"))
+        self.key_button = secondary(self._key_label(), self._edit_key, icon="connect")
+        self.add_widget(self.key_button)
+
+    @staticmethod
+    def _key_label():
+        return tr("Changer la clé GitHub") if github_key.read() else tr("Ajouter une clé GitHub")
+
+    def _edit_key(self):
+        def save(text):
+            key = github_key.clean(text)
+            try:
+                if not key:
+                    raise OSError(tr("Ce n'est pas une clé GitHub."))
+                github_key.save(key)
+            except OSError as exc:
+                confirm(tr("Clé GitHub"), str(exc), [(tr("Recommencer"), enter, True, "again"),
+                                                    (tr("Fermer"), None, False)])
+                return
+            self.key_button.text = self._key_label()
+            confirm(tr("Clé GitHub"), tr("Clé enregistrée sur ce téléphone."), [(tr("Continuer"), None, True)])
+
+        def enter():
+            ask_text(tr("Clé GitHub"), tr("Collez ici la clé créée sur GitHub."), "", save,
+                     ok_label=tr("Enregistrer"), hint="github_pat_…")
+
+        confirm(tr("Clé GitHub"),
+                tr("Elle envoie les remarques sans quitter l'appli. Sur GitHub, choisissez « Only select "
+                   "repositories », puis Pianauta-remarques et Solf-ge-et-partitions. Le reste est déjà "
+                   "rempli."),
+                [(tr("Créer la clé sur GitHub"), lambda: dev_mode.open_page(github_key.PAGE), True, "connect"),
+                 (tr("Coller la clé"), enter, False, "write"),
+                 (tr("Annuler"), None, False)])
 
     def _switch(self, _w, active):
         app().settings_set(SETTING, active)
         self.tool.apply()
 
     def _send(self):
-        if not self.tool.send():
-            self.info.text = tr("L'envoi n'a pas pu s'ouvrir.")
+        self.tool.send()
 
     def _clear(self):
         share.forget(self.tool.remarks.clear())
