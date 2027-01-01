@@ -7,7 +7,7 @@ fichiers: solfege/platform/native_text.py solfege/ui/talks.py
 maj: 2027-01-01 20:00
 ---
 
-# 160 · Écrire à Claude dans un vrai champ de texte Android
+# 166 · Écrire à Claude dans un vrai champ de texte Android
 
 **Fait** · évolution · mis à jour le 2027-01-01 20:00
 

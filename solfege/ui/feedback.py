@@ -136,7 +136,7 @@ class FeedbackTool:
 
     def _tick(self, _dt):
         """Une fenêtre ouverte après lui le recouvrirait : on veut aussi pouvoir la capturer."""
-        if self.button is not None and Window.children[0] is not self.button:
+        if self.button is not None and self.view is None and Window.children[0] is not self.button:
             Window.remove_widget(self.button)
             Window.add_widget(self.button)
         if self.view is None and self.talks.pending and time.monotonic() - self._last_sync > SLOW_SYNC:
@@ -161,8 +161,10 @@ class FeedbackTool:
         screen = a.sm.current
         if view is not None:
             screen = "liste des discussions" if view.number is None else "discussion"
+        floating = self.button is not None and self.button.parent is not None
         Notice.clear()
-        Window.remove_widget(self.button)
+        if floating:
+            Window.remove_widget(self.button)
         try:
             image = self.store.new_image()
             take_picture(image)
@@ -172,7 +174,8 @@ class FeedbackTool:
             Notice.show(tr("La capture n'a pas pu être enregistrée."))
             return
         finally:
-            Window.add_widget(self.button)
+            if floating:
+                Window.add_widget(self.button)
         Notice.show(tr("Capture gardée ({count})", count=len(self.store.images)), flash=True)
         self.store_changed()
         if self.picker is not None:
@@ -253,14 +256,14 @@ class FeedbackTool:
     def tap(self):
         if self.view is None:
             self.open_talks()
-        else:
-            Notice.show(tr("Restez appuyé pour capturer l'écran"))
 
     def open_talks(self, number=None):
         if self.view is not None:
             return
         share.forget(self.draft.shared)
         self.draft.shared = []
+        if self.button is not None:  # elle cacherait des messages : l'en-tête a la même ampoule
+            Window.remove_widget(self.button)
         self.view = TalksView(self, number)
 
         def closed(*_):
