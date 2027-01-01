@@ -1,5 +1,5 @@
 """Jouer un passage : le lecteur de la partition entière (``ScoreScreen``), réduit à quelques mesures
-et à une main. S'y ajoutent le compte à rebours, le tempo atteint et le bilan de la séance."""
+et à une main. S'y ajoutent le tempo atteint et le bilan de la séance."""
 import time
 from datetime import date, datetime
 
@@ -25,7 +25,6 @@ from .score import ScoreScreen
 class PassageScreen(ScoreScreen):
     """La séance dure tant que l'écran est affiché, et se note en la quittant."""
 
-    COUNTDOWN = True
     DONE = N_("Passage terminé : recommencez, ou touchez « J'ai terminé ».")
 
     def __init__(self, **kw):

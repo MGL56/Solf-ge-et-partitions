@@ -19,13 +19,12 @@ LISTEN_LAG = {MIC: 0.35, MIDI: 0.05}  # s entre la note jouée et son signalemen
 
 class PlayAlong:
     """L'écran fournit ``view``, ``clock``, ``tempo``, ``scroll``, ``content`` (ce qui défile),
-    ``start_button``, ``_say``, ``_show_info``, ``_stop_listening`` et ``show_stopped`` ; avec
-    ``COUNTDOWN``, aussi ``countdown``.
+    ``start_button``, ``_say``, ``_show_info``, ``_stop_listening``, ``show_stopped`` et
+    ``countdown``.
 
     Pendant que la barre avance, le piano est écouté (micro ou MIDI) : chaque note passe en vert
     si elle est juste et en rythme, en rouge sinon."""
 
-    COUNTDOWN = True
     FOLLOW_TOP = False  # la ligne jouée monte en haut, pour lire d'avance la suivante
     DONE = N_("Morceau terminé.")
 
@@ -101,7 +100,7 @@ class PlayAlong:
     def _start_bar(self):
         self.start_button.mode = "stop"
         # Secondes avant la première note (0,3 s de marge avant le 3).
-        self._wait = COUNT_IN * COUNT_S + 0.3 if self.COUNTDOWN else 0.0
+        self._wait = COUNT_IN * COUNT_S + 0.3
         self._q = self._start_q - self._wait * self.tempo.value / 60
         self._clicks = self._clicks_left()
         self._time = time.monotonic()
@@ -148,8 +147,7 @@ class PlayAlong:
                 app().play_countdown()
             self._bar(*self.clock.locate(self._start_q))
             return
-        if self.COUNTDOWN:
-            self.countdown.go()
+        self.countdown.go()
         if due:
             self._say(tr("À vous · {n} bpm", n=int(self.tempo.value)), theme.ACCENT)
         self._bar(*self.clock.locate(self._q))
