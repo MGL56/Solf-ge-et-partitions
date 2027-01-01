@@ -298,6 +298,8 @@ solfege/core/                 logique sans interface, testée
   tour.py                     visites guidées : explications de chaque écran, visites déjà vues
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
+  feedback.py                 remarques notées en testant : captures et textes à envoyer
+  remark_post.py              envoi des remarques dans un dépôt GitHub privé
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
@@ -305,6 +307,8 @@ solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Jav
 solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
 solfege/platform/crash_report.py  rapport d'erreur : version, téléphone, partage
 solfege/platform/dev_mode.py  mode test : redémarrage de l'appli, ouverture d'une page
+solfege/platform/github_key.py  clé d'accès GitHub, gardée hors des sauvegardes
+solfege/platform/share.py     partage d'images et d'un texte avec l'appli Claude
 solfege/platform/phone_render.py fabrication du son d'une partition en tâche de fond
 solfege/platform/page_reading.py lecture des photos sur Android : pages d'un PDF, écran allumé
 solfege/platform/onnx_android.py calculs de homr sur Android (ONNX Runtime en Java)
@@ -323,6 +327,7 @@ tools/ticket.py, tickets/     suivi du développement : tickets et idées
 tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
+  feedback.py                 bouton de remarque par-dessus les écrans
   play_along.py               jouer avec la partition : barre au tempo, notes jugées
 android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
                               ScanHelper.java (scanner de documents ML Kit), MidiInput.java et
@@ -378,10 +383,7 @@ mais pas forcément fusionnée.
 La liste montre `main`, les branches sans pull request, puis les autres par numéro de pull request,
 de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune avec un rôle ».
 
-- **Dépôt privé** : il faut une clé d'accès GitHub, à coller une fois avec « Ajouter une clé d'accès
-  GitHub ». La créer sur GitHub (**Settings > Developer settings > Fine-grained tokens**), limitée à
-  ce dépôt, en lecture seule pour **Contents** et **Pull requests**. Elle reste sur le téléphone, hors
-  des sauvegardes.
+- **Dépôt privé** : il faut la clé GitHub de **Réglages > Remarques**, avec accès à ce dépôt.
 - **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
 - **Nouvel APK installé** : il remplace le code téléchargé.
@@ -389,6 +391,20 @@ de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune a
   installé, et le code utilisé.
 - **Il faut un nouvel APK** quand `android_src/`, `recipes/`, `p4a_hook.py` ou `buildozer.spec`
   changent (hors version, icônes et listes de fichiers `source.*`). L'appli le signale et ouvre la page de compilation.
+
+### Noter des remarques en testant
+
+**Réglages > Remarques > Bouton de remarque** affiche une pastille sur tous les écrans (elle se
+déplace en la faisant glisser). La toucher capture l'écran et demande ce qui ne va pas. Les
+remarques s'accumulent, puis « Tout envoyer à Claude » les envoie toutes, avec le texte écrit
+au-dessus de chaque capture, l'écran concerné et la version. Absent de la version Play Store.
+
+- **Avec une clé GitHub** (Réglages > Remarques > Ajouter une clé GitHub) : envoi direct dans le
+  dépôt privé `MGL56/Pianauta-remarques`, une issue par envoi. Écrire ensuite « remarques » dans le
+  projet Claude, qui les lit avec `python3 tools/remarques.py`. La clé lit le code et écrit des
+  issues, rien d'autre ; elle reste sur le téléphone, hors des sauvegardes.
+- **Sans clé** : partage vers l'appli Claude (Android 10 ou plus). Les captures passent par l'album
+  « Pianauta » de la galerie, vidé à la remarque suivante.
 
 ## Compiler l'APK Android
 

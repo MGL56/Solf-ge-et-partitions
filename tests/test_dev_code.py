@@ -148,19 +148,6 @@ def test_branches_are_named_and_sorted_by_pull_request_number(monkeypatch):
         ("c", "n° 20 · Abandon (fermée)"), ("b", "n° 9 · Récente (fusionnée)")]
 
 
-def test_key_is_kept_apart_from_the_code(dev):
-    assert dev.key == ""
-    dev.set_key(" github_pat_ab\n12 ")
-    dev.install("main", SHA, FILES)
-    select(dev)
-    dev.remove()
-    select(dev)
-    assert dev.key == "github_pat_ab12"
-    with pytest.raises(DevCodeError):
-        dev.set_key("https://github.com")
-    assert dev.key == "github_pat_ab12"
-
-
 def test_key_is_not_sent_past_github(monkeypatch):
     sent = []
 

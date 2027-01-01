@@ -7,10 +7,10 @@ from kivy.logger import Logger
 
 from ..core.i18n import short_date, tr
 from ..core import dev_code
-from ..platform import dev_mode
+from ..platform import dev_mode, github_key
 from . import theme
 from .screens.base import label, section
-from .widgets import Card, app, ask_text, confirm, primary, secondary
+from .widgets import Card, app, confirm, primary, secondary
 
 
 class DevCard(Card):
@@ -32,11 +32,6 @@ class DevCard(Card):
             self.add_widget(secondary(tr("Revenir au code de l'APK"), self._remove, icon="history"))
         self.add_widget(secondary(tr("Compiler un nouvel APK sur GitHub"),
                                   lambda: dev_mode.open_page(dev_code.APK_PAGE), icon="package"))
-        self.key_button = secondary(self._key_label(), self._edit_key, icon="connect")
-        self.add_widget(self.key_button)
-
-    def _key_label(self):
-        return tr("Changer la clé d'accès GitHub") if self.dev.key else tr("Ajouter une clé d'accès GitHub")
 
     def _describe(self):
         def when(data):
@@ -84,28 +79,6 @@ class DevCard(Card):
         threading.Thread(target=run, daemon=True).start()
 
     # -------------------------------------------------------------------- actions
-    def _edit_key(self):
-        def save(key):
-            try:
-                self.dev.set_key(key)
-            except (dev_code.DevCodeError, OSError) as exc:
-                self.info.text = str(exc)
-                return
-            self.key_button.text = self._key_label()
-            self.info.text = tr("Clé enregistrée sur ce téléphone.")
-
-        def enter():
-            ask_text(tr("Clé d'accès GitHub"), tr("Collez ici la clé créée sur GitHub."), "", save,
-                     ok_label=tr("Enregistrer"), hint="github_pat_…")
-
-        confirm(tr("Clé d'accès GitHub"),
-                tr("Elle sert à télécharger le code quand le dépôt est privé. Sur GitHub, limitez-la à ce "
-                   "dépôt, en lecture seule : Contents et Pull requests. Elle reste sur ce téléphone, hors "
-                   "des sauvegardes."),
-                [(tr("Coller la clé"), enter, True, "write"),
-                 (tr("Créer une clé sur GitHub"), lambda: dev_mode.open_page(dev_code.KEY_PAGE), False, "connect"),
-                 (tr("Annuler"), None, False)])
-
     def _pick_branch(self):
         def choose(branch):
             self.branch, self.branch_label = branch
@@ -118,14 +91,14 @@ class DevCard(Card):
                     [(b.label, lambda b=b: choose(b), b.name == self.branch) for b in found]
                     + [(tr("Annuler"), None, False)])
 
-        key = self.dev.key
+        key = github_key.read()
         self._run(tr("Lecture des branches…"), lambda: dev_code.branches(key), show)
 
     def _update(self):
-        branch, name = self.branch, self.branch_label
+        branch, name, key = self.branch, self.branch_label, github_key.read()
 
         def fetch():
-            return dev_code.unpack(dev_code.download(branch, self.dev.key))
+            return dev_code.unpack(dev_code.download(branch, key))
 
         def fetched(result):
             sha, files = result
