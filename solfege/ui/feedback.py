@@ -295,7 +295,9 @@ class FeedbackTool:
             self._syncing = False
             if failure is None:
                 self.talks.update(issues)
-                if number is not None:
+                # Un message en train de partir est peut-être déjà dans la réponse de GitHub : il
+                # s'afficherait en double. Tout sera relu une fois l'envoi fini.
+                if number is not None and not self.outbox.of(number):
                     self.talks.add_comments(number, comments)
             self.redraw()
             if then:
@@ -378,8 +380,9 @@ class FeedbackTool:
     def _sent(self, parcel, number, attached):
         page = parcel.page
         try:
-            self.talks.add_sent(number, parcel.title, parcel.body, [path for path, _name in attached],
-                                [name for _path, name in attached])
+            if page > 0 or self.talks.get(number) is None:  # sinon déjà lue sur GitHub, à peine créée
+                self.talks.add_sent(number, parcel.title, parcel.body, [path for path, _name in attached],
+                                    [name for _path, name in attached])
         except OSError as exc:  # il sera relu sur GitHub
             Logger.warning(f"Discussions : message envoyé, mais pas gardé ({exc})")
         self.outbox.sent(number)

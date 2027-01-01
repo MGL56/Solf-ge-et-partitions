@@ -149,3 +149,16 @@ def test_a_sent_file_keeps_its_name_once_read_again(tmp_path):
     message, = found.get(3)["messages"][1:]
     (path, name), = Talks(found.folder).attached(3, message)
     assert name == "Sonate.pdf" and path.endswith("3-1700000000.pdf") and not found.pictures(3, message)
+
+
+def test_a_copy_left_beside_the_real_message_goes_away_at_the_next_start(tmp_path):
+    shot = tmp_path / "1.png"
+    shot.write_bytes(b"image")
+    found = Talks(str(tmp_path / "talks"))
+    found.update([issue()])
+    found.add_comments(3, [comment(1, "Merci")])  # lu avant la fin de l'envoi
+    for text, pictures in (("Bonjour", []), ("Merci", [str(shot)]), ("Pas encore relu", [])):
+        found.add_sent(3, "", text, pictures)
+    again = Talks(found.folder)
+    assert [m["text"] for m in again.get(3)["messages"]] == ["Bonjour", "Merci", "Pas encore relu"]
+    assert not list((tmp_path / "talks").glob("*local*"))
