@@ -192,6 +192,8 @@ class FeedbackTool:
             keep()
             view.dismiss()
 
+        view.on_back = close
+
         def remove(index):
             draft.remove(index)
             strip.show(draft.paths())
