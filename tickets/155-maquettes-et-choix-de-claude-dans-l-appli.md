@@ -7,7 +7,7 @@ fichiers: solfege/core/talks.py solfege/core/feedback.py solfege/ui/talks.py sol
 maj: 2027-01-01 17:35
 ---
 
-# 154 · Maquettes et choix de Claude dans l'appli
+# 155 · Maquettes et choix de Claude dans l'appli
 
 **Fait** · évolution · mis à jour le 2027-01-01 17:35
 
