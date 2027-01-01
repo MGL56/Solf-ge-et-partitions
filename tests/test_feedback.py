@@ -87,3 +87,18 @@ def test_captures_wait_in_a_store_until_they_join_a_message(tmp_path):
     assert len(set(store.paths())) == 3
     draft.clear()  # message envoyé
     assert len(Draft(store.folder).images) == 3
+
+
+def test_a_file_stays_with_its_message(tmp_path):
+    draft = Draft(str(tmp_path / "r"))
+    _add(draft, "home")
+    draft.attach("pdf", b"%PDF", "Sonate.pdf")
+    draft = Draft(draft.folder)  # gardé après une fermeture
+    assert [os.path.basename(p) for p in draft.paths()] == ["1.png", "2.pdf"]
+    assert [name for _path, name in draft.attached()] == ["", "Sonate.pdf"] and draft.size == 4
+    other = Draft(str(tmp_path / "o"))
+    other.absorb(draft)  # envoi échoué
+    assert [name for _path, name in other.attached()] == ["", "Sonate.pdf"]
+    assert "Pièce jointe 2 : « Sonate.pdf »" in other.message("1")
+    other.remove(0)
+    assert other.title() == "Sonate.pdf"

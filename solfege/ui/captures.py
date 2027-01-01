@@ -1,4 +1,5 @@
-"""Réserve de captures d'écran : prises par un appui long sur la pastille, jointes ensuite à un message."""
+"""Ce qu'on joint à un message : photo ou fichier du téléphone, ou capture de la réserve, prise par un appui
+long sur la pastille."""
 from kivy.animation import Animation
 from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
@@ -13,6 +14,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 
 from ..core.i18n import tr
+from ..platform import files
 from . import theme
 from .screens.base import label
 from .widgets import app, draw_check, primary, secondary
@@ -99,16 +101,22 @@ class Thumb(ButtonBehavior, Image):
 
 
 class CapturesView(ModalView):
-    """Choisit les captures à joindre à un message, ou à supprimer. ``on_join(rangs)``."""
+    """Choisit quoi joindre à un message. ``on_join(rangs)`` : captures ; ``on_pick(genre)`` : photo ou fichier
+    à chercher sur le téléphone."""
 
-    def __init__(self, store, on_join, on_change, **kw):
+    def __init__(self, store, on_join, on_change, on_pick, **kw):
         super().__init__(size_hint=(1, 1), background="", background_color=theme.PAPER,
                          overlay_color=(0, 0, 0, 0), **kw)
         self.store, self.on_join, self.on_change = store, on_join, on_change
         left, top, right, bottom = app().root_box.padding
         root = BoxLayout(orientation="vertical", spacing=dp(10),
                          padding=(left + dp(16), top + dp(12), right + dp(16), bottom + dp(12)))
-        root.add_widget(label(tr("Captures d'écran"), size="19sp", bold=True))
+        root.add_widget(label(tr("Joindre au message"), size="19sp", bold=True))
+        phone = BoxLayout(size_hint_y=None, height=dp(56), spacing=dp(8))
+        for text, kind, icon in ((tr("Une photo"), files.PHOTO, "photo"), (tr("Un fichier"), files.ANY, "file")):
+            phone.add_widget(secondary(text, lambda kind=kind: on_pick(kind), icon=icon, size_hint_y=1))
+        root.add_widget(phone)
+        root.add_widget(label(tr("Captures d'écran"), size="15sp", bold=True))
         self.hint = label("", size="13sp", color=theme.MUTED)
         root.add_widget(self.hint)
         scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
@@ -155,7 +163,12 @@ class CapturesView(ModalView):
 
     def _join(self):
         self.on_join(self._chosen())
+        self.thumbs = []  # déjà jointes
         self.dismiss()
+
+    def finish(self):
+        """Une photo ou un fichier est joint : les captures déjà cochées partent avec."""
+        self._join()
 
     def _delete(self):
         for index in reversed(self._chosen()):

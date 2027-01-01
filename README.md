@@ -304,7 +304,8 @@ solfege/core/                 logique sans interface, testée
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
   keyboard_room.py            place à laisser au clavier du téléphone, mesurée ou estimée
-  feedback.py                 message en préparation pour Claude : texte et captures
+  feedback.py                 message en préparation pour Claude : texte, captures et pièces jointes
+  attachment.py               photo ou fichier du téléphone : réduction, nom, limite de poids
   outbox.py                   messages à Claude en cours d'envoi, l'un après l'autre
   remark_post.py              messages à Claude dans un dépôt GitHub privé
   talks.py                    discussions avec Claude relues de ce dépôt : messages, captures, état
@@ -338,7 +339,7 @@ tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
   feedback.py                 bouton pour écrire à Claude, par-dessus les écrans
-  captures.py                 réserve de captures d'écran à joindre aux messages
+  captures.py                 ce qu'on joint aux messages : photo, fichier, captures en réserve
   talks.py                    liste des discussions avec Claude, et leurs messages
   screens/passage.py          jouer un passage : le lecteur de score.py, réduit à quelques mesures
   play_along.py               jouer avec la partition : barre au tempo, notes jugées
@@ -414,9 +415,9 @@ redémarre l'appli.
 **Réglages > Discuter avec Claude > Bouton pour écrire à Claude** affiche une pastille sur tous les
 écrans (elle se déplace en la faisant glisser). La toucher ouvre les
 discussions, avec leur état ; le nouveau message s'écrit en bas de la liste. **Rester appuyé** dessus
-capture l'écran sans le quitter, et garde l'image dans une réserve. L'appareil photo à gauche du
-message ouvre cette réserve, pour joindre des captures ou les supprimer ; son nombre dit combien il en
-reste. Une capture envoyée quitte la réserve, une capture retirée du message y retourne. Toucher une discussion montre les réponses de Claude et permet d'y
+capture l'écran sans le quitter, et garde l'image dans une réserve. Le « + » à gauche du
+message joint une photo ou un fichier du téléphone (3 Mo au plus par message), ou des captures de cette
+réserve, qu'on peut aussi y supprimer ; son nombre dit combien il en reste. Une capture envoyée quitte la réserve, une capture retirée du message y retourne. Toucher une discussion montre les réponses de Claude et permet d'y
 répondre ; la pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. La pastille
 s'efface dans les discussions, pour ne cacher aucun message : l'ampoule en haut à droite capture alors l'écran. Un
 message envoyé s'affiche aussitôt dans sa discussion, avec ses captures en grand. On peut écrire la

@@ -20,6 +20,7 @@ from kivy.uix.scatter import Scatter
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 
+from ..core.attachment import size_text
 from ..core.i18n import Table, tr
 from ..core.talks import DONE, REPLIED, SENT, WORKING
 from ..platform import dev_mode, keyboard, native_text
@@ -27,7 +28,7 @@ from . import theme
 from .captures import draw_badge
 from .screens.base import label
 from .text_field import TextField
-from .widgets import (MODE_ICONS, Card, app, draw_mode_icon, primary, secondary)
+from .widgets import MODE_ICONS, Card, ModeIcon, app, confirm, draw_mode_icon, primary, secondary
 
 STATUS = Table({SENT: "Envoyé", WORKING: "Claude y travaille", REPLIED: "Claude a répondu",
                 DONE: "Terminé"})
@@ -165,8 +166,36 @@ class Picture(ButtonBehavior, Image):
         enlarge(self.source, self.on_remove)
 
 
+class FileTile(ButtonBehavior, BoxLayout):
+    """Fichier joint : son nom et sa taille. ``on_remove`` : le toucher propose de le retirer."""
+
+    def __init__(self, path, name, on_remove=None, **kw):
+        super().__init__(size_hint_y=None, padding=(dp(10), dp(6)), spacing=dp(8), **{"height": dp(56), **kw})
+        self.name, self.on_remove = name, on_remove
+        with self.canvas.before:
+            Color(*theme.CARD)
+            self._back = RoundedRectangle(radius=[dp(14)])
+        self.bind(pos=self._place, size=self._place)
+        self.add_widget(ModeIcon(kind="file", size_hint=(None, None), size=(dp(36), dp(36)), pos_hint={"center_y": 0.5}))
+        texts = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(40), pos_hint={"center_y": 0.5})
+        for text, size, color in ((name, "14sp", theme.INK), (size_text(path), "12sp", theme.MUTED)):
+            line = Label(text=text, font_size=size, color=color, halign="left", valign="middle", shorten=True,
+                         shorten_from="center")
+            line.bind(size=lambda w, s: setattr(w, "text_size", s))
+            texts.add_widget(line)
+        self.add_widget(texts)
+
+    def _place(self, *_):
+        self._back.pos, self._back.size = self.pos, self.size
+
+    def on_release(self):
+        if self.on_remove:
+            confirm(tr("Fichier joint"), self.name, [(tr("Retirer"), self.on_remove, False, "delete"),
+                                                     (tr("Fermer"), None, True)])
+
+
 class PictureStrip(ScrollView):
-    """Captures côte à côte."""
+    """Captures et fichiers côte à côte."""
 
     def __init__(self, height, on_remove=None, **kw):
         super().__init__(size_hint_y=None, height=height, do_scroll_y=False, bar_width=dp(3), **kw)
@@ -175,11 +204,14 @@ class PictureStrip(ScrollView):
         self.row.bind(minimum_width=self.row.setter("width"))
         self.add_widget(self.row)
 
-    def show(self, paths):
+    def show(self, attached):
+        """``attached`` : ``(chemin, nom)``, le nom vide pour une image."""
         self.row.clear_widgets()
-        for index, path in enumerate(paths):
+        for index, (path, name) in enumerate(attached):
             remove = (lambda i=index: self.on_remove(i)) if self.on_remove else None
-            self.row.add_widget(Picture(path, remove, height=self.height - dp(2)))
+            look = dict(height=self.height - dp(2))
+            self.row.add_widget(FileTile(path, name, remove, size_hint_x=None, width=dp(210), **look) if name
+                                else Picture(path, remove, **look))
 
 
 class Tile(ButtonBehavior, Widget):
@@ -344,14 +376,20 @@ class Bubble(BoxLayout):
         self._back.pos, self._back.size = self.pos, self.size
 
 
-def _own_bubble(message, paths, sent):
+def _own_bubble(message, attached, sent):
     """Son message, à droite, pas plus large que son texte. ``sent`` : pas encore lu par Claude."""
     line = AnchorLayout(anchor_x="right", size_hint_y=None)
-    edge = dp(6) if paths else dp(14)
-    card = Bubble(padding=(edge, edge if paths else dp(9), edge, dp(7)))
-    inner = [dp(8), 0] if paths else [0, 0]
+    edge = dp(6) if attached else dp(14)
+    card = Bubble(padding=(edge, edge if attached else dp(9), edge, dp(7)))
+    if attached:
+        card.spacing = dp(5)
+    inner = [dp(8), 0] if attached else [0, 0]
+    paths = [path for path, name in attached if not name]
     if paths:
         card.add_widget(PictureGrid(paths))
+    for path, name in attached:
+        if name:
+            card.add_widget(FileTile(path, name))
     text = label(message["text"], size="16sp", padding=inner) if message["text"] else None
     if text:
         card.add_widget(text)
@@ -363,7 +401,7 @@ def _own_bubble(message, paths, sent):
 
     def fit(*_):
         room = line.width * 0.84
-        if not paths:
+        if not attached:
             widest = max(CoreLabel(text=part, font_size=text.font_size).get_extents(part)[0]
                          for part in message["text"].splitlines() or [""]) if text else 0
             stamp = CoreLabel(text=state, font_size=time.font_size).get_extents(state)[0]
@@ -376,14 +414,14 @@ def _own_bubble(message, paths, sent):
     return line
 
 
-def _claude_message(message, paths, chosen, on_choose):
+def _claude_message(message, attached, chosen, on_choose):
     """Message de Claude, sans bulle et sur toute la largeur, comme dans son appli."""
     box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8),
                     padding=(dp(4), dp(4), dp(12), dp(4)))
     box.bind(minimum_height=box.setter("height"))
-    if paths:
+    if attached:
         strip = PictureStrip(dp(260))  # une maquette doit se voir en entier, sans l'ouvrir
-        strip.show(paths)
+        strip.show(attached)
         box.add_widget(strip)
     if message["text"]:
         # Police proche de celle de son appli ; elle paraît plus petite.
@@ -395,10 +433,10 @@ def _claude_message(message, paths, chosen, on_choose):
     return box
 
 
-def bubble(message, paths, chosen=None, on_choose=None, sent=False):
+def bubble(message, attached, chosen=None, on_choose=None, sent=False):
     """Message de Claude à gauche, les siens à droite. ``on_choose(rang)`` : ses boutons sont actifs."""
-    return _claude_message(message, paths, chosen, on_choose) if message["claude"] \
-        else _own_bubble(message, paths, sent)
+    return _claude_message(message, attached, chosen, on_choose) if message["claude"] \
+        else _own_bubble(message, attached, sent)
 
 
 class Typing(BoxLayout):
@@ -434,7 +472,7 @@ def centered(widget, height):
 
 
 class Composer(BoxLayout):
-    """Barre de saisie arrondie : photo, texte, envoi."""
+    """Barre de saisie arrondie : « + », texte, envoi."""
 
     def __init__(self, **kw):
         super().__init__(size_hint_y=None, padding=dp(5), spacing=dp(2), **kw)
@@ -451,7 +489,7 @@ class Composer(BoxLayout):
 
 
 class ReplyBar(BoxLayout):
-    """Message en préparation : captures jointes, appareil photo, texte, envoi."""
+    """Message en préparation : captures et fichiers joints, « + », texte, envoi."""
 
     def __init__(self, tool, number, on_send, **kw):
         super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(8), **kw)
@@ -460,8 +498,8 @@ class ReplyBar(BoxLayout):
         self.draft = tool.reply_draft(number) if number else tool.draft
         self.strip = PictureStrip(height=dp(84), on_remove=self._remove)
         row = Composer()
-        camera = self.camera = round_button("photo", self.join, theme.MUTED, side=SIDE)
-        camera.bind(pos=self.show_count, size=self.show_count)
+        add = self.add = round_button("add", self.join, theme.MUTED, side=SIDE)
+        add.bind(pos=self.show_count, size=self.show_count)
         self.send = round_button("send", on_send, theme.ON_ACCENT, theme.ACCENT, side=SIDE)
         hint = tr("Répondre à Claude") if number else tr("Nouveau message")
         self.field = TextField(text=self.draft.text, hint_text=hint,
@@ -472,7 +510,7 @@ class ReplyBar(BoxLayout):
                                disabled_foreground_color=theme.MUTED, cursor_color=theme.ACCENT)
         # Grandit avec le texte, jusqu'à cinq lignes environ.
         self.field.bind(minimum_height=lambda w, h: setattr(w, "height", min(max(h, dp(SIDE)), dp(124))))
-        for widget in (camera, self.field, self.send):
+        for widget in (add, self.field, self.send):
             row.add_widget(widget)
         self.add_widget(row)
         self.row = row
@@ -488,7 +526,7 @@ class ReplyBar(BoxLayout):
         return super().on_touch_down(touch)
 
     def join(self):
-        """Joindre des captures de la réserve."""
+        """Joindre des captures, une photo ou un fichier."""
         self.tool.pick(self)
 
     def write(self):
@@ -517,38 +555,41 @@ class ReplyBar(BoxLayout):
         self._show_row(False)  # la fenêtre d'Android prend sa place, avec le même dessin
         look = native_text.Look(
             page=theme.PAPER, field=theme.CARD, border=theme.BORDER, ink=theme.INK, faint=theme.FAINT,
-            accent=theme.ACCENT, on_accent=theme.ON_ACCENT, join=self.camera.fg,
-            font=os.path.join(theme.FONTS, "Icons.otf"), join_icon=MODE_ICONS["photo"][1],
+            accent=theme.ACCENT, on_accent=theme.ON_ACCENT, join=self.add.fg,
+            font=os.path.join(theme.FONTS, "Icons.otf"), join_icon=MODE_ICONS["add"][1],
             send_icon=MODE_ICONS["send"][1], dp=dp(1), side=SIDE)
         self.native = native_text.NativeText(self.field.text, self.field.hint_text,
-                                             (tr("Joindre des captures"), tr("Envoyer")), look, closed, failed)
+                                             (tr("Joindre au message"), tr("Envoyer")), look, closed, failed)
 
     def _show_row(self, shown):
         self.row.opacity = 1 if shown else 0
         self.show_count()
 
     def show_pictures(self):
-        paths = self.draft.paths()
-        self.strip.show(paths)
-        if paths and self.strip.parent is None:
+        attached = self.draft.attached()
+        self.strip.show(attached)
+        if attached and self.strip.parent is None:
             self.add_widget(self.strip, index=1)
-        elif not paths and self.strip.parent is not None:
+        elif not attached and self.strip.parent is not None:
             self.remove_widget(self.strip)
 
         self.show_count()
 
     def show_count(self, *_):
-        """Nombre de captures en réserve, sur l'appareil photo."""
+        """Nombre de captures en réserve, sur le « + »."""
         self.canvas.after.clear()
         count = len(self.tool.store.images)
-        self.camera.fg = theme.ACCENT if count else theme.MUTED
+        self.add.fg = theme.ACCENT if count else theme.MUTED
         if count and self.native is None and self.row.opacity:  # sinon il dépasserait de la fenêtre d'Android
             with self.canvas.after:
-                draw_badge(count, self.camera.right - dp(16), self.camera.top - dp(18), theme.ACCENT)
+                draw_badge(count, self.add.right - dp(16), self.add.top - dp(18), theme.ACCENT)
 
     def _remove(self, index):
-        """La capture retirée retourne dans la réserve."""
-        self.draft.move(index, self.tool.store)
+        """Une capture retirée retourne dans la réserve ; le reste est encore sur le téléphone."""
+        if self.draft.images[index]["name"]:
+            self.draft.remove(index)
+        else:
+            self.draft.move(index, self.tool.store)
         self.show_pictures()
 
     def keep(self):
@@ -809,11 +850,11 @@ class TalksView(ModalView):
             if not pending and talks.can_choose(self.number, message):
                 def choose(index, message=message):
                     self._choose(message, index)
-            self.content.add_widget(bubble(message, talks.pictures(self.number, message),
+            self.content.add_widget(bubble(message, talks.attached(self.number, message),
                                            talks.chosen(self.number, message), choose,
                                            talk["status"] == SENT and message is messages[-1]))
         for parcel in pending:
-            self.content.add_widget(bubble(parcel.shown(), parcel.draft.paths()))
+            self.content.add_widget(bubble(parcel.shown(), parcel.draft.attached()))
         if talk and talk["status"] == WORKING:
             self.content.add_widget(Typing())
         elif talk and talk["status"] == DONE and not pending:

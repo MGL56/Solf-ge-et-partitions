@@ -7,7 +7,7 @@ fichiers: solfege/ui/talks.py solfege/platform/native_text.py
 maj: 2027-01-01 20:11
 ---
 
-# 161 · Moderniser l'écran des messages avec Claude
+# 163 · Moderniser l'écran des messages avec Claude
 
 **En cours** · évolution · mis à jour le 2027-01-01 20:11
 

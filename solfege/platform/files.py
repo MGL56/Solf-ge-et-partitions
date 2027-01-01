@@ -28,12 +28,18 @@ REQUEST_OPEN = 0x5301
 REQUEST_SAVE = 0x5302
 REQUEST_IMPORT = 0x5303
 REQUEST_SCAN = 0x5304
+REQUEST_ATTACH = 0x5305
 RESULT_OK = -1
 SCAN_PAGE_LIMIT = 20
 
 IMPORT = "import"
 BACKUP = "backup"
-PATTERNS = {BACKUP: ["*.zip", "*.ZIP"],
+PHOTO = "photo"  # à joindre à un message pour Claude
+ANY = "any"
+ATTACH_LIMIT = 10  # photos à la fois
+PATTERNS = {BACKUP: ["*.zip", "*.ZIP"], ANY: [],
+            PHOTO: [pattern for ext in ("jpg", "jpeg", "png", "webp")
+                    for pattern in (f"*.{ext}", f"*.{ext.upper()}")],
             IMPORT: [pattern for ext in ("pdf", "jpg", "jpeg", "png", "mxl", "musicxml", "xml")
                      for pattern in (f"*.{ext}", f"*.{ext.upper()}")]}
 
@@ -68,7 +74,7 @@ def _on_activity_result(request_code, result_code, intent):
     if entry is None:
         return
     kind, args, callback = entry
-    if kind in ("import", "scan"):
+    if kind in ("import", "scan", "attach"):
         _pages_result(kind, result_code, intent, args, callback)
         return
     if result_code != RESULT_OK or intent is None or intent.getData() is None:
@@ -139,7 +145,8 @@ def _pages_result(kind, result_code, intent, dest_dir, callback):
                 uris = [intent.getData()] if intent.getData() is not None else []
             if uris:
                 activity, _Intent, helper = _android()
-                name = helper.displayName(activity, uris[0])
+                name = ([helper.displayName(activity, uri) for uri in uris] if kind == "attach"
+                        else helper.displayName(activity, uris[0]))
         paths = _copy_uris(uris, dest_dir)
         done(paths or None, name, None if paths else tr("Aucune page"))
     except Exception as exc:
@@ -159,6 +166,30 @@ def _android_import(dest_dir: str, callback):
     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, True)
     _pending[REQUEST_IMPORT] = ("import", dest_dir, callback)
     activity.startActivityForResult(intent, REQUEST_IMPORT)
+
+
+def _android_attach(kind: str, dest_dir: str, callback):
+    from jnius import autoclass  # type: ignore
+
+    _bind()
+    activity, Intent, _helper = _android()
+    _pending[REQUEST_ATTACH] = ("attach", dest_dir, callback)
+    if kind == PHOTO and autoclass("android.os.Build$VERSION").SDK_INT >= 33:
+        try:  # la galerie d'Android, qui ne demande aucune permission
+            intent = Intent("android.provider.action.PICK_IMAGES")
+            intent.setType("image/*")
+            extras = autoclass("android.os.Bundle")()
+            extras.putInt("android.provider.extra.PICK_IMAGES_MAX", ATTACH_LIMIT)
+            intent.putExtras(extras)
+            activity.startActivityForResult(intent, REQUEST_ATTACH)
+            return
+        except Exception as exc:
+            Logger.warning(f"Fichiers: galerie indisponible ({exc})")
+    intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+    intent.addCategory(Intent.CATEGORY_OPENABLE)
+    intent.setType("image/*" if kind == PHOTO else "*/*")
+    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, True)
+    activity.startActivityForResult(intent, REQUEST_ATTACH)
 
 
 def _android_scan(dest_dir: str, callback):
@@ -198,7 +229,7 @@ def _android_save(src: str, name: str, mime: str, callback):
 
 # ---------------------------------------------------------------- bureau
 def _desktop_open(kind: str, dest: str, callback):
-    """Sélecteur Kivy. ``IMPORT`` : plusieurs fichiers, ``dest`` est un dossier."""
+    """Sélecteur Kivy. Sauf pour ``BACKUP`` : plusieurs fichiers, ``dest`` est un dossier."""
     from kivy.metrics import dp
     from kivy.uix.boxlayout import BoxLayout
     from kivy.uix.filechooser import FileChooserListView
@@ -207,7 +238,7 @@ def _desktop_open(kind: str, dest: str, callback):
     from ..ui import theme
     from ..ui.widgets import primary, secondary
 
-    multiple = kind == IMPORT
+    multiple = kind != BACKUP
     view = ModalView(size_hint=(0.95, 0.9), auto_dismiss=False)
     box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(8))
     chooser = FileChooserListView(path=os.path.expanduser("~"), filters=PATTERNS[kind],
@@ -231,7 +262,8 @@ def _desktop_open(kind: str, dest: str, callback):
                 for number, path in enumerate(selection, start=1):
                     paths.append(os.path.join(dest, f"page{number:02d}"))
                     shutil.copyfile(path, paths[-1])
-                callback(paths, os.path.basename(selection[0]), None)
+                names = [os.path.basename(path) for path in selection]
+                callback(paths, names[0] if kind == IMPORT else names, None)
             else:
                 shutil.copyfile(selection[0], dest)
                 callback(dest, os.path.basename(selection[0]))
@@ -308,6 +340,53 @@ def pick_import(dest_dir: str, callback: Callable[
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Fichiers: sélecteur indisponible ({exc})")
         _later(callback, None, None, None)
+
+
+def pick_attachments(kind: str, dest_dir: str, callback: Callable[
+        [Optional[list], Optional[list], Optional[str]], None]):
+    """Choisit des photos (``PHOTO``) ou des fichiers de tout type (``ANY``), copiés dans ``dest_dir``.
+
+    ``callback(chemins, noms_affichés, message)`` ; ``(None, None, None)`` si annulé.
+    """
+    try:
+        if IS_ANDROID:
+            _android_attach(kind, dest_dir, callback)
+        else:
+            _desktop_open(kind, dest_dir, callback)
+    except Exception as exc:  # pragma: no cover - dépend de l'appareil
+        Logger.warning(f"Fichiers: sélecteur indisponible ({exc})")
+        _later(callback, None, None, tr("Fichiers illisibles ({exc})", exc=exc))
+
+
+def decode_photo(path: str) -> Optional[bytes]:
+    """JPEG d'une photo dans un format que seul Android sait lire (HEIC), ou ``None``. Hors du fil
+    principal : c'est lent."""
+    if not IS_ANDROID:
+        return None
+    import jnius  # type: ignore
+
+    out = path + ".jpg"
+    try:
+        decoder = jnius.autoclass("android.graphics.ImageDecoder")  # Android 9 et plus
+        bitmap = decoder.decodeBitmap(decoder.createSource(jnius.autoclass("java.io.File")(path)))
+        stream = jnius.autoclass("java.io.FileOutputStream")(out)
+        try:
+            bitmap.compress(jnius.autoclass("android.graphics.Bitmap$CompressFormat").JPEG, 92, stream)
+        finally:
+            stream.close()
+        with open(out, "rb") as f:
+            return f.read()
+    except Exception as exc:
+        Logger.warning(f"Fichiers: photo illisible ({exc})")
+        return None
+
+
+def release_thread():
+    """À la fin d'un fil qui a pu appeler ``decode_photo``."""
+    if IS_ANDROID:
+        import jnius  # type: ignore
+
+        jnius.detach()
 
 
 def save(src: str, name: str, mime: str, callback: Callable[[bool, Optional[str]], None]):

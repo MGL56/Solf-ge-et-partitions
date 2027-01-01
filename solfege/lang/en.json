@@ -2148,5 +2148,10 @@
  "Étude « sur les touches noires », op. 10 n° 5": "“Black Key” Étude, Op. 10 No. 5",
  "Nouvelle discussion": "New conversation",
  "Hier": "Yesterday",
- "Joindre des captures": "Attach screenshots"
+ "Une photo": "A photo",
+ "Un fichier": "A file",
+ "Un instant…": "One moment…",
+ "Trop lourd ou illisible : 3 Mo au plus par message.": "Too large or unreadable: 3 MB at most per message.",
+ "Un fichier ne part qu'avec une clé GitHub.": "A file can only be sent with a GitHub key.",
+ "Fichier joint": "Attached file"
 }

@@ -1,4 +1,4 @@
-"""Message en préparation pour Claude : un texte et plusieurs captures, gardés sur le téléphone.
+"""Message en préparation pour Claude : un texte, des captures et des pièces jointes, gardés sur le téléphone.
 
 La réserve de captures est aussi un ``Draft``, sans texte ni envoi."""
 from __future__ import annotations
@@ -7,6 +7,8 @@ import json
 import os
 import shutil
 from typing import Optional
+
+from .attachment import clean_name, extension, is_picture
 
 FILE = "remarques.json"
 DETAILS = "<!-- détails -->"  # la suite est pour Claude : l'appli ne l'affiche pas
@@ -31,7 +33,8 @@ class Draft:
                 items = []
             else:  # ancien format : un texte par capture
                 self.text = "\n".join(i["text"] for i in items if i["text"])
-            self.images = [{"image": i["image"], "screen": i["screen"], "version": i.get("version", "")}
+            self.images = [{"image": i["image"], "screen": i["screen"], "version": i.get("version", ""),
+                            "name": i.get("name", "")}
                            for i in items if os.path.exists(self.path(i))]
             self.shared = list(data["shared"])
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -53,17 +56,34 @@ class Draft:
     def paths(self) -> list[str]:
         return [self.path(i) for i in self.images]
 
+    def attached(self) -> list[tuple[str, str]]:
+        """``(chemin, nom)`` : le nom est vide pour une image, qui se montre."""
+        return [(path, "" if is_picture(path) else item["name"]) for path, item in zip(self.paths(), self.images)]
+
+    @property
+    def size(self) -> int:
+        """Octets des pièces jointes, sans les captures."""
+        return sum(os.path.getsize(self.path(i)) for i in self.images if i.get("name"))
+
     def new_image(self) -> str:
         """Chemin de la capture à écrire avant ``add``."""
         return self._free_image([])
 
-    def _free_image(self, others: list[dict]) -> str:
+    def _free_image(self, others: list[dict], ext: str = "png") -> str:
         os.makedirs(self.folder, exist_ok=True)
         number = max((int(i["image"].split(".")[0]) for i in self.images + others), default=0) + 1
-        return os.path.join(self.folder, f"{number}.png")
+        return os.path.join(self.folder, f"{number}.{ext}")
 
     def add(self, image: str, screen: str, version: str):
-        self.images.append({"image": os.path.basename(image), "screen": screen, "version": version})
+        self.images.append({"image": os.path.basename(image), "screen": screen, "version": version, "name": ""})
+        self.save()
+
+    def attach(self, ext: str, data: bytes, name: str):
+        """Joint une photo ou un fichier du téléphone."""
+        path = self._free_image([], ext)
+        with open(path, "wb") as f:
+            f.write(data)
+        self.images.append({"image": os.path.basename(path), "screen": "", "version": "", "name": clean_name(name)})
         self.save()
 
     def remove(self, index: int):
@@ -74,7 +94,8 @@ class Draft:
 
     def move(self, index: int, other: "Draft"):
         """Passe une capture à ``other`` : de la réserve à un message, ou l'inverse."""
-        item, image = self.images[index], other.new_image()
+        item = self.images[index]
+        image = other._free_image([], extension(item["image"]))
         os.replace(self.path(item), image)
         del self.images[index]
         other.images.append({**item, "image": os.path.basename(image)})
@@ -97,7 +118,7 @@ class Draft:
         """Reprend un message qui n'est pas parti, devant ce qui a été écrit depuis."""
         mine, self.images = self.images, []
         for item in other.images:
-            image = self._free_image(mine)
+            image = self._free_image(mine, extension(item["image"]))
             os.replace(other.path(item), image)
             self.images.append({**item, "image": os.path.basename(image)})
         self.images += mine
@@ -127,12 +148,16 @@ class Draft:
     def title(self) -> str:
         line = next(iter(self.text.strip().splitlines()), "")
         if not line:
-            return f"Écran « {self.images[0]['screen']} »" if self.images else "Message"
+            if not self.images:
+                return "Message"
+            first = self.images[0]
+            line = first["name"] or f"Écran « {first['screen']} »"
         return line if len(line) <= TITLE else line[:TITLE - 1].rstrip() + "…"
 
     def message(self, version: str) -> str:
         """Texte, puis l'écran et la version de chaque capture : le code a pu changer entre deux."""
-        lines = [f"Capture {n} : écran « {i['screen']} »" + (f", {i['version']}" if i["version"] else "")
+        lines = [f"Pièce jointe {n} : « {i['name'].replace('>', '')} »" if i.get("name") else
+                 f"Capture {n} : écran « {i['screen']} »" + (f", {i['version']}" if i["version"] else "")
                  for n, i in enumerate(self.images, 1)]
         return "\n".join([self.text.strip(), "", DETAILS, *lines, f"Envoyé depuis : {version}", self.mark]).strip()
 

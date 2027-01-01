@@ -2148,5 +2148,10 @@
  "Étude « sur les touches noires », op. 10 n° 5": "Schwarze-Tasten-Etüde, op. 10 Nr. 5",
  "Nouvelle discussion": "Neue Unterhaltung",
  "Hier": "Gestern",
- "Joindre des captures": "Bildschirmfotos anhängen"
+ "Une photo": "Ein Foto",
+ "Un fichier": "Eine Datei",
+ "Un instant…": "Einen Moment…",
+ "Trop lourd ou illisible : 3 Mo au plus par message.": "Zu groß oder nicht lesbar: höchstens 3 MB pro Nachricht.",
+ "Un fichier ne part qu'avec une clé GitHub.": "Eine Datei lässt sich nur mit einem GitHub-Schlüssel senden.",
+ "Fichier joint": "Angehängte Datei"
 }

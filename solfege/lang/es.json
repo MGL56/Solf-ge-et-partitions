@@ -2148,5 +2148,10 @@
  "Étude « sur les touches noires », op. 10 n° 5": "Estudio «de las teclas negras», op. 10 n.º 5",
  "Nouvelle discussion": "Nueva conversación",
  "Hier": "Ayer",
- "Joindre des captures": "Adjuntar capturas"
+ "Une photo": "Una foto",
+ "Un fichier": "Un archivo",
+ "Un instant…": "Un momento…",
+ "Trop lourd ou illisible : 3 Mo au plus par message.": "Demasiado grande o ilegible: 3 MB como máximo por mensaje.",
+ "Un fichier ne part qu'avec une clé GitHub.": "Un archivo solo se puede enviar con una clave de GitHub.",
+ "Fichier joint": "Archivo adjunto"
 }
