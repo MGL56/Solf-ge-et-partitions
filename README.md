@@ -137,7 +137,9 @@ premières notes.
 - **Jouer un morceau** en entier, sans l'apprendre : ni passages ni avancement, le morceau reste
   « pas commencé ». Le même écran fait écouter la partition (« Écouter ») et la fait jouer
   (« Commencer ») : même barre au tempo et même écoute du piano que pour un passage, mais sans
-  compte à rebours, reprises comprises ; la ligne jouée monte en haut de l'écran. Le temps joué
+  compte à rebours, reprises comprises ; la ligne jouée monte en haut de l'écran. La barre se
+  déplace avec le doigt, d'une ligne à l'autre, à l'arrêt comme pendant la lecture : « Écouter » et
+  « Commencer » partent de là, et la note la plus proche est retenue au lâcher. Le temps joué
   compte dans Progrès ; il est enregistré en quittant la partition, à partir de 15 secondes.
 - **Intervalles, accords, groupes** (lecture) : deux notes superposées dont on nomme
   l'intervalle (de la seconde à l'octave), accords de trois notes (tierces superposées) à

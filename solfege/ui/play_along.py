@@ -31,6 +31,7 @@ class PlayAlong:
 
     def __init__(self, **kw):
         self._run = None  # avancée de la barre
+        self._start_q = 0.0  # position (en noires) d'où part la barre
         self._judge = None  # notes jouées comparées à la partition
         self._played = [0, 0]  # notes écoutées pendant la séance, dont justes
         self._asking = False  # permission du micro demandée
@@ -74,17 +75,35 @@ class PlayAlong:
         if a.note_input.source == SCREEN:
             self._say(message or tr("Entrée indisponible."), theme.WARN)
             return
-        self._judge = PlayJudge(self.view.score, self.clock.starts, self.clock.order)
+        self._judge = self._new_judge()
         self._delay = a.settings_get("play_delay", DEFAULT_DELAY)
         self._wanted = None
         self._start_bar()
+
+    def _new_judge(self):
+        return PlayJudge(self.view.score, self.clock.starts, self.clock.order, self._start_q)
+
+    def _clicks_left(self):
+        return [c for c in self.clock.clicks if c[0] >= self._start_q - 1e-6]
+
+    def _move_run(self):
+        """La barre, déplacée à ``_start_q`` pendant qu'elle avance, repart de là."""
+        self._q = self._start_q
+        self._clicks = self._clicks_left()
+        self._time = time.monotonic()
+        self._follow_bounds = None
+        self.view.set_marks({})
+        if self._judge is not None:
+            app().note_input.poll_timed()  # notes jouées avant le déplacement : oubliées
+            self._judge = self._new_judge()
+            self._wanted = None
 
     def _start_bar(self):
         self.start_button.mode = "stop"
         # Secondes avant la première note (0,3 s de marge avant le 3).
         self._wait = COUNT_IN * COUNT_S + 0.3 if self.COUNTDOWN else 0.0
-        self._q = -self._wait * self.tempo.value / 60
-        self._clicks = list(self.clock.clicks)
+        self._q = self._start_q - self._wait * self.tempo.value / 60
+        self._clicks = self._clicks_left()
         self._time = time.monotonic()
         self._follow_bounds = None
         self._run = Clock.schedule_interval(self._advance, 0)
@@ -108,6 +127,8 @@ class PlayAlong:
         # (Appli figée un instant : la barre attend au lieu de sauter.)
         dt = min(0.25, now - self._time)
         self._time = now
+        if self.view.dragging:  # le doigt tient la barre
+            return
         if self._wait > 0:
             self._wait -= dt
             self._q = -self._wait * self.tempo.value / 60
