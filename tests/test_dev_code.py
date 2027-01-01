@@ -175,3 +175,17 @@ def test_key_is_not_sent_past_github(monkeypatch):
         server.shutdown()
         server.server_close()
     assert sent == [("/api/zipball/refs/heads/a/b", "Bearer cle"), ("/archive", None)]
+
+
+def test_running_code_and_latest_commit(dev, monkeypatch):
+    assert dev.running() == ("", "")
+    with open(os.path.join(dev.app_dir, dev_code.BUILD_FILE), "w") as f:
+        json.dump({"time": 1, "branch": "main", "sha": "abc"}, f)
+    assert dev.running() == ("main", "abc")
+    dev.install("essai", SHA, FILES)
+    assert dev.running() == ("essai", SHA)
+    monkeypatch.setattr(dev_code, "_get", lambda url, timeout=0, key="": json.dumps({"object": {"sha": SHA}}))
+    assert dev_code.latest("a/b") == SHA
+    monkeypatch.setattr(dev_code, "_get", lambda url, timeout=0, key="": b"[]")
+    with pytest.raises(DevCodeError):
+        dev_code.latest("main")

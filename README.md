@@ -389,6 +389,10 @@ mais pas forcément fusionnée.
 La liste montre `main`, les branches sans pull request, puis les autres par numéro de pull request,
 de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune avec un rôle ».
 
+Ensuite, pas besoin d'y revenir : l'accueil propose chaque nouvelle version de la branche utilisée,
+et un bouton reste dans « Mes discussions » tant qu'elle n'est pas installée. Il la télécharge, puis
+redémarre l'appli.
+
 - **Dépôt privé** : il faut la clé GitHub de **Réglages > Remarques**, avec accès à ce dépôt.
 - **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.

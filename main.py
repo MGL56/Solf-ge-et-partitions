@@ -128,6 +128,7 @@ class PianoNotesApp(App):
         # Conteneur décalé des barres système (Android 15+ : affichage edge-to-edge).
         self.root_box = BoxLayout()
         self.feedback = None if edition.play_store() else FeedbackTool()
+        self.updates = None
         self._create_screens("home" if self.settings_get(i18n.SETTING) else "language")
         Window.bind(size=lambda *_: Clock.schedule_once(self._apply_insets, 0.25))
         return self.root_box
@@ -241,6 +242,11 @@ class PianoNotesApp(App):
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
         Clock.schedule_once(self._confirm_dev_code, 1)
+        dev = edition.dev_code()
+        if dev:
+            from solfege.ui.dev_card import UpdateWatch  # absent de la version Play Store
+
+            self.updates = UpdateWatch(dev)
         Clock.schedule_once(self._tune_memory, 2)
         Clock.schedule_once(self._offer_crash_report, 1)
         # Après les marges et un éventuel rapport d'erreur.

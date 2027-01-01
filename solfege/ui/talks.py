@@ -210,6 +210,7 @@ class TalksView(ModalView):
         self.tool = tool
         self.number = None  # discussion affichée (``NEW`` : en création), sinon la liste
         self.failure = None
+        self._update_shown = "", False
         self._shown = None
         self.reply = None  # réponse en préparation, dans une discussion
         root = BoxLayout(orientation="vertical", padding=app().root_box.padding)
@@ -223,6 +224,10 @@ class TalksView(ModalView):
         self.title.bind(size=lambda w, s: setattr(w, "text_size", s))
         bar.add_widget(self.title)
         root.add_widget(bar)
+        self.update_box = BoxLayout(orientation="vertical", size_hint_y=None, height=0, spacing=dp(4),
+                                    padding=(dp(16), 0))
+        self.update_box.bind(minimum_height=self.update_box.setter("height"))
+        root.add_widget(self.update_box)
         self.note = label("", size="13sp", color=theme.MUTED, halign="center")
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         self.content = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10),
@@ -238,13 +243,16 @@ class TalksView(ModalView):
         self.add_widget(root)
         self._clock = Clock.schedule_interval(lambda _dt: self.sync(), SYNC)
         self._keyboard_clock = Clock.schedule_interval(self._clear_keyboard, 0.1)
+        self._update_clock = Clock.schedule_interval(self._show_update, 0.5)
         self.bind(on_dismiss=self._closed)
         self.show(number)
+        self._show_update()
 
     def _closed(self, *_):
         self._clock.cancel()
         self._keyboard_clock.cancel()
-        self._keep_reply()
+        self._update_clock.cancel()
+        self.keep_reply()
 
     @property
     def _pending(self):
@@ -252,9 +260,23 @@ class TalksView(ModalView):
         outgoing = self.tool.outgoing
         return outgoing if outgoing and outgoing[0] == self.number else None
 
-    def _keep_reply(self):
+    def keep_reply(self):
         if self.reply is not None and not self._pending:
             self.reply.keep()
+
+    def _show_update(self, *_):
+        """Mode test : bouton pour installer la nouvelle version, puis l'avancement."""
+        watch = app().updates
+        status = watch.status if watch else ""
+        ready = bool(watch and watch.sha and not watch.updater.busy)
+        if (status, ready) == self._update_shown:
+            return
+        self._update_shown = status, ready
+        self.update_box.clear_widgets()
+        if status:
+            self.update_box.add_widget(label(status, size="13sp", color=theme.MUTED, halign="center"))
+        if ready:
+            self.update_box.add_widget(primary(tr("Mettre à jour l'appli"), watch.update, icon="update"))
 
     def _clear_keyboard(self, _dt):
         """Remonte la page au-dessus du clavier, et montre les derniers messages."""
@@ -281,7 +303,7 @@ class TalksView(ModalView):
             self.show(None)
 
     def show(self, number):
-        self._keep_reply()
+        self.keep_reply()
         self.number, self._shown = number, None
         self.footer.clear_widgets()
         self.reply = self.link_button = None
@@ -313,6 +335,7 @@ class TalksView(ModalView):
         talk = talks.get(self.number)
         if talk:
             talks.mark_seen(self.number)
+            self.tool.redraw()  # le nombre sur la pastille
         state = (self.failure, [(t["number"], t["updated"], t["title"]) for t in talks.items],
                  talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]), bool(self._pending))
         if repr(state) == self._shown:

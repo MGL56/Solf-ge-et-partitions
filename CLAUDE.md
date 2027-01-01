@@ -48,6 +48,7 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
     réponse. `--close N` quand plus rien n'est attendu.
   - Envoi du code et fusion : sur son accord dans le fil, comme d'habitude. Un « oui » écrit dans
     l'appli lance le travail, pas la fusion : le dire dans la réponse, qui a un bouton vers le fil.
+    Une fois fusionné, lui écrire dans l'appli que c'est prêt à tester, et quoi regarder.
   - Ne jamais modifier sur GitHub le titre ni le corps d'une issue : cela relancerait la tâche
     (`--title` passe par un jalon, sans risque). Étiquette `essai` sur les discussions ouvertes pour
     tester : l'appli les cache.
