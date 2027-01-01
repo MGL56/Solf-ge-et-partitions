@@ -147,6 +147,7 @@ def _widget_classes():
             __javaclass__ = "android/widget/LinearLayout"
             __javaconstructor__ = [(context, False)]
             setGravity = JavaMethod("(I)V")
+            setBaselineAligned = JavaMethod("(Z)V")
             setPadding = JavaMethod("(IIII)V")
             setBackground = JavaMethod("(Landroid/graphics/drawable/Drawable;)V")
             setBackgroundColor = JavaMethod("(I)V")
@@ -253,6 +254,7 @@ class NativeText:
                 # La même barre arrondie que celle de Kivy (``Composer``), exactement par-dessus.
                 bar = Row(activity)
                 bar.setGravity(_BOTTOM)
+                bar.setBaselineAligned(False)  # sinon les boutons suivent la première ligne du texte
                 bar.setPadding(*[px(5)] * 4)
                 bar.setBackground(shape(look.field, px(look.side + 10) / 2, look.border))
                 bar.addView(round_button(look.join_icon, labels[0], look.join, None, self._on_join),
