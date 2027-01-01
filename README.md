@@ -334,6 +334,7 @@ tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
   feedback.py                 bouton pour écrire à Claude, par-dessus les écrans
+  captures.py                 réserve de captures d'écran à joindre aux messages
   talks.py                    liste des discussions avec Claude, et leurs messages
   screens/passage.py          jouer un passage : le lecteur de score.py, réduit à quelques mesures
   play_along.py               jouer avec la partition : barre au tempo, notes jugées
@@ -407,12 +408,13 @@ redémarre l'appli.
 ### Discuter avec Claude en testant
 
 **Réglages > Discuter avec Claude > Bouton pour écrire à Claude** affiche une pastille sur tous les
-écrans (elle se déplace en la faisant glisser). La toucher capture l'écran et ouvre les
-discussions, avec leur état. Le nouveau message s'écrit en bas de la liste, la capture déjà jointe
-(la toucher l'agrandit ou la retire ; l'appareil photo en ajoute d'autres). Sans texte, elle est
-oubliée en quittant la liste. Toucher une discussion montre les réponses de Claude et permet d'y
+écrans (elle se déplace en la faisant glisser). La toucher ouvre les
+discussions, avec leur état ; le nouveau message s'écrit en bas de la liste. **Rester appuyé** dessus
+capture l'écran sans le quitter, et garde l'image dans une réserve. L'appareil photo à gauche du
+message ouvre cette réserve, pour joindre des captures ou les supprimer ; son nombre dit combien il en
+reste. Une capture envoyée quitte la réserve, une capture retirée du message y retourne. Toucher une discussion montre les réponses de Claude et permet d'y
 répondre ; la pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. La pastille
-reste là pendant qu'on écrit à Claude : dans une discussion, la capture se joint à la réponse. Un
+reste là pendant qu'on écrit à Claude, pour capturer aussi les discussions. Un
 message envoyé s'affiche aussitôt dans sa discussion. Absent de la version Play Store.
 
 - **Avec une clé GitHub** (même rubrique > Ajouter une clé GitHub) : une issue par discussion dans le

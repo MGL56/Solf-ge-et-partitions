@@ -70,3 +70,20 @@ def test_remarks_kept_before_the_update_are_found_again(tmp_path):
 def test_a_damaged_file_is_ignored(tmp_path):
     (tmp_path / FILE).write_text("{")
     assert Draft(str(tmp_path)).empty
+
+
+def test_captures_wait_in_a_store_until_they_join_a_message(tmp_path):
+    store, draft = Draft(str(tmp_path / "captures")), Draft(str(tmp_path / "r"))
+    for screen in ("home", "score", "theory"):
+        _add(store, screen)
+    _add(draft, "library")
+    store.move(1, draft)
+    store, draft = Draft(store.folder), Draft(draft.folder)  # gardé après une fermeture
+    assert [i["screen"] for i in store.images] == ["home", "theory"]
+    assert [i["screen"] for i in draft.images] == ["library", "score"]
+    assert all(os.path.exists(p) for p in store.paths() + draft.paths())
+    draft.move(0, store)  # retirée du message : elle retourne dans la réserve
+    assert [i["screen"] for i in store.images] == ["home", "theory", "library"]
+    assert len(set(store.paths())) == 3
+    draft.clear()  # message envoyé
+    assert len(Draft(store.folder).images) == 3
