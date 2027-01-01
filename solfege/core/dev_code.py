@@ -95,6 +95,14 @@ def _pull_label(pull: dict) -> str:
     return f"n° {pull['number']} · {title}{state}"
 
 
+def latest(branch: str, key: str = "") -> str:
+    """Dernier commit de la branche."""
+    try:
+        return str(json.loads(_get(f"{API}/git/ref/heads/{parse.quote(branch)}", 20, key))["object"]["sha"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise DevCodeError(tr("Réponse de GitHub illisible.")) from exc
+
+
 def download(branch: str, key: str = "") -> bytes:
     if key:
         return _get(f"{API}/zipball/refs/heads/{parse.quote(branch)}", key=key)
@@ -194,6 +202,11 @@ class DevCode:
                     "sha": str(build["sha"])}
         except (ValueError, KeyError, TypeError):
             return {}
+
+    def running(self) -> tuple[str, str]:
+        """Branche et commit du code utilisé, vides s'ils sont inconnus."""
+        source = self.state if self.state.get("dir") else self.apk_build()
+        return source.get("branch", ""), source.get("sha", "")
 
     def needs_apk(self, files: dict[str, bytes]) -> bool:
         """Vrai si ces fichiers demandent un autre APK que celui installé."""

@@ -1935,5 +1935,9 @@
  "Nouveau message": "New message",
  "Ouvrir dans l'appli Claude": "Open in the Claude app",
  "Autre capture": "Another screenshot",
- "Envoi…": "Sending…"
+ "Envoi…": "Sending…",
+ "Nouvelle version à tester": "New version to test",
+ "L'appli redémarre ensuite. Vos données sont conservées.": "The app restarts afterwards. Your data is kept.",
+ "Mise à jour": "Update",
+ "Mettre à jour l'appli": "Update the app"
 }
