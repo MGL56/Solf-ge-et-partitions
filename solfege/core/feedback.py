@@ -15,8 +15,8 @@ class Draft:
     """Dans un dossier, pour survivre à une fermeture de l'appli. ``talk`` : numéro de la discussion
     à laquelle il répond, ou ``None`` pour une nouvelle."""
 
-    def __init__(self, folder: str):
-        self.folder = folder
+    def __init__(self, folder: str, talk: Optional[int] = None):
+        self.folder, self._talk = folder, talk
         self._reset()
         try:
             with open(os.path.join(folder, FILE), encoding="utf-8") as f:
@@ -37,7 +37,7 @@ class Draft:
     def _reset(self):
         self.images: list[dict] = []
         self.text = ""
-        self.talk: Optional[int] = None
+        self.talk = self._talk
         self.shared: list[str] = []  # copies dans la galerie, à effacer au message suivant
 
     @property

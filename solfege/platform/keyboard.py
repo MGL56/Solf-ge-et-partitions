@@ -1,4 +1,4 @@
-"""Type du clavier d'Android : avec ou sans correction et suggestions."""
+"""Clavier d'Android : correction et suggestions, et place qu'il prend à l'écran."""
 from __future__ import annotations
 
 from kivy.logger import Logger
@@ -25,3 +25,27 @@ def set_correction(on: bool, multiline: bool = False):
                                     | (_MULTI_LINE if multiline else 0))
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Clavier: correction impossible à régler ({exc})")
+
+
+def covered(window_height: int) -> int:
+    """Pixels cachés par le clavier en bas de la fenêtre. Android ne déplace pas l'interface seul."""
+    if platform != "android":
+        return 0
+    try:
+        from jnius import autoclass  # type: ignore
+
+        view = autoclass("org.kivy.android.PythonActivity").mActivity.getWindow().getDecorView()
+        if autoclass("android.os.Build$VERSION").SDK_INT >= 30:
+            insets = view.getRootWindowInsets()
+            kind = autoclass("android.view.WindowInsets$Type").ime()
+            if insets is None or not insets.isVisible(kind):
+                return 0
+            top = view.getHeight() - insets.getInsets(kind).bottom
+        else:
+            frame = autoclass("android.graphics.Rect")()
+            view.getWindowVisibleDisplayFrame(frame)
+            top = frame.bottom - frame.top
+        return max(0, window_height - top)  # 0 si la fenêtre s'est déjà réduite
+    except Exception as exc:  # pragma: no cover - dépend de l'appareil
+        Logger.warning(f"Clavier: hauteur illisible ({exc})")
+        return int(window_height * 0.42)

@@ -20,7 +20,7 @@ from ..core.talks import Talks
 from ..platform import dev_mode, github_key, share
 from . import theme
 from .practice import modal
-from .screens.base import label, section
+from .screens.base import section
 from .talks import PictureStrip, TalksView
 from .text_field import TextField
 from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, primary, secondary
@@ -100,6 +100,7 @@ class FeedbackTool:
         self.talks = Talks(os.path.join(app().data_dir, "discussions"))
         self.button = None
         self.view = None  # discussions affichées
+        self.target = None  # discussion qui attend la prochaine capture
         self.sending = False
         self._watch = None
         self._syncing = False
@@ -139,6 +140,10 @@ class FeedbackTool:
             self.button.draw()
 
     # ------------------------------------------------------------- capture
+    def reply_draft(self, number):
+        """Réponse en préparation dans une discussion, à part du nouveau message."""
+        return Draft(os.path.join(app().data_dir, "reponses", str(number)), number)
+
     def capture(self):
         if self.sending:
             return
@@ -148,29 +153,28 @@ class FeedbackTool:
         Clock.schedule_once(self._shoot, 0)
 
     def _shoot(self, _dt):
-        image, a = self.draft.new_image(), app()
+        target, a = self.target, app()
+        draft = self.draft if target is None else self.reply_draft(target)
+        image = draft.new_image()
         try:
             take_picture(image)
         except OSError as exc:
             Logger.warning(f"Remarque : capture impossible ({exc})")
             self._show()
             return
-        self.draft.add(image, a.sm.current, a._version())
-        self.compose(fresh=True)
+        draft.add(image, a.sm.current, a._version())
+        if target is None:
+            self.compose(fresh=True)
+        else:
+            self.open_talks(target)
 
-    def compose(self, talk=None, fresh=False):
-        """Fenêtre du message en préparation. ``talk`` : discussion à laquelle répondre. ``fresh`` :
-        la dernière capture vient d'être prise."""
+    def compose(self, fresh=False):
+        """Fenêtre du nouveau message. ``fresh`` : la dernière capture vient d'être prise."""
         draft = self.draft
-        if talk is not None:
-            draft.talk = talk
         self._hide()
-        answered = self.talks.get(draft.talk)
-        view, card = modal(tr("Répondre à Claude") if answered else tr("Écrire à Claude"))
+        view, card = modal(tr("Écrire à Claude"))
         view.pos_hint = {"center_x": 0.5, "top": 0.97}  # le clavier d'Android prend le bas
         view.auto_dismiss = False
-        if answered:
-            card.add_widget(label(answered["title"], size="13sp", color=theme.MUTED, halign="center"))
         field = TextField(text=draft.text, hint_text=tr("Une remarque, une question ou une idée"),
                           hint_text_color=theme.FAINT, size_hint_y=None, height=dp(88),
                           font_size="16sp", padding=(dp(10), dp(10)), background_normal="",
@@ -230,6 +234,7 @@ class FeedbackTool:
     def open_talks(self, number=None):
         if self.view is not None:
             return
+        self.target = None
         self._hide()
         self.view = TalksView(self, number)
 
@@ -282,10 +287,14 @@ class FeedbackTool:
         elif not self._share():
             confirm(tr("Message à Claude"), tr("L'envoi n'a pas pu s'ouvrir."), [(tr("Fermer"), None, False)])
 
-    def _post(self, key):
+    def send_reply(self, draft, then):
+        """Envoie une réponse depuis sa discussion. ``then(erreur)`` ensuite."""
+        self._post(github_key.read(), draft, then)
+
+    def _post(self, key, draft=None, then=None):
         if self.sending:
             return
-        draft = self.draft
+        draft = draft or self.draft
         title, message, paths, talk = draft.title(), draft.message(app()._version()), draft.paths(), draft.talk
         self._set_sending(True)
 
@@ -294,10 +303,15 @@ class FeedbackTool:
             if failure is None:
                 draft.clear()
                 self.redraw()
+                if then:
+                    then(None)
+                    return
                 self.sync(number, lambda _failure: self.talks.mark_seen(number))
                 confirm(tr("Message envoyé"), tr("La réponse de Claude arrivera dans vos discussions."),
                         [(tr("Continuer"), None, True),
                          (tr("Voir la discussion"), lambda: self.open_talks(number), False, "list")])
+            elif then:
+                then(failure)
             else:
                 confirm(tr("Message non envoyé"), failure,
                         [(tr("Réessayer"), self.send, True, "again"),
