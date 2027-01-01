@@ -52,10 +52,10 @@ def _get(url: str, timeout: float = 60.0, key: str = "") -> bytes:
     except error.HTTPError as exc:
         if exc.code == 401:
             raise DevCodeError(tr("GitHub refuse la clé : elle est fausse ou a expiré. Changez-la dans "
-                                  "Réglages > Remarques.")) from exc
+                                  "Réglages > Discuter avec Claude.")) from exc
         if exc.code == 404:
             raise DevCodeError(tr("Branche introuvable, ou clé GitHub absente ou sans accès à ce dépôt. "
-                                  "Elle s'ajoute dans Réglages > Remarques.")) from exc
+                                  "Elle s'ajoute dans Réglages > Discuter avec Claude.")) from exc
         if exc.code in (403, 429):
             raise DevCodeError(tr("GitHub limite les demandes : réessayez dans une heure.")) from exc
         raise DevCodeError(tr("Erreur de GitHub ({code}).", code=exc.code)) from exc
