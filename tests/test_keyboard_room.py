@@ -1,5 +1,5 @@
 """Place laissée au clavier : le champ de réponse doit toujours rester au-dessus."""
-from solfege.core.keyboard_room import PATIENCE, KeyboardRoom, hidden_by
+from solfege.core.keyboard_room import MISSES, PATIENCE, KeyboardRoom, hidden_by
 
 W, H = 1080, 2424  # Pixel 9a
 
@@ -43,3 +43,15 @@ def test_a_plugged_keyboard_takes_no_room():
     room = KeyboardRoom()
     room.height(True, 0, W, H, 10)
     assert room.height(True, 0, W, H, 20, True) == 0
+
+
+def test_a_restart_of_the_keyboard_does_not_close_it():
+    room = KeyboardRoom()
+    assert not any(room.closed(False, 984) for _ in range(10))  # affiché, quoi qu'en dise SDL
+    assert not room.closed(True, 984) and not room.closed(False, 984)
+    assert room.blinks == 2 and "2 fausses fermetures" in str(room)
+
+
+def test_a_keyboard_put_away_is_closed():
+    room = KeyboardRoom()
+    assert [room.closed(False, 0) for _ in range(MISSES + 1)] == [False] * MISSES + [True]
