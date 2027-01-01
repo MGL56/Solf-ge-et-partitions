@@ -19,7 +19,7 @@ from kivy.uix.widget import Widget
 
 from ..core.i18n import Table, tr
 from ..core.talks import DONE, REPLIED, SENT, WORKING
-from ..platform import dev_mode, keyboard
+from ..platform import dev_mode, keyboard, native_text
 from . import theme
 from .captures import draw_badge
 from .screens.base import label
@@ -304,7 +304,43 @@ class ReplyBar(BoxLayout):
         for widget in (camera, self.field, self.send):
             row.add_widget(widget)
         self.add_widget(row)
+        self.row = row
+        self.native = None  # fenêtre de saisie d'Android, ouverte par-dessus
+        self.on_send = on_send
         self.show_pictures()
+
+    def on_touch_down(self, touch):
+        if self.field.collide_point(*self.field.parent.to_widget(*touch.pos)) and not self.field.disabled \
+                and native_text.available():
+            self.write()
+            return True
+        return super().on_touch_down(touch)
+
+    def write(self):
+        """Écrit dans un vrai champ d'Android, qui se place lui-même au-dessus du clavier."""
+        if self.native is not None:
+            return
+
+        def closed(text, send):
+            self.native = None
+            self.row.opacity = 1
+            self.field.text = text
+            if self.parent is None:  # page quittée entre-temps
+                self.keep()
+            elif send:
+                self.on_send()
+            else:
+                self.keep()
+
+        def failed():
+            self.native = None
+            self.row.opacity = 1
+            self.field.focus = True
+
+        self.row.opacity = 0  # la fenêtre d'Android prend sa place
+        self.native = native_text.NativeText(
+            self.field.text, self.field.hint_text, tr("Envoyer"),
+            (theme.CARD, theme.INK, theme.FAINT, theme.ACCENT), int(dp(12)), closed, failed)
 
     def show_pictures(self):
         paths = self.draft.paths()
@@ -331,11 +367,31 @@ class ReplyBar(BoxLayout):
 
     def keep(self):
         """Garde le message commencé."""
+        if self.native is not None:
+            self.field.text = self.native.text()
         self.draft.text = self.field.text
         if self.draft.empty:
             self.draft.clear()
         else:
             self.draft.save()
+
+    def close(self):
+        """La page est quittée : la fenêtre d'Android la suit, et son texte est gardé."""
+        if self.native is not None:
+            self.native.close()
+
+    def drop(self):
+        """La barre va être remplacée : ferme la fenêtre d'Android sans reprendre son texte, déjà gardé."""
+        native, self.native = self.native, None
+        if native is not None:
+            native.on_close = lambda _text, _send: None
+            native.on_failure = lambda: None
+            native.close()
+
+    def room(self, bottom):
+        """Place à laisser sous la page pour que la fenêtre d'Android recouvre juste la barre vide."""
+        top = self.native.top() if self.native is not None else None
+        return bottom if top is None else max(bottom, int(Window.height - top - self.row.height - dp(12)))
 
     def empty(self):
         """Le message est en route : il s'affiche au-dessus, et la barre attend le suivant."""
@@ -394,6 +450,8 @@ class TalksView(ModalView):
         self._keyboard_clock.cancel()
         self._update_clock.cancel()
         self.keep_reply()
+        if self.reply is not None:
+            self.reply.close()
 
     @property
     def _pending(self):
@@ -422,11 +480,14 @@ class TalksView(ModalView):
         """Remonte la page au-dessus du clavier, et montre les derniers messages."""
         left, top, right, bottom = app().root_box.padding
         typing = self.reply is not None and self.reply.field.focus
-        hidden = keyboard.covered(typing, Window.width, Window.height)
+        if self.reply is not None and self.reply.native is not None:
+            hidden = self.reply.room(bottom)
+        else:
+            hidden = keyboard.covered(typing, Window.width, Window.height)
         padding = [left, top, right, max(bottom, hidden)]
-        if padding != list(self.root_box.padding):
+        if max(abs(new - old) for new, old in zip(padding, self.root_box.padding)) > 1:  # arrondis
             self.root_box.padding = padding
-            self._show_link(not hidden)
+            self._show_link(hidden <= bottom)
             Clock.schedule_once(self._to_last, 0.05)
 
     def _handle_keyboard(self, _window, key, *_):
@@ -444,6 +505,8 @@ class TalksView(ModalView):
 
     def show(self, number):
         self.keep_reply()
+        if self.reply is not None:
+            self.reply.close()
         self.number, self._shown = number, None
         self.footer.clear_widgets()
         self.link_button = None
@@ -531,6 +594,8 @@ class TalksView(ModalView):
 
     def not_sent(self):
         """Ce qui n'est pas parti est revenu dans les messages en préparation."""
+        if self.reply is not None:
+            self.reply.drop()
         self.reply = None  # déjà gardé, avant leur retour
         self.show(self.number if (self.number or 0) > 0 else None)
 

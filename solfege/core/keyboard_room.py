@@ -20,7 +20,7 @@ class KeyboardRoom:
 
     def __init__(self):
         self.measured = False
-        self.last = 0  # dernière hauteur connue
+        self.last = 0  # plus grande hauteur vue, dans cette orientation
         self.blinks = 0  # fois où le clavier a semblé fermé alors qu'il était affiché
         self._misses = 0
         self.raw = ""  # ce qu'Android a répondu pendant la dernière saisie
@@ -41,11 +41,15 @@ class KeyboardRoom:
             self._since = now
         wide = width > height
         if hidden > 0:
+            if self._wide != wide:  # téléphone tourné : autre clavier
+                self.last = 0
             self.measured, self._wide = True, wide
         elif nothing:
             return 0
-        elif self.measured and self._wide == wide:  # tant qu'on écrit, le clavier est là : un zéro est une erreur
-            hidden = self.last
+        if self.measured and self._wide == wide:
+            # Android répond zéro, ou une hauteur trop basse, quand le clavier bouge ou redémarre.
+            # Tant qu'on écrit, la barre ne descend donc pas sous le plus haut clavier déjà vu.
+            hidden = max(hidden, self.last)
         elif now - self._since >= PATIENCE:
             hidden = int(height * (LANDSCAPE if wide else PORTRAIT))
         if hidden > 0:

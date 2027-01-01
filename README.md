@@ -311,6 +311,7 @@ solfege/core/                 logique sans interface, testée
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
 solfege/platform/keyboard.py  clavier Android : correction du texte, hauteur
+solfege/platform/native_text.py  champ de texte d'Android, pour écrire à Claude
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
 solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
 solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)
