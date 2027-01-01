@@ -43,7 +43,7 @@ from solfege.core.planning import PracticePlan
 from solfege.core.practice import PIECE
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import crash_report, dev_mode, device, display, page_reading, reminders, sounds
+from solfege.platform import crash_report, dev_mode, device, display, keyboard, page_reading, reminders, sounds
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
@@ -238,6 +238,7 @@ class PianoNotesApp(App):
             self.start_audio_render(row["id"])
         threading.Thread(target=self._fill_levels, daemon=True).start()
         display.match_system_icons(theme.DARK)
+        keyboard.prepare()
         # Les marges ne sont connues qu'une fois la fenêtre Android affichée.
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
@@ -271,6 +272,7 @@ class PianoNotesApp(App):
         dev = edition.dev_code()
         if dev and "SOLFEGE_CODE_DIR" in os.environ:
             parts.append(f"mode test {dev.state.get('branch')} {dev.state.get('sha', '')[:7]}")
+            parts.append(f"clavier {keyboard.room}")  # sa place ne se vérifie que sur un téléphone
         return " · ".join(parts)
 
     def _offer_crash_report(self, *_):

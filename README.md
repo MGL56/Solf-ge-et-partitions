@@ -301,11 +301,13 @@ solfege/core/                 logique sans interface, testée
   tour.py                     visites guidées : explications de chaque écran, visites déjà vues
   support.py                  aide : adresse de contact, messages, questions courantes
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
+  keyboard_room.py            place à laisser au clavier du téléphone, mesurée ou estimée
   feedback.py                 message en préparation pour Claude : texte et captures
   remark_post.py              messages à Claude dans un dépôt GitHub privé
   talks.py                    discussions avec Claude relues de ce dépôt : messages, captures, état
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
 solfege/platform/display.py   marges des barres système Android (insets)
+solfege/platform/keyboard.py  clavier Android : correction du texte, hauteur
 solfege/platform/files.py     choix de fichiers / enregistrement (Storage Access Framework)
 solfege/platform/note_input.py clavier MIDI et micro (MidiInput, MicInput en Java)
 solfege/platform/sounds.py    sons courts des exercices sur Android (SoundPool)

@@ -282,7 +282,7 @@ class TalksView(ModalView):
         """Remonte la page au-dessus du clavier, et montre les derniers messages."""
         left, top, right, bottom = app().root_box.padding
         typing = self.reply is not None and self.reply.field.focus
-        hidden = keyboard.covered(Window.height) if typing else 0
+        hidden = keyboard.covered(typing, Window.width, Window.height)
         padding = [left, top, right, max(bottom, hidden)]
         if padding != list(self.root_box.padding):
             self.root_box.padding = padding
