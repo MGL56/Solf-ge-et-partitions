@@ -38,6 +38,13 @@ def test_a_keyboard_still_shown_keeps_its_room():
     assert room.height(False, 0, W, H, 12) == 0
 
 
+def test_a_keyboard_on_the_move_does_not_lower_the_bar():
+    """Relevé sur le Pixel : 429 px lus pendant que le clavier de 894 px se ferme, puis zéro."""
+    room = KeyboardRoom()
+    heights = [room.height(True, ime, W, H, 10 + i) for i, ime in enumerate((300, 894, 429, 0, 0, 746))]
+    assert heights == [300, 894, 894, 894, 894, 894]
+
+
 def test_a_plugged_keyboard_takes_no_room():
     assert KeyboardRoom().height(True, 0, W, H, 10, True) == 0
     room = KeyboardRoom()

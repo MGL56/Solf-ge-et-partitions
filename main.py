@@ -43,7 +43,8 @@ from solfege.core.planning import PracticePlan
 from solfege.core.practice import PIECE
 from solfege.core.storage import Storage
 from solfege.core.synth import SoundCache
-from solfege.platform import crash_report, dev_mode, device, display, keyboard, page_reading, reminders, sounds
+from solfege.platform import (crash_report, dev_mode, device, display, keyboard, native_text, page_reading, reminders,
+                              sounds)
 from solfege.platform.note_input import MIC, NoteInput
 from solfege.ui import theme
 
@@ -278,6 +279,8 @@ class PianoNotesApp(App):
         dev = edition.dev_code()
         if dev and "SOLFEGE_CODE_DIR" in os.environ:
             parts.append(f"mode test {dev.state.get('branch')} {dev.state.get('sha', '')[:7]}")
+            if native_text.state():
+                parts.append(native_text.state())
             parts.append(f"clavier {keyboard.room}")  # sa place ne se vérifie que sur un téléphone
         return " · ".join(parts)
 
