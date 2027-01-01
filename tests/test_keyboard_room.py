@@ -20,11 +20,14 @@ def test_without_any_measure_the_room_is_estimated():
     assert "estimé" in str(room)
 
 
-def test_a_measure_is_trusted_from_then_on():
+def test_the_room_stays_while_writing():
     room = KeyboardRoom()
     assert room.height(True, 900, W, H, 10) == 900
-    assert room.height(True, 0, W, H, 20) == 0  # clavier replié
+    assert room.height(True, 0, W, H, 11) == 900  # Android répond zéro, clavier ouvert
+    assert room.height(False, 0, W, H, 12) == 0
+    assert room.height(True, 0, W, H, 13) == 900  # dès le début, sans attendre la mesure
     assert str(room) == "900 px, mesuré"
+    assert room.height(True, 0, H, W, 14) < W * 0.7  # téléphone tourné : autre clavier
 
 
 def test_a_plugged_keyboard_takes_no_room():

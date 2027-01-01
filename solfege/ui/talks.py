@@ -1,4 +1,4 @@
-"""Discussions avec Claude, en plein écran par-dessus l'appli : la liste, avec un nouveau message en bas,
+"""Discussions avec Claude, en plein écran par-dessus l'appli : la liste, avec un nouveau message en haut,
 puis les messages de chacune."""
 from datetime import datetime
 
@@ -142,7 +142,7 @@ def bubble(message, paths):
 
 
 class ReplyBar(BoxLayout):
-    """Message écrit en bas de la page : captures jointes, appareil photo, texte, envoi."""
+    """Message en préparation : captures jointes, appareil photo, texte, envoi."""
 
     def __init__(self, tool, number, on_camera, on_send, **kw):
         super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(8), **kw)
@@ -209,7 +209,7 @@ class TalksView(ModalView):
         self.failure = None
         self._update_shown = "", False
         self._shown = None
-        self.reply = None  # message en préparation : réponse, ou nouveau message sous la liste
+        self.reply = None  # message en préparation : réponse, ou nouveau message au-dessus de la liste
         root = BoxLayout(orientation="vertical", padding=app().root_box.padding)
         bar = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(4), 0, dp(12), 0), spacing=dp(4))
         back = AppButton(text="‹", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
@@ -226,6 +226,9 @@ class TalksView(ModalView):
         self.update_box.bind(minimum_height=self.update_box.setter("height"))
         root.add_widget(self.update_box)
         self.note = label("", size="13sp", color=theme.MUTED, halign="center")
+        self.header = BoxLayout(orientation="vertical", size_hint_y=None)
+        self.header.bind(minimum_height=self.header.setter("height"))
+        root.add_widget(self.header)
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         self.content = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10),
                                  padding=(dp(16), dp(4), dp(16), dp(16)))
@@ -253,7 +256,7 @@ class TalksView(ModalView):
 
     @property
     def _pending(self):
-        """Message de cette page en cours d'envoi. Sous la liste : la discussion en création."""
+        """Message de cette page en cours d'envoi. Depuis la liste : la discussion en création."""
         outgoing = self.tool.outgoing
         return outgoing if outgoing and outgoing[0] == (self.number or NEW) else None
 
@@ -305,10 +308,13 @@ class TalksView(ModalView):
         self.keep_reply()
         self.number, self._shown = number, None
         self.footer.clear_widgets()
+        self.header.clear_widgets()
         self.reply = self.link_button = None
         if number != NEW:
             self.reply = ReplyBar(self.tool, number, self._take_picture, self._send)
-            self.footer.add_widget(self.reply)
+            self.header.padding = [0] * 4 if number else [dp(16), dp(4), dp(16), dp(10)]
+            # Nouveau message : en haut, là où le clavier ne peut pas le recouvrir.
+            (self.footer if number else self.header).add_widget(self.reply)
             if self._pending:
                 self.reply.lock()
         self.refresh()
@@ -388,7 +394,7 @@ class TalksView(ModalView):
             self.sync()
         else:
             self.reply = None  # déjà envoyé, ou gardé avant l'envoi
-            # Échec d'un nouveau message : il revient sous la liste, prêt à repartir.
+            # Échec d'un nouveau message : il revient au-dessus de la liste, prêt à repartir.
             self.show(None if self.number is None or number is None else number)
 
     def _show_list(self, talks):
