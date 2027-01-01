@@ -36,6 +36,30 @@ def test_the_reader_finds_the_captures_again(calls):
     assert list(reader.images(bodies[1:])) == [2]  # morceau manquant : capture ignorée
 
 
+def test_a_remark_is_taken_only_once(monkeypatch, capsys):
+    issue = {"state": "open", "title": "1 remarque", "labels": []}
+    sent = []
+
+    def gh(*args):
+        if "POST" in args:
+            sent.append(args)
+            issue["labels"] = [{"name": reader.TAKEN}]
+        return issue
+
+    monkeypatch.setattr(reader, "gh", gh)
+    monkeypatch.setattr("sys.argv", ["remarques.py", "--take", "7"])
+    reader.main()
+    with pytest.raises(SystemExit):
+        reader.main()
+    assert len(sent) == 1
+
+
+def test_an_unfinished_sending_waits():
+    assert reader.SENDING == remark_post.SENDING
+    assert not reader.waiting({"title": remark_post.SENDING, "labels": []})
+    assert reader.waiting({"title": "1 remarque", "labels": []})
+
+
 def test_an_unreadable_capture_is_sent_as_it_is():
     assert remark_post.shrink(b"abc") == ("png", b"abc")
 

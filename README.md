@@ -401,9 +401,10 @@ remarques s'accumulent, puis « Tout envoyer à Claude » les envoie toutes, ave
 au-dessus de chaque capture, l'écran concerné et la version. Absent de la version Play Store.
 
 - **Avec une clé GitHub** (Réglages > Remarques > Ajouter une clé GitHub) : envoi direct dans le
-  dépôt privé `MGL56/Pianauta-remarques`, une issue par envoi. Écrire ensuite « remarques » dans le
-  projet Claude, qui les lit avec `python3 tools/remarques.py`. La clé lit le code et écrit des
-  issues, rien d'autre ; elle reste sur le téléphone, hors des sauvegardes.
+  dépôt privé `MGL56/Pianauta-remarques`, une issue par envoi. Son arrivée lance une tâche du
+  projet Claude, qui lit les remarques avec `python3 tools/remarques.py` et les traite. La
+  clé lit le code et écrit des issues, rien d'autre ; elle reste sur le téléphone, hors des
+  sauvegardes.
 - **Sans clé** : partage vers l'appli Claude (Android 10 ou plus). Les captures passent par l'album
   « Pianauta » de la galerie, vidé à la remarque suivante.
 
