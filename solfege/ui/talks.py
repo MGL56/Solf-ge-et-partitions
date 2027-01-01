@@ -1,0 +1,267 @@
+"""Discussions avec Claude, en plein écran par-dessus l'appli : la liste, puis les messages."""
+from datetime import datetime
+
+from kivy.clock import Clock
+from kivy.graphics import Color, RoundedRectangle
+from kivy.metrics import dp
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.image import Image
+from kivy.uix.label import Label
+from kivy.uix.modalview import ModalView
+from kivy.uix.scrollview import ScrollView
+
+from ..core.i18n import Table, tr
+from ..core.talks import DONE, REPLIED, SENT, WORKING
+from ..platform import dev_mode
+from . import theme
+from .screens.base import label
+from .widgets import AppButton, Card, app, primary, secondary
+
+STATUS = Table({SENT: "Envoyé", WORKING: "Claude y travaille", REPLIED: "Claude a répondu",
+                DONE: "Terminé"})
+STATUS_COLORS = {SENT: ("GREY", "GREY_SOFT"), WORKING: ("BLUE", "BLUE_SOFT"),
+                 REPLIED: ("OCHRE", "OCHRE_SOFT"), DONE: ("GOOD", "GOOD_SOFT")}
+SYNC = 10  # secondes entre deux lectures, discussions ouvertes
+
+
+def when(stamp: str) -> str:
+    """Heure locale d'un message, avec le jour s'il n'est pas d'aujourd'hui."""
+    moment = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone()
+    return moment.strftime("%H:%M" if moment.date() == datetime.now().date() else "%d/%m %H:%M")
+
+
+class Picture(ButtonBehavior, Image):
+    """Capture réduite : la toucher l'agrandit."""
+
+    def __init__(self, path, on_remove=None, **kw):
+        super().__init__(source=path, nocache=True, size_hint=(None, None), **kw)
+        self.on_remove = on_remove
+        self._fit()
+        self.bind(height=self._fit)
+
+    def _fit(self, *_):
+        self.width = self.height * (self.image_ratio or 0.5)
+
+    def on_release(self):
+        view = ModalView(size_hint=(1, 1), background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.9))
+        root = BoxLayout(orientation="vertical", padding=app().root_box.padding, spacing=dp(8))
+        big = Image(source=self.source, nocache=True)
+        root.add_widget(big)
+        row = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(12), 0, dp(12), dp(8)), spacing=dp(8))
+        if self.on_remove:
+            def remove():
+                view.dismiss()
+                self.on_remove()
+            row.add_widget(secondary(tr("Retirer"), remove, icon="delete", size_hint_y=1, height=dp(48)))
+        row.add_widget(secondary(tr("Fermer"), view.dismiss, size_hint_y=1, height=dp(48)))
+        root.add_widget(row)
+        view.add_widget(root)
+        view.open()
+
+
+class PictureStrip(ScrollView):
+    """Captures côte à côte, et une case pour en prendre une autre si ``on_add`` est donné."""
+
+    def __init__(self, height, on_add=None, on_remove=None, **kw):
+        super().__init__(size_hint_y=None, height=height, do_scroll_y=False, bar_width=dp(3), **kw)
+        self.on_add, self.on_remove = on_add, on_remove
+        self.row = BoxLayout(size_hint_x=None, spacing=dp(8))
+        self.row.bind(minimum_width=self.row.setter("width"))
+        self.add_widget(self.row)
+
+    def show(self, paths):
+        self.row.clear_widgets()
+        for index, path in enumerate(paths):
+            remove = (lambda i=index: self.on_remove(i)) if self.on_remove else None
+            self.row.add_widget(Picture(path, remove, height=self.height))
+        if self.on_add:
+            add = AppButton(text=f"[size=26sp]+[/size]\n{tr('Autre capture')}", markup=True, halign="center",
+                            font_size="13sp", bg=theme.CARD, fg=theme.MUTED, border_color=theme.BORDER)
+            add.size_hint = None, None  # après coup : le style des boutons impose sa hauteur
+            add.size = dp(104), self.height
+            add.bind(on_release=lambda *_: self.on_add())
+            self.row.add_widget(add)
+
+
+class Pill(Label):
+    """État d'une discussion. Pas un bouton : toucher l'état ouvre aussi la discussion."""
+
+    def __init__(self, text, color, soft, **kw):
+        super().__init__(text=text, color=color, font_size="12sp", bold=True, size_hint=(None, None),
+                         height=dp(26), **kw)
+        self.bind(texture_size=lambda w, s: setattr(w, "width", s[0] + dp(20)))
+        with self.canvas.before:
+            Color(*soft)
+            self._back = RoundedRectangle(radius=[dp(13)])
+        self.bind(pos=self._place, size=self._place)
+
+    def _place(self, *_):
+        self._back.pos, self._back.size = self.pos, self.size
+
+
+class TalkRow(ButtonBehavior, Card):
+    def __init__(self, talk, unread, **kw):
+        super().__init__(**kw)
+        row = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
+        title = Label(text=talk["title"], color=theme.INK, bold=True, font_size="15sp", halign="left",
+                      valign="middle", shorten=True, shorten_from="right")
+        title.bind(size=lambda w, s: setattr(w, "text_size", s))
+        row.add_widget(title)
+        time = Label(text=when(talk["updated"]), color=theme.MUTED, font_size="12sp", size_hint_x=None,
+                     width=dp(76), halign="right", valign="middle")
+        time.bind(size=lambda w, s: setattr(w, "text_size", s))
+        row.add_widget(time)
+        self.add_widget(row)
+        color, soft = (getattr(theme, name) for name in STATUS_COLORS[talk["status"]])
+        self.add_widget(Pill(STATUS[talk["status"]] + (" •" if unread else ""), color, soft))
+
+
+def bubble(message, paths):
+    """Message de Claude à gauche, les siens à droite."""
+    claude = message["claude"]
+    line = BoxLayout(size_hint_y=None, padding=(0, 0, dp(36), 0) if claude else (dp(36), 0, 0, 0))
+    line.bind(minimum_height=line.setter("height"))
+    card = Card(bg=theme.CARD if claude else theme.ACCENT_SOFT, spacing=dp(6))
+    if paths:
+        strip = PictureStrip(dp(120))
+        strip.show(paths)
+        card.add_widget(strip)
+    if message["text"]:
+        card.add_widget(label(message["text"], size="15sp"))
+    card.add_widget(label(("Claude · " if claude else "") + when(message["time"]), size="12sp",
+                          color=theme.MUTED))
+    line.add_widget(card)
+    return line
+
+
+class TalksView(ModalView):
+    def __init__(self, tool, number=None, **kw):
+        super().__init__(size_hint=(1, 1), background="", background_color=theme.PAPER,
+                         overlay_color=(0, 0, 0, 0), auto_dismiss=False, **kw)
+        self.tool = tool
+        self.number = None  # discussion affichée, sinon la liste
+        self.failure = None
+        self._shown = None
+        root = BoxLayout(orientation="vertical", padding=app().root_box.padding)
+        bar = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(4), 0, dp(12), 0), spacing=dp(4))
+        back = AppButton(text="‹", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
+                         pos_hint={"center_y": 0.5}, bg=(0, 0, 0, 0), fg=theme.INK)
+        back.bind(on_release=lambda *_: self.back())
+        bar.add_widget(back)
+        self.title = Label(color=theme.INK, font_size="19sp", bold=True, halign="left", valign="middle",
+                           shorten=True, shorten_from="right")
+        self.title.bind(size=lambda w, s: setattr(w, "text_size", s))
+        bar.add_widget(self.title)
+        root.add_widget(bar)
+        self.note = label("", size="13sp", color=theme.MUTED, halign="center")
+        self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
+        self.content = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10),
+                                 padding=(dp(16), dp(4), dp(16), dp(16)))
+        self.content.bind(minimum_height=self.content.setter("height"))
+        self.scroll.add_widget(self.content)
+        root.add_widget(self.scroll)
+        self.footer = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8),
+                                padding=(dp(16), dp(6), dp(16), dp(12)))
+        self.footer.bind(minimum_height=self.footer.setter("height"))
+        root.add_widget(self.footer)
+        self.root_box = root
+        self.add_widget(root)
+        self._clock = Clock.schedule_interval(lambda _dt: self.sync(), SYNC)
+        self.bind(on_dismiss=lambda *_: self._clock.cancel())
+        self.show(number)
+
+    def _handle_keyboard(self, _window, key, *_):
+        """Bouton retour d'Android : de la discussion à la liste, puis à l'appli."""
+        if key != 27:
+            return False
+        self.back()
+        return True
+
+    def back(self):
+        if self.number is None:
+            self.dismiss()
+        else:
+            self.show(None)
+
+    def show(self, number):
+        self.number, self._shown = number, None
+        self.refresh()
+        self.sync()
+
+    def sync(self):
+        number = self.number
+
+        def done(failure):
+            self.failure = failure
+            if self.number == number and self._window is not None:
+                self.refresh()
+            elif self._window is not None:  # autre page ouverte pendant la lecture
+                self.sync()
+
+        self.tool.sync(number, done)
+
+    def refresh(self):
+        """Redessine seulement si quelque chose a changé, pour ne pas bouger sous le doigt."""
+        talks = self.tool.talks
+        talk = talks.get(self.number)
+        if talk:
+            talks.mark_seen(self.number)
+        state = (self.failure, [(t["number"], t["updated"], t["title"]) for t in talks.items],
+                 talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]))
+        if repr(state) == self._shown:
+            return
+        bottom = self._shown is None or self.scroll.scroll_y < 0.05
+        self._shown = repr(state)
+        self.content.clear_widgets()
+        self.footer.clear_widgets()
+        if self.number is None:
+            self._show_list(talks)
+        else:
+            self._show_talk(talks, talk)
+            if bottom:
+                Clock.schedule_once(self._to_last, 0.1)
+        if self.failure:
+            self._set_note(self.failure)
+
+    def _to_last(self, _dt):
+        """Dernier message, sauf si tout tient à l'écran."""
+        self.scroll.scroll_y = 0 if self.content.height > self.scroll.height else 1
+
+    def _set_note(self, text):
+        """Ligne sous le titre, sans place perdue quand elle est vide."""
+        self.note.text = text
+        if text and self.note.parent is None:
+            self.root_box.add_widget(self.note, index=2)
+        elif not text and self.note.parent is not None:
+            self.root_box.remove_widget(self.note)
+
+    def _write(self, number=None):
+        self.dismiss()
+        draft = self.tool.draft
+        if number is None:
+            draft.talk = None
+        self.tool.compose(number)
+
+    def _show_list(self, talks):
+        self.title.text = tr("Discussions avec Claude")
+        self._set_note("" if talks.items else tr("Vos messages et les réponses de Claude seront ici."))
+        for talk in talks.items:
+            row = TalkRow(talk, talks.is_unread(talk))
+            row.bind(on_release=lambda _w, n=talk["number"]: self.show(n))
+            self.content.add_widget(row)
+        self.scroll.scroll_y = 1
+        self.footer.add_widget(primary(tr("Nouveau message"), self._write, icon="write"))
+
+    def _show_talk(self, talks, talk):
+        self.title.text = talk["title"] if talk else tr("Discussions avec Claude")
+        self._set_note(STATUS[talk["status"]] if talk else tr("Chargement…"))
+        if not talk:
+            return
+        for message in talk["messages"]:
+            self.content.add_widget(bubble(message, talks.pictures(self.number, message)))
+        self.footer.add_widget(primary(tr("Répondre"), lambda: self._write(talk["number"]), icon="write"))
+        link = talks.link(talk["number"])
+        if link:
+            self.footer.add_widget(secondary(tr("Ouvrir dans l'appli Claude"),
+                                             lambda: dev_mode.open_page(link), icon="next"))

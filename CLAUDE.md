@@ -32,11 +32,20 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
   carte qui propose l'envoi a aussi un choix « Envoyer et fusionner ». Jamais de fusion sans accord.
 - **Idée de l'utilisateur** (« idée : ... », « note que... ») : `idea "..."`, sans la développer.
   Ne pas transformer une idée en ticket (`promote N`) sans qu'il le demande.
-- **Remarques envoyées depuis l'appli** : chaque envoi lance une tâche Claude, sans que l'utilisateur
-  écrive rien (s'il écrit « remarques », faire la même chose). `python3 tools/remarques.py` affiche
-  celles qui attendent et enregistre les captures, à regarder une par une ; `--take N` avant de
-  commencer, pour que deux sessions ne fassent pas le même envoi. Un ticket par remarque, sauf si elle
-  en rejoint un, puis la corriger ; une question reçoit une réponse. `--close N` une fois les tickets
-  créés, et un résumé à l'utilisateur. Envoi du code et fusion : sur son accord, comme d'habitude.
+- **Messages envoyés depuis l'appli** : Maxime y discute avec Claude et lit les réponses sur place.
+  Chaque message lance une tâche Claude, sans qu'il écrive rien (s'il écrit « remarques », faire la
+  même chose). `python3 tools/remarques.py` affiche les discussions qui attendent et enregistre les
+  captures, à regarder une par une ; `--take N` avant de commencer, pour que deux sessions ne fassent
+  pas la même. Puis, tout de suite, `--reply N "Bien reçu..." --working --link <adresse du fil>`.
+  - **Répondre** avec `--reply N "..."` : texte simple et court, sans Markdown ni emoji, que l'appli
+    afficherait tels quels. Il dit « Claude a répondu » ; avec `--working`, le travail continue.
+  - **Suite d'une discussion** déjà traitée dans un fil ouvert (`fil` dans l'affichage) : transmettre
+    le message à ce fil au lieu de le traiter.
+  - Un ticket par remarque, sauf si elle en rejoint un, puis la corriger ; une question reçoit une
+    réponse. `--close N` quand plus rien n'est attendu.
+  - Envoi du code et fusion : sur son accord dans le fil, comme d'habitude. Un « oui » écrit dans
+    l'appli lance le travail, pas la fusion : le dire dans la réponse, qui a un bouton vers le fil.
+  - Ne jamais modifier le titre ni le corps d'une issue : cela relancerait la tâche. Étiquette
+    `essai` sur les discussions ouvertes pour tester : l'appli les cache.
 - **Problème découvert hors sujet** : créer un ticket plutôt que de le corriger au passage.
 - Ne jamais annuler ni committer les modifications non committées d'une autre session.

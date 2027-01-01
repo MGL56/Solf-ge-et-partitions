@@ -1,7 +1,8 @@
-"""Bouton de remarque, par-dessus tous les écrans : il capture l'écran, on note ce qui ne va pas, et
-toutes les remarques partent ensemble vers Claude. Réservé au mode test."""
+"""Bouton pour écrire à Claude, par-dessus tous les écrans : il capture l'écran, on ajoute un texte et
+d'autres captures, et la réponse s'affiche dans l'appli (``talks.py``). Réservé au mode test."""
 import os
 import threading
+import time
 
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
@@ -9,21 +10,24 @@ from kivy.core.window import Window
 from kivy.graphics import ClearBuffers, ClearColor, Color, Ellipse, Fbo, Rectangle
 from kivy.logger import Logger
 from kivy.metrics import dp, sp
-from kivy.uix.image import Image
+from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.widget import Widget
 
 from ..core import remark_post
-from ..core.feedback import Remarks
-from ..core.i18n import tr, trn
+from ..core.feedback import Draft
+from ..core.i18n import tr
+from ..core.talks import Talks
 from ..platform import dev_mode, github_key, share
 from . import theme
 from .practice import modal
 from .screens.base import label, section
+from .talks import PictureStrip, TalksView
 from .text_field import TextField
 from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, primary, secondary
 
 SETTING = "feedback_button"
 PLACE = "feedback_place"  # [part de la largeur, part de la hauteur]
+SLOW_SYNC = 30  # secondes entre deux lectures, quand une réponse est attendue
 
 
 class FeedbackButton(Widget):
@@ -44,7 +48,8 @@ class FeedbackButton(Widget):
 
     def draw(self, *_):
         self.canvas.clear()
-        count = "…" if self.tool.sending else self.tool.remarks.waiting
+        # Le point : un message attend d'être envoyé. Le nombre : des réponses à lire.
+        count = "…" if self.tool.sending else self.tool.talks.unread or ("•" if not self.tool.draft.empty else "")
         with self.canvas:
             Color(*theme.OCHRE[:3], 0.9)
             Ellipse(pos=self.pos, size=self.size)
@@ -91,10 +96,14 @@ class FeedbackButton(Widget):
 
 class FeedbackTool:
     def __init__(self):
-        self.remarks = Remarks(os.path.join(app().data_dir, "remarques"))
+        self.draft = Draft(os.path.join(app().data_dir, "remarques"))
+        self.talks = Talks(os.path.join(app().data_dir, "discussions"))
         self.button = None
+        self.view = None  # discussions affichées
         self.sending = False
         self._watch = None
+        self._syncing = False
+        self._last_sync = 0
 
     def apply(self):
         """Montre ou retire le bouton, selon le réglage."""
@@ -104,10 +113,10 @@ class FeedbackTool:
             self._watch = None
         if app().settings_get(SETTING, False):
             self._show()
-            self._watch = Clock.schedule_interval(self._stay_on_top, 0.5)
+            self._watch = Clock.schedule_interval(self._tick, 0.5)
 
     def _show(self):
-        if self.button is None:
+        if self.button is None and self.view is None and app().settings_get(SETTING, False):
             self.button = FeedbackButton(self)
             Window.add_widget(self.button)
 
@@ -117,135 +126,223 @@ class FeedbackTool:
             Window.remove_widget(self.button)
             self.button = None
 
-    def _stay_on_top(self, _dt):
+    def _tick(self, _dt):
         """Une fenêtre ouverte après lui le recouvrirait : on veut aussi pouvoir la capturer."""
         if self.button is not None and Window.children[0] is not self.button:
             Window.remove_widget(self.button)
             Window.add_widget(self.button)
+        if self.view is None and self.talks.pending and time.monotonic() - self._last_sync > SLOW_SYNC:
+            self.sync()
+
+    def redraw(self):
+        if self.button is not None:
+            self.button.draw()
 
     # ------------------------------------------------------------- capture
     def capture(self):
         if self.sending:
             return
-        if self.remarks.sent:
-            share.forget(self.remarks.clear())
+        share.forget(self.draft.shared)
+        self.draft.shared = []
         self._hide()
         Clock.schedule_once(self._shoot, 0)
 
     def _shoot(self, _dt):
-        image = self.remarks.new_image()
+        image, a = self.draft.new_image(), app()
         try:
             take_picture(image)
         except OSError as exc:
             Logger.warning(f"Remarque : capture impossible ({exc})")
             self._show()
             return
-        self._ask(image)
+        self.draft.add(image, a.sm.current, a._version())
+        self.compose(fresh=True)
 
-    def _ask(self, image):
-        remarks, screen = self.remarks, app().sm.current
-        number = len(remarks.items) + 1
-        view, card = modal(tr("Remarque n° {n}", n=number))
+    def compose(self, talk=None, fresh=False):
+        """Fenêtre du message en préparation. ``talk`` : discussion à laquelle répondre. ``fresh`` :
+        la dernière capture vient d'être prise."""
+        draft = self.draft
+        if talk is not None:
+            draft.talk = talk
+        self._hide()
+        answered = self.talks.get(draft.talk)
+        view, card = modal(tr("Répondre à Claude") if answered else tr("Écrire à Claude"))
         view.pos_hint = {"center_x": 0.5, "top": 0.97}  # le clavier d'Android prend le bas
         view.auto_dismiss = False
-        card.add_widget(Image(source=image, nocache=True, size_hint_y=None, height=dp(150)))
-        field = TextField(hint_text=tr("Ce qui ne va pas, ou ce que vous voudriez"),
+        if answered:
+            card.add_widget(label(answered["title"], size="13sp", color=theme.MUTED, halign="center"))
+        field = TextField(text=draft.text, hint_text=tr("Une remarque, une question ou une idée"),
                           hint_text_color=theme.FAINT, size_hint_y=None, height=dp(88),
                           font_size="16sp", padding=(dp(10), dp(10)), background_normal="",
                           background_active="", background_color=theme.PAPER,
                           foreground_color=theme.INK, cursor_color=theme.ACCENT)
-        card.add_widget(field)
-
-        def add():
-            write_on(image, f"{number}. {screen}" + (f" : {field.text.strip()}" if field.text.strip() else ""))
-            remarks.add(image, screen, field.text)
 
         def keep():
-            add()
+            draft.text = field.text
+            if draft.empty:
+                draft.clear()
+            else:
+                draft.save()
+
+        def close():
+            keep()
             view.dismiss()
+
+        def remove(index):
+            draft.remove(index)
+            strip.show(draft.paths())
 
         def send():
-            if field.text.strip() or not remarks.items:
-                add()
-            view.dismiss()
-            self.send()
+            keep()
+            if not draft.empty:
+                view.dismiss()
+                self.send()
 
-        card.add_widget(primary(tr("Garder et continuer"), keep, icon="save"))
-        card.add_widget(secondary(tr("Tout envoyer à Claude"), send, icon="send"))
-        if remarks.items:
-            kept = len(remarks.items)
-            card.add_widget(label(trn("{n} remarque déjà gardée", "{n} remarques déjà gardées", kept),
-                                  size="13sp", color=theme.MUTED, halign="center"))
-        card.add_widget(secondary(tr("Annuler"), view.dismiss))
+        def erase():
+            draft.clear()
+            view.dismiss()
+
+        def talks():
+            nonlocal fresh
+            if fresh and not field.text.strip():  # capture faite seulement pour venir ici
+                draft.remove(len(draft.images) - 1)
+            fresh = False
+            close()
+            self.open_talks()
+
+        strip = PictureStrip(height=dp(130), on_add=close, on_remove=remove)
+        strip.show(draft.paths())
+        card.add_widget(strip)
+        card.add_widget(field)
+        card.add_widget(primary(tr("Envoyer"), send, icon="send"))
+        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        row.add_widget(secondary(tr("Garder"), close, icon="save", size_hint_y=1, height=dp(48)))
+        row.add_widget(secondary(tr("Effacer"), erase, icon="delete", size_hint_y=1, height=dp(48)))
+        card.add_widget(row)
+        if github_key.read():
+            unread = self.talks.unread
+            card.add_widget(secondary(tr("Mes discussions") + (f" ({unread})" if unread else ""), talks,
+                                      icon="list"))
         view.bind(on_dismiss=lambda *_: self._show())
         view.open()
 
+    # --------------------------------------------------------- discussions
+    def open_talks(self, number=None):
+        if self.view is not None:
+            return
+        self._hide()
+        self.view = TalksView(self, number)
+
+        def closed(*_):
+            self.view = None
+            self._show()
+
+        self.view.bind(on_dismiss=closed)
+        self.view.open()
+
+    def sync(self, number=None, then=None):
+        """Relit les discussions, et les messages de ``number``. ``then(erreur)`` ensuite."""
+        key = github_key.read()
+        if self._syncing or not key:
+            return
+        self._syncing, self._last_sync = True, time.monotonic()
+        since = (self.talks.get(number) or {}).get("since", "")
+
+        def run():
+            issues, comments, failure = [], [], None
+            try:
+                issues = remark_post.fetch_talks(key)
+                if number is not None:
+                    comments = remark_post.fetch_comments(key, number, since)
+            except remark_post.PostError as exc:
+                failure = str(exc)
+            except Exception as exc:
+                Logger.exception("Discussions : échec de la lecture")
+                failure = tr("Erreur inattendue ({exc}).", exc=exc)
+            Clock.schedule_once(lambda *_: finish(issues, comments, failure), 0)
+
+        def finish(issues, comments, failure):
+            self._syncing = False
+            if failure is None:
+                self.talks.update(issues)
+                if number is not None:
+                    self.talks.add_comments(number, comments)
+            self.redraw()
+            if then:
+                then(failure)
+
+        threading.Thread(target=run, daemon=True).start()
+
     # --------------------------------------------------------------- envoi
     def send(self):
-        """Dépose les remarques sur GitHub si l'appli a une clé, sinon les partage."""
+        """Dépose le message sur GitHub si l'appli a une clé, sinon le partage."""
         key = github_key.read()
-        if key and self.remarks.items:
+        if key and not self.draft.empty:
             self._post(key)
         elif not self._share():
-            confirm(tr("Remarques"), tr("L'envoi n'a pas pu s'ouvrir."), [(tr("Fermer"), None, False)])
+            confirm(tr("Message à Claude"), tr("L'envoi n'a pas pu s'ouvrir."), [(tr("Fermer"), None, False)])
 
     def _post(self, key):
         if self.sending:
             return
-        remarks, count = self.remarks, len(self.remarks.items)
-        version = app()._version()
-        title = trn("{n} remarque", "{n} remarques", count) + f" · {version}"
-        message, paths = remarks.message(version), [remarks.path(i) for i in remarks.items]
+        draft = self.draft
+        title, message, paths, talk = draft.title(), draft.message(app()._version()), draft.paths(), draft.talk
         self._set_sending(True)
 
-        def finish(failure):
-            if failure is None:
-                remarks.mark_sent()
+        def finish(failure, number):
             self._set_sending(False)
             if failure is None:
-                confirm(tr("Remarques envoyées"), tr("Claude s'en occupe, sans rien d'autre à faire."),
-                        [(tr("Continuer"), None, True)])
+                draft.clear()
+                self.redraw()
+                self.sync(number, lambda _failure: self.talks.mark_seen(number))
+                confirm(tr("Message envoyé"), tr("La réponse de Claude arrivera dans vos discussions."),
+                        [(tr("Continuer"), None, True),
+                         (tr("Voir la discussion"), lambda: self.open_talks(number), False, "list")])
             else:
-                confirm(tr("Remarques non envoyées"), failure,
+                confirm(tr("Message non envoyé"), failure,
                         [(tr("Réessayer"), self.send, True, "again"),
                          (tr("Partager avec l'appli Claude"), self._share, False, "send"),
                          (tr("Fermer"), None, False)])
 
         def run():
-            failure = None
+            failure, number = None, talk
             try:
                 images = []
                 for path in paths:
                     with open(path, "rb") as f:
                         images.append(f.read())
-                remark_post.post(key, title, message, images)
+                if number is None:
+                    number = remark_post.post(key, title, message, images)
+                else:
+                    remark_post.reply(key, number, message, images)
             except remark_post.PostError as exc:
                 failure = str(exc)
             except Exception as exc:
                 Logger.exception("Remarque : échec de l'envoi")
                 failure = tr("Erreur inattendue ({exc}).", exc=exc)
-            Clock.schedule_once(lambda *_: finish(failure), 0)
+            Clock.schedule_once(lambda *_: finish(failure, number), 0)
 
         threading.Thread(target=run, daemon=True).start()
 
     def _set_sending(self, sending):
         self.sending = sending
-        if self.button is not None:
-            self.button.draw()
+        self.redraw()
 
     def _share(self):
-        """Ouvre l'appli Claude avec toutes les remarques. Faux si rien n'est parti."""
-        remarks = self.remarks
-        if not remarks.items:
+        """Ouvre l'appli Claude avec le message. Faux si rien n'est parti."""
+        draft = self.draft
+        if draft.empty:
             return False
-        share.forget(remarks.shared)
-        remarks.shared = []
-        images = [(remarks.path(i), f"remarque-{n}.png") for n, i in enumerate(remarks.items, 1)]
-        shared = share.send_to_claude(images, remarks.message(app()._version()))
+        for n, item in enumerate(draft.images, 1):  # le texte reste avec l'image, où qu'elle arrive
+            if not item.get("titled"):
+                write_on(draft.path(item), f"{n}. {item['screen']}"
+                         + (f" : {draft.text.strip()}" if n == 1 and draft.text.strip() else ""))
+                item["titled"] = True
+        images = [(path, f"remarque-{n}.png") for n, path in enumerate(draft.paths(), 1)]
+        shared = share.send_to_claude(images, draft.message(app()._version()))
         if shared is not None:
-            remarks.mark_sent(shared)
-        if self.button is not None:
-            self.button.draw()
+            draft.clear(shared)
+        self.redraw()
         return shared is not None
 
 
@@ -292,21 +389,20 @@ def write_on(path, text):
 
 
 class FeedbackCard(Card):
-    """Réglages : affiche le bouton, et renvoie les dernières remarques."""
+    """Réglages : affiche le bouton, et rouvre le message gardé et les discussions."""
 
     def __init__(self, tool, **kw):
         super().__init__(**kw)
         self.tool = tool
-        self.add_widget(section(tr("Remarques"), "idea"))
-        row = SwitchRow(tr("Bouton de remarque"), tr("Capture l'écran, à envoyer à Claude"), icon="idea",
-                        active=bool(app().settings_get(SETTING, False)))
+        self.add_widget(section(tr("Discuter avec Claude"), "idea"))
+        row = SwitchRow(tr("Bouton pour écrire à Claude"), tr("Sur tous les écrans, avec une capture"),
+                        icon="idea", active=bool(app().settings_get(SETTING, False)))
         row.bind(active=self._switch)
         self.add_widget(row)
-        if tool.remarks.items:
-            self.add_widget(label(trn("{n} remarque gardée", "{n} remarques gardées", len(tool.remarks.items)),
-                                  size="13sp", color=theme.MUTED))
-            self.add_widget(secondary(tr("Tout envoyer à Claude"), self._send, icon="send"))
-            self.add_widget(secondary(tr("Effacer les remarques"), self._clear, icon="delete"))
+        if not tool.draft.empty:
+            self.add_widget(secondary(tr("Reprendre le message gardé"), tool.compose, icon="write"))
+        if github_key.read():
+            self.add_widget(secondary(tr("Mes discussions"), tool.open_talks, icon="list"))
         self.key_button = secondary(self._key_label(), self._edit_key, icon="connect")
         self.add_widget(self.key_button)
 
@@ -333,7 +429,7 @@ class FeedbackCard(Card):
                      ok_label=tr("Enregistrer"), hint="github_pat_…", correct=False)
 
         confirm(tr("Clé GitHub"),
-                tr("Elle envoie les remarques sans quitter l'appli. Sur GitHub, choisissez « Only select "
+                tr("Elle envoie vos messages et lit les réponses sans quitter l'appli. Sur GitHub, choisissez « Only select "
                    "repositories », puis Pianauta-remarques et Solf-ge-et-partitions. Le reste est déjà "
                    "rempli."),
                 [(tr("Créer la clé sur GitHub"), lambda: dev_mode.open_page(github_key.PAGE), True, "connect"),
@@ -343,11 +439,3 @@ class FeedbackCard(Card):
     def _switch(self, _w, active):
         app().settings_set(SETTING, active)
         self.tool.apply()
-
-    def _send(self):
-        self.tool.send()
-
-    def _clear(self):
-        share.forget(self.tool.remarks.clear())
-        self.tool.apply()
-        app().sm.current_screen.on_pre_enter()

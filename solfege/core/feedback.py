@@ -1,4 +1,4 @@
-"""Remarques notées en testant l'appli : une capture et un texte chacune, envoyées ensemble."""
+"""Message en préparation pour Claude : un texte et plusieurs captures, gardés sur le téléphone."""
 from __future__ import annotations
 
 import json
@@ -7,67 +7,90 @@ import shutil
 from typing import Optional
 
 FILE = "remarques.json"
+DETAILS = "<!-- détails -->"  # la suite est pour Claude : l'appli ne l'affiche pas
+TITLE = 60
 
 
-class Remarks:
-    """Gardées dans un dossier, pour survivre à une fermeture de l'appli. Une fois envoyées, elles
-    restent là pour un nouvel essai, jusqu'à la remarque suivante."""
+class Draft:
+    """Dans un dossier, pour survivre à une fermeture de l'appli. ``talk`` : numéro de la discussion
+    à laquelle il répond, ou ``None`` pour une nouvelle."""
 
     def __init__(self, folder: str):
         self.folder = folder
-        self.items: list[dict] = []
-        self.sent = False
-        self.shared: list[str] = []  # copies faites pour l'envoi, à effacer ensuite
+        self._reset()
         try:
             with open(os.path.join(folder, FILE), encoding="utf-8") as f:
                 data = json.load(f)
-            self.items = [i for i in data["items"] if os.path.exists(self.path(i))]
-            self.sent, self.shared = bool(data["sent"]), list(data["shared"])
-        except (OSError, ValueError, KeyError, TypeError):
+            items = data.get("items")
+            if items is None:
+                self.text, self.talk, items = str(data["text"]), data["talk"], data["images"]
+            elif data.get("sent"):  # ancien format, déjà envoyé
+                items = []
+            else:  # ancien format : un texte par capture
+                self.text = "\n".join(i["text"] for i in items if i["text"])
+            self.images = [{"image": i["image"], "screen": i["screen"], "version": i.get("version", "")}
+                           for i in items if os.path.exists(self.path(i))]
+            self.shared = list(data["shared"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
+
+    def _reset(self):
+        self.images: list[dict] = []
+        self.text = ""
+        self.talk: Optional[int] = None
+        self.shared: list[str] = []  # copies dans la galerie, à effacer au message suivant
+
+    @property
+    def empty(self) -> bool:
+        return not self.images and not self.text.strip()
 
     def path(self, item: dict) -> str:
         return os.path.join(self.folder, item["image"])
 
-    @property
-    def waiting(self) -> int:
-        """Nombre de remarques pas encore envoyées."""
-        return 0 if self.sent else len(self.items)
+    def paths(self) -> list[str]:
+        return [self.path(i) for i in self.images]
 
     def new_image(self) -> str:
         """Chemin de la capture à écrire avant ``add``."""
         os.makedirs(self.folder, exist_ok=True)
-        number = max((int(i["image"].split(".")[0]) for i in self.items), default=0) + 1
+        number = max((int(i["image"].split(".")[0]) for i in self.images), default=0) + 1
         return os.path.join(self.folder, f"{number}.png")
 
-    def add(self, image: str, screen: str, text: str):
-        self.items.append({"image": os.path.basename(image), "screen": screen, "text": text.strip()})
-        self._save()
+    def add(self, image: str, screen: str, version: str):
+        self.images.append({"image": os.path.basename(image), "screen": screen, "version": version})
+        self.save()
 
-    def mark_sent(self, shared: Optional[list[str]] = None):
-        self.sent = True
-        self.shared += shared or []
-        self._save()
+    def remove(self, index: int):
+        path = self.path(self.images.pop(index))
+        if os.path.exists(path):
+            os.remove(path)
+        self.save()
 
-    def clear(self) -> list[str]:
-        """Efface tout. Renvoie les copies faites pour l'envoi."""
-        shared, self.items, self.sent, self.shared = self.shared, [], False, []
+    def clear(self, shared: Optional[list[str]] = None):
+        """Efface le message. ``shared`` : copies de la galerie à retenir, pour les effacer plus tard."""
+        kept = self.shared + (shared or [])
         shutil.rmtree(self.folder, ignore_errors=True)
-        return shared
+        self._reset()
+        self.shared = kept
+        if kept:
+            self.save()
 
-    def title(self, number: int) -> str:
-        item = self.items[number - 1]
-        return f"{number}. Écran « {item['screen']} »" + (f" : {item['text']}" if item["text"] else "")
+    def title(self) -> str:
+        line = next(iter(self.text.strip().splitlines()), "")
+        if not line:
+            return f"Écran « {self.images[0]['screen']} »" if self.images else "Message"
+        return line if len(line) <= TITLE else line[:TITLE - 1].rstrip() + "…"
 
     def message(self, version: str) -> str:
-        lines = [self.title(n) for n in range(1, len(self.items) + 1)]
-        return "\n\n".join(["Remarques sur l'appli, une capture pour chacune, dans l'ordre :", *lines,
-                            version])
+        """Texte, puis l'écran et la version de chaque capture : le code a pu changer entre deux."""
+        lines = [f"Capture {n} : écran « {i['screen']} »" + (f", {i['version']}" if i["version"] else "")
+                 for n, i in enumerate(self.images, 1)]
+        return "\n".join([self.text.strip(), "", DETAILS, *lines, f"Envoyé depuis : {version}"]).strip()
 
-    def _save(self):
+    def save(self):
         os.makedirs(self.folder, exist_ok=True)
         path = os.path.join(self.folder, FILE)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"items": self.items, "sent": self.sent, "shared": self.shared}, f,
-                      ensure_ascii=False)
+            json.dump({"images": self.images, "text": self.text, "talk": self.talk,
+                       "shared": self.shared}, f, ensure_ascii=False)
         os.replace(path + ".tmp", path)
