@@ -111,7 +111,7 @@ def covered(writing: bool, width: int, height: int) -> int:
     """Pixels cachés par le clavier en bas de la fenêtre. Android ne déplace pas l'interface seul."""
     if platform != "android":
         return 0
-    hidden, nothing = _measure(height) if writing else (0, False)
+    hidden, nothing = _measure(height)  # même sans champ actif : le clavier peut rester affiché
     return room.height(writing, hidden, width, height, time.monotonic(), nothing)
 
 
@@ -134,7 +134,8 @@ def _measure(window_height):
             hidden = hidden_by(window_height, bottom - shrunk, frame.bottom)
         else:  # la fenêtre commence sous la barre d'état
             hidden = hidden_by(window_height, 0, frame.bottom - frame.top)
-        room.raw = f"ime {bottom}, visible {frame.top}-{frame.bottom}, fenêtre {window_height}/{view.getHeight()}"
+        if bottom > 0 or room.writing:
+            room.raw = f"ime {bottom}, visible {frame.top}-{frame.bottom}, fenêtre {window_height}/{view.getHeight()}"
         config = activity.getResources().getConfiguration()
         return hidden, shrunk > window_height * 0.15 or config.hardKeyboardHidden == _HARD_KEYBOARD_OPEN
     except Exception as exc:  # pragma: no cover - dépend de l'appareil

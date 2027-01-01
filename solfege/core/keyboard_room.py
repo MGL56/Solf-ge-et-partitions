@@ -24,12 +24,16 @@ class KeyboardRoom:
         self._wide = False  # elle a été mesurée en paysage
         self._since = None  # début de l'écriture
 
+    @property
+    def writing(self) -> bool:
+        return self._since is not None
+
     def height(self, writing: bool, hidden: int, width: int, height: int, now: float,
                nothing: bool = False) -> int:
         """``hidden`` : mesure d'Android. ``nothing`` : rien à libérer, sans doute possible."""
         if not writing:
             self._since = None
-            return 0
+            return max(0, hidden)  # clavier resté affiché, ou en train de se fermer
         if self._since is None:
             self._since = now
         wide = width > height

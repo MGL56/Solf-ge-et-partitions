@@ -30,6 +30,14 @@ def test_the_room_stays_while_writing():
     assert room.height(True, 0, H, W, 14) < W * 0.7  # téléphone tourné : autre clavier
 
 
+def test_a_keyboard_still_shown_keeps_its_room():
+    """Le champ n'est plus actif, mais le clavier est encore là : la barre ne passe pas dessous."""
+    room = KeyboardRoom()
+    assert room.height(True, 984, W, H, 10) == 984
+    assert room.height(False, 984, W, H, 11) == 984
+    assert room.height(False, 0, W, H, 12) == 0
+
+
 def test_a_plugged_keyboard_takes_no_room():
     assert KeyboardRoom().height(True, 0, W, H, 10, True) == 0
     room = KeyboardRoom()
