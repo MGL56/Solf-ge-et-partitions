@@ -123,22 +123,24 @@ class StatsScreen(ScrollScreen):
         self.task_choice = Segmented(options=[(READ, tr("Lecture")), (WRITE, tr("Écriture"))], value=READ)
         self.task_choice.bind(value=lambda *_: self._refresh_mastery())
         card.add_widget(self.task_choice)
-        self.clef_choice = Segmented(options=[(TREBLE, tr("Clé de sol")), (BASS, tr("Clé de fa"))], value=TREBLE,
-                                     icons={TREBLE: "treble", BASS: "bass"})
-        self.clef_choice.bind(value=lambda *_: self._refresh_mastery())
-        card.add_widget(self.clef_choice)
-        hs = ScrollView(do_scroll_y=False, size_hint_y=None, height=dp(200), bar_width=dp(3))
-        self.mastery = StaffView(size_hint=(None, None), height=dp(196), width=dp(760),
-                                 pos_range=list(position_range(3)), max_space=dp(10), min_width_spaces=10)
-        hs.add_widget(self.mastery)
-        card.add_widget(hs)
+        self.mastery = {}  # clé → portée
+        for clef, title in ((TREBLE, tr("Clé de sol")), (BASS, tr("Clé de fa"))):
+            # Le nom reste en place quand la portée, clé comprise, défile.
+            card.add_widget(label(title, size="13sp", bold=True))
+            hs = ScrollView(do_scroll_y=False, size_hint_y=None, height=dp(180), bar_width=dp(3))
+            view = self.mastery[clef] = StaffView(
+                mode=clef, size_hint=(None, None), height=dp(176), width=dp(760),
+                pos_range=list(position_range(3)), max_space=dp(10), min_width_spaces=10)
+            view.bind(size=self._place_mastery)
+            hs.add_widget(view)
+            card.add_widget(hs)
         legend = DotRow(height=dp(34), dot_size=dp(14), dots=[
             (theme.GOOD, theme.GOOD, "≥ 90 %"), (theme.WARN, theme.WARN, "70–89 %"),
             (theme.BAD, theme.BAD, "< 70 %"), (theme.FAINT, theme.FAINT, tr("pas de données")),
         ])
         card.add_widget(legend)
         card.add_widget(label(tr("Chiffre sous chaque note : % de réponses justes du premier coup. "
-                                 "Faites défiler la portée horizontalement."), size="12sp", color=theme.MUTED))
+                                 "Faites défiler chaque portée horizontalement."), size="12sp", color=theme.MUTED))
         box.add_widget(card)
 
         self.confusion_card = Card()
@@ -333,23 +335,19 @@ class StatsScreen(ScrollScreen):
 
     # ------------------------------------------------------ maîtrise (solfège)
     def _refresh_mastery(self):
-        clef = self.clef_choice.value
-        stats = {step: (n, acc) for c, step, n, acc, _ in app().storage.note_stats(
-            clef, self.period.value or None, task=self.task_choice.value)}
-        notes = note_range(clef, 3)
-        sv = self.mastery
-        sv.mode = clef
-        sv.width = dp(10) * (2.6 * len(notes) + 7)
-        items = []
-        for i, note in enumerate(notes):
-            n, acc = stats.get(note.step, (0, None))
-            lbl = f"{acc * 100:.0f}" if acc is not None else "–"
-            items.append(StaffItem(clef, staff_position(note, clef), 0, color=mastery_color(acc),
-                                   label=lbl, label_color=theme.INK if acc is not None else theme.FAINT))
-        self._mastery_items = items
-        sv.unbind(size=self._place_mastery)
-        sv.bind(size=self._place_mastery)
-        self._place_mastery()
+        for clef, view in self.mastery.items():
+            stats = {step: acc for c, step, _, acc, _ in app().storage.note_stats(
+                clef, self.period.value or None, task=self.task_choice.value)}
+            notes = note_range(clef, 3)
+            items = []
+            for note in notes:
+                acc = stats.get(note.step)
+                lbl = f"{acc * 100:.0f}" if acc is not None else "–"
+                items.append(StaffItem(clef, staff_position(note, clef), 0, color=mastery_color(acc),
+                                       label=lbl, label_color=theme.INK if acc is not None else theme.FAINT))
+            view.items = items
+            view.width = dp(10) * (2.6 * len(notes) + 7)
+            self._place_mastery(view)
         self._refresh_confusions()
 
     def _refresh_confusions(self):
@@ -379,12 +377,11 @@ class StatsScreen(ScrollScreen):
                                  halign="right", height=dp(26), size_hint_x=None, width=dp(110)))
             card.add_widget(row)
 
-    def _place_mastery(self, *_):
-        sv = self.mastery
-        n = len(self._mastery_items)
-        for i, it in enumerate(self._mastery_items):
-            it.x = sv.slot_x(i, n)
-        sv.items = list(self._mastery_items)
+    @staticmethod
+    def _place_mastery(view, *_):
+        for i, it in enumerate(view.items):
+            it.x = view.slot_x(i, len(view.items))
+        view.items = list(view.items)
 
     # ---------------------------------------------------------- historique
     def _refresh_history(self):
