@@ -4,7 +4,7 @@ Google Play interdit de télécharger du code : la version Play Store est compil
 ``launcher.py``, ``core/dev_code.py`` ni ``ui/dev_card.py`` (voir .github/android/compile.sh).
 Le serveur de conversion n'y est pas proposé non plus : le téléphone lit les photos lui-même.
 """
-PRIVACY_URL = "https://mgl56.github.io/Solf-ge-et-partitions/confidentialite/"
+PRIVACY_URL = "https://mgl56.github.io/Pianauta/confidentialite/"
 
 
 def _dev_module():

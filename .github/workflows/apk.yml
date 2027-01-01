@@ -104,14 +104,14 @@ jobs:
         with:
           path: ${{ env.AAB }}
           archive: false
-          retention-days: 90
+          retention-days: 14
 
       - uses: actions/upload-artifact@v7
         if: env.PLAY == 'true'
         with:
           path: ${{ env.ESSAI }}
           archive: false
-          retention-days: 30
+          retention-days: 5
 
       - name: Compilation
         if: env.PLAY != 'true'
@@ -130,4 +130,4 @@ jobs:
         with:
           path: ${{ env.APK }}
           archive: false  # l'APK directement, sans .zip : installable depuis le téléphone
-          retention-days: 30
+          retention-days: 5

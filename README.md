@@ -5,7 +5,7 @@ hors ligne : toutes les données (séances, statistiques, planning, partitions) 
 sur le téléphone. Les photos et les PDF de partitions y sont lus aussi, une fois le lecteur de
 notes téléchargé au premier scan (156 Mo). Un serveur de conversion reste possible, en option (voir [omr_server/README.md](omr_server/README.md)).
 
-**👉 [Voir la présentation de l'application](https://mgl56.github.io/Solf-ge-et-partitions/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Solf-ge-et-partitions/demo/)**
+**👉 [Voir la présentation de l'application](https://mgl56.github.io/Pianauta/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Pianauta/demo/)**
 
 <p align="center">
   <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : Mon parcours, objectifs et séance du jour, notes à renforcer et rubriques">
@@ -389,6 +389,7 @@ mais pas forcément fusionnée.
 La liste montre `main`, les branches sans pull request, puis les autres par numéro de pull request,
 de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune avec un rôle ».
 
+- **Dépôt privé** : il faut la clé GitHub de **Réglages > Remarques**, avec accès à ce dépôt.
 - **Retour en arrière** : « Revenir au code de l'APK ». C'est automatique si le nouveau code
   plante avant de s'afficher ; l'erreur est alors montrée dans la carte Mode test.
 - **Nouvel APK installé** : il remplace le code téléchargé.
@@ -418,7 +419,7 @@ version Play Store.
 ### Depuis GitHub, sans PC
 
 Onglet **Actions** du dépôt > **Compiler l'APK** > **Run workflow**. L'APK se télécharge en
-bas de la page de la compilation (30 jours, connecté à GitHub), après 3 à 4 minutes. Python, Kivy et les outils
+bas de la page de la compilation (5 jours, connecté à GitHub), après 3 à 4 minutes. Python, Kivy et les outils
 Android sont déjà compilés dans une image (`.github/android/Dockerfile`, gardée sur ghcr.io),
 refaite automatiquement quand `buildozer.spec` (hors version, icônes et `source.*`), `build_apk.sh`,
 `p4a_hook.py`, `recipes/` ou l'image changent (15 à 30 minutes de plus cette fois-là).

@@ -7,7 +7,7 @@ from kivy.logger import Logger
 
 from ..core.i18n import short_date, tr
 from ..core import dev_code
-from ..platform import dev_mode
+from ..platform import dev_mode, github_key
 from . import theme
 from .screens.base import label, section
 from .widgets import Card, app, confirm, primary, secondary
@@ -91,13 +91,14 @@ class DevCard(Card):
                     [(b.label, lambda b=b: choose(b), b.name == self.branch) for b in found]
                     + [(tr("Annuler"), None, False)])
 
-        self._run(tr("Lecture des branches…"), dev_code.branches, show)
+        key = github_key.read()
+        self._run(tr("Lecture des branches…"), lambda: dev_code.branches(key), show)
 
     def _update(self):
-        branch, name = self.branch, self.branch_label
+        branch, name, key = self.branch, self.branch_label, github_key.read()
 
         def fetch():
-            return dev_code.unpack(dev_code.download(branch))
+            return dev_code.unpack(dev_code.download(branch, key))
 
         def fetched(result):
             sha, files = result
