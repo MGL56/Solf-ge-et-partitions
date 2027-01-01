@@ -1,7 +1,7 @@
 """Niveau d'une partition, estimé d'après ses notes.
 
 Les critères et leur poids sont un choix, réglé pour retrouver au mieux le classement des
-morceaux fournis (``assets/catalogue/``) : 24 sur 29, et jamais plus d'un niveau d'écart. Le
+morceaux fournis (``assets/catalogue/``) : 179 sur 193, et jamais plus d'un niveau d'écart. Le
 tempo ne compte pas, car une partition photographiée n'en donne souvent aucun.
 """
 from __future__ import annotations

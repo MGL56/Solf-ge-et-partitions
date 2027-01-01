@@ -58,7 +58,11 @@ from solfege.ui.feedback import FeedbackTool  # noqa: E402
 from solfege.ui.screens.help import HelpScreen  # noqa: E402
 from solfege.ui.screens.home import HomeScreen  # noqa: E402
 from solfege.ui.screens.input_test import InputTestScreen  # noqa: E402
-from solfege.ui.screens.catalogue import CatalogueScreen, CatalogueSourcesScreen  # noqa: E402
+from solfege.ui.screens.catalogue import (  # noqa: E402
+    CatalogueScreen,
+    CatalogueShelfScreen,
+    CatalogueSourcesScreen,
+)
 from solfege.ui.screens.journey import JourneyScreen  # noqa: E402
 from solfege.ui.screens.language import LanguageScreen  # noqa: E402
 from solfege.ui.screens.library import LibraryScreen  # noqa: E402
@@ -146,6 +150,7 @@ class PianoNotesApp(App):
                    SettingsScreen(name="settings"), HelpScreen(name="help"),
                    SupportScreen(name="support"),
                    CatalogueScreen(name="catalogue"),
+                   CatalogueShelfScreen(name="catalogue_shelf"),
                    CatalogueSourcesScreen(name="catalogue_sources"),
                    LibraryScreen(name="library"), ScoreScreen(name="score"),
                    ComposeSetupScreen(name="compose_setup"), ComposeScreen(name="compose"),

@@ -30,7 +30,6 @@ STATUS = Table({SENT: "Envoyé", WORKING: "Claude y travaille", REPLIED: "Claude
                 DONE: "Terminé"})
 STATUS_COLORS = {SENT: ("GREY", "GREY_SOFT"), WORKING: ("BLUE", "BLUE_SOFT"),
                  REPLIED: ("OCHRE", "OCHRE_SOFT"), DONE: ("GOOD", "GOOD_SOFT")}
-NEW = 0  # à la place du numéro, tant que la discussion n'est pas créée
 SYNC = 10  # secondes entre deux lectures, discussions ouvertes
 
 
@@ -87,6 +86,23 @@ class Zoom(Widget):
         return super().on_touch_down(touch)
 
 
+def enlarge(source, on_remove=None):
+    """Montre une capture en plein écran. ``on_remove`` : bouton pour la retirer du message."""
+    view = ModalView(size_hint=(1, 1), background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.9))
+    root = BoxLayout(orientation="vertical", padding=app().root_box.padding, spacing=dp(8))
+    root.add_widget(Zoom(source))
+    row = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(12), 0, dp(12), dp(8)), spacing=dp(8))
+    if on_remove:
+        def remove():
+            view.dismiss()
+            on_remove()
+        row.add_widget(secondary(tr("Retirer"), remove, icon="delete", size_hint_y=1, height=dp(48)))
+    row.add_widget(secondary(tr("Fermer"), view.dismiss, size_hint_y=1, height=dp(48)))
+    root.add_widget(row)
+    view.add_widget(root)
+    view.open()
+
+
 class Picture(ButtonBehavior, Image):
     """Capture réduite : la toucher l'agrandit."""
 
@@ -110,19 +126,7 @@ class Picture(ButtonBehavior, Image):
         self._edge.size = self.width + 2 * edge, self.height + 2 * edge
 
     def on_release(self):
-        view = ModalView(size_hint=(1, 1), background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.9))
-        root = BoxLayout(orientation="vertical", padding=app().root_box.padding, spacing=dp(8))
-        root.add_widget(Zoom(self.source))
-        row = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(12), 0, dp(12), dp(8)), spacing=dp(8))
-        if self.on_remove:
-            def remove():
-                view.dismiss()
-                self.on_remove()
-            row.add_widget(secondary(tr("Retirer"), remove, icon="delete", size_hint_y=1, height=dp(48)))
-        row.add_widget(secondary(tr("Fermer"), view.dismiss, size_hint_y=1, height=dp(48)))
-        root.add_widget(row)
-        view.add_widget(root)
-        view.open()
+        enlarge(self.source, self.on_remove)
 
 
 class PictureStrip(ScrollView):
@@ -140,6 +144,55 @@ class PictureStrip(ScrollView):
         for index, path in enumerate(paths):
             remove = (lambda i=index: self.on_remove(i)) if self.on_remove else None
             self.row.add_widget(Picture(path, remove, height=self.height - dp(2)))
+
+
+class Tile(ButtonBehavior, Widget):
+    """Capture dans une bulle : elle remplit sa case, le bas coupé s'il dépasse. La toucher l'agrandit."""
+
+    def __init__(self, path, **kw):
+        super().__init__(**kw)
+        self.source = path
+        self.texture = Image(source=path, nocache=True).texture
+        self.bind(pos=self._draw, size=self._draw)
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        texture = self.texture
+        if texture is None or not self.width or not self.height:
+            return
+        width = min(texture.width, texture.height * self.width / self.height)
+        height = min(texture.height, texture.width * self.height / self.width)
+        shown = texture.get_region((texture.width - width) / 2, texture.height - height, width, height)
+        with self.canvas:
+            Color(*theme.MUTED[:3], 0.35)  # sans bord, une page claire se confond avec la bulle
+            RoundedRectangle(pos=(self.x - dp(1), self.y - dp(1)), radius=[dp(11)],
+                             size=(self.width + dp(2), self.height + dp(2)))
+            # Des coins ronds par découpe : un ``RoundedRectangle`` déforme un morceau de texture.
+            StencilPush()
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
+            StencilUse()
+            Color(1, 1, 1, 1)
+            Rectangle(pos=self.pos, size=self.size, texture=shown)
+            StencilUnUse()
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(10)])
+            StencilPop()
+
+    def on_release(self):
+        enlarge(self.source)
+
+
+class PictureGrid(BoxLayout):
+    """Captures d'un message, sur toute la largeur de sa bulle : deux par ligne, une seule en grand."""
+
+    def __init__(self, paths, **kw):
+        super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(6), padding=dp(1), **kw)
+        self.bind(minimum_height=self.setter("height"))
+        for start in range(0, len(paths), 2):
+            row = BoxLayout(size_hint_y=None, spacing=dp(6))
+            row.bind(width=lambda w, width: setattr(w, "height", width * (1.2 if len(paths) == 1 else 0.6)))
+            for path in paths[start:start + 2]:
+                row.add_widget(Tile(path))
+            self.add_widget(row)
 
 
 class Pill(Label):
@@ -200,19 +253,24 @@ def bubble(message, paths, chosen=None, on_choose=None):
     line = BoxLayout(size_hint_y=None, padding=(0, 0, dp(36), 0) if claude else (dp(36), 0, 0, 0))
     line.bind(minimum_height=line.setter("height"))
     card = Card(bg=theme.CARD if claude else theme.ACCENT_SOFT, spacing=dp(6))
-    if paths:
-        strip = PictureStrip(dp(260 if claude else 120))  # une maquette doit se lire sans l'ouvrir
+    edge = [0, 0]  # retrait du texte : les captures, elles, vont presque au bord
+    if paths and claude:
+        strip = PictureStrip(dp(260))  # une maquette doit se voir en entier, sans l'ouvrir
         strip.show(paths)
         card.add_widget(strip)
+    elif paths:
+        card.padding = dp(6), dp(6), dp(6), dp(10)
+        edge = [dp(8), 0]
+        card.add_widget(PictureGrid(paths))
     if message["text"]:
         # Réponses de Claude dans une police proche de celle de son appli ; elle paraît plus petite.
         look = dict(size="16sp", font_name=theme.READING) if claude else dict(size="15sp")
-        card.add_widget(label(message["text"], **look))
+        card.add_widget(label(message["text"], padding=edge, **look))
     for index, (text, effect) in enumerate(message.get("choices") or []):
         choose = (lambda i=index: on_choose(i)) if on_choose else None
         card.add_widget(ChoiceRow(text, effect, choose, index == chosen, index == 0))
     card.add_widget(label(("Claude · " if claude else "") + when(message["time"]) if message["time"] else tr("Envoi…"), size="12sp",
-                          color=theme.MUTED))
+                          color=theme.MUTED, padding=edge))
     line.add_widget(card)
     return line
 
@@ -279,12 +337,11 @@ class ReplyBar(BoxLayout):
         else:
             self.draft.save()
 
-    def lock(self):
-        """Pendant l'envoi, le message s'affiche au-dessus et le champ se vide."""
+    def empty(self):
+        """Le message est en route : il s'affiche au-dessus, et la barre attend le suivant."""
         self.field.focus = False
-        self.field.disabled = self.send.disabled = True
         self.field.text = ""
-        self.remove_widget(self.strip)
+        self.show_pictures()
 
 
 class TalksView(ModalView):
@@ -292,7 +349,7 @@ class TalksView(ModalView):
         super().__init__(size_hint=(1, 1), background="", background_color=theme.PAPER,
                          overlay_color=(0, 0, 0, 0), auto_dismiss=False, **kw)
         self.tool = tool
-        self.number = None  # discussion affichée (``NEW`` : en création), sinon la liste
+        self.number = None  # discussion affichée (négatif : en création), sinon la liste
         self.failure = None
         self._update_shown = "", False
         self._shown = None
@@ -340,12 +397,11 @@ class TalksView(ModalView):
 
     @property
     def _pending(self):
-        """Message de cette page en cours d'envoi. Depuis la liste : la discussion en création."""
-        outgoing = self.tool.outgoing
-        return outgoing if outgoing and outgoing[0] == (self.number or NEW) else None
+        """Messages de cette discussion en cours d'envoi."""
+        return self.tool.outbox.of(self.number)
 
     def keep_reply(self):
-        if self.reply is not None and not self._pending:
+        if self.reply is not None:
             self.reply.keep()
 
     def _show_update(self, *_):
@@ -390,12 +446,9 @@ class TalksView(ModalView):
         self.keep_reply()
         self.number, self._shown = number, None
         self.footer.clear_widgets()
-        self.reply = self.link_button = None
-        if number != NEW:
-            self.reply = ReplyBar(self.tool, number, self._send)
-            self.footer.add_widget(self.reply)
-            if self._pending:
-                self.reply.lock()
+        self.link_button = None
+        self.reply = ReplyBar(self.tool, number, self._send)
+        self.footer.add_widget(self.reply)
         self.refresh()
         self.sync()
 
@@ -409,7 +462,7 @@ class TalksView(ModalView):
             elif self._window is not None:  # autre page ouverte pendant la lecture
                 self.sync()
 
-        self.tool.sync(number or None, done)
+        self.tool.sync(number if (number or 0) > 0 else None, done)
 
     def refresh(self):
         """Redessine seulement si quelque chose a changé, pour ne pas bouger sous le doigt."""
@@ -419,10 +472,11 @@ class TalksView(ModalView):
             talks.mark_seen(self.number)
             self.tool.redraw()  # le nombre sur la pastille
         state = (self.failure, [(t["number"], t["updated"], t["title"]) for t in talks.items],
-                 talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]), self.tool.sending)
+                 talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]),
+                 [p.draft.folder for p in self._pending])
         if repr(state) == self._shown:
             return
-        bottom = self._shown is None or self.scroll.scroll_y < 0.05
+        bottom = self._shown is None or self.scroll.scroll_y < 0.05 or self.content.height <= self.scroll.height
         self._shown = repr(state)
         self.content.clear_widgets()
         if self.number is None:
@@ -449,33 +503,36 @@ class TalksView(ModalView):
     def _send(self):
         bar = self.reply
         bar.keep()
-        if bar.draft.empty or self.tool.sending:
+        if bar.draft.empty:
             return
         if self.number is None:
             self.tool.send()
-            return
-        bar.lock()
-        self.tool.send_reply(bar.draft)
-        self._shown = None
-        self.refresh()
+        else:
+            self.tool.send_reply(bar.draft)
+            self._to_end()
 
     def _choose(self, message, index):
-        if self.tool.sending:
-            return
-        self.reply.keep()
-        self.reply.lock()
-        self.tool.send_choice(self.number, message, index)
+        if not self._pending:
+            self.tool.send_choice(self.number, message, index)
+            self._to_end()
+
+    def _to_end(self):
+        """Montre le message qui vient de partir."""
         self._shown = None
         self.refresh()
 
-    def sent(self, page, number, failure):
-        """Fin de l'envoi du message de ``page``. ``number`` : sa discussion, si elle existe."""
-        if (self.number or NEW) != page:
-            self.sync()
-        else:
-            self.reply = None  # déjà envoyé, ou gardé avant l'envoi
-            # Échec d'un nouveau message : il revient sous la liste, prêt à repartir.
-            self.show(None if self.number is None or number is None else number)
+    def sent(self, page, number):
+        """Un message de ``page`` est arrivé dans la discussion ``number``. La barre ne bouge pas : la
+        suite est peut-être en train de s'écrire."""
+        if self.number == page:
+            self.number = number
+        self.refresh()
+        self.sync()
+
+    def not_sent(self):
+        """Ce qui n'est pas parti est revenu dans les messages en préparation."""
+        self.reply = None  # déjà gardé, avant leur retour
+        self.show(self.number if (self.number or 0) > 0 else None)
 
     def _show_list(self, talks):
         self.title.text = tr("Discussions avec Claude")
@@ -488,17 +545,17 @@ class TalksView(ModalView):
 
     def _show_talk(self, talks, talk):
         pending = self._pending
-        self.title.text = talk["title"] if talk else pending[1] if pending else tr("Discussions avec Claude")
+        self.title.text = talk["title"] if talk else pending[0].title if pending else tr("Discussions avec Claude")
         self._set_note(STATUS[talk["status"]] if talk else "" if pending else tr("Chargement…"))
         for message in talk["messages"] if talk else []:
             choose = None
-            if not self.tool.sending and talks.can_choose(self.number, message):
+            if not pending and talks.can_choose(self.number, message):
                 def choose(index, message=message):
                     self._choose(message, index)
             self.content.add_widget(bubble(message, talks.pictures(self.number, message),
                                            talks.chosen(self.number, message), choose))
-        if pending:
-            self.content.add_widget(bubble(*pending[2:]))
+        for parcel in pending:
+            self.content.add_widget(bubble(parcel.shown(), parcel.draft.paths()))
         self._show_link(True)
 
     def _show_link(self, visible):

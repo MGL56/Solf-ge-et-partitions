@@ -30,10 +30,13 @@ SUFFIXES = {
     "nederlands": {"": 0, "is": 1, "isis": 2, "es": -1, "eses": -2, "s": -1, "ses": -2},
     "english": {"": 0, "s": 1, "ss": 2, "x": 2, "f": -1, "ff": -2, "sharp": 1, "flat": -1},
 }
+SUFFIXES["latin"] = {"": 0, "d": 1, "s": 1, "dd": 2, "ss": 2, "x": 2, "b": -1, "bb": -2}
+LATIN = re.compile("(do|re|mi|fa|sol|la|si)([a-z]*)")  # langues « italiano » et « catalan »
 CLEFS = {"treble": ("G", 2), "violin": ("G", 2), "G": ("G", 2), "bass": ("F", 4), "F": ("F", 4)}
 TYPES = {F(2): "breve", F(1): "whole", F(1, 2): "half", F(1, 4): "quarter", F(1, 8): "eighth",
          F(1, 16): "16th", F(1, 32): "32nd", F(1, 64): "64th", F(1, 128): "128th"}
 LEVELS = {"eighth": 1, "16th": 2, "32nd": 3, "64th": 4, "128th": 5}
+MUSIC = {"set", "unset", "override", "revert", "new", "context", "clef", "key", "time", "once"}
 GRACES = {"grace", "acciaccatura", "appoggiatura", "slashedGrace"}
 # Commandes sans effet sur les notes, et sans argument.
 IGNORED = set("""
@@ -47,6 +50,13 @@ IGNORED = set("""
  mergeDifferentlyHeadedOff p pp ppp pppp mp mf f ff fff fz sf sff sfz sfp fp rf rfz
  showStaffSwitch hideStaffSwitch autoBeamOn autoBeamOff crossStaff unfoldRepeats
  crescHairpin crescTextCresc dimHairpin dimTextDim
+ noBeam prallprall downmordent upmordent downprall upprall lineprall prallmordent pralldown
+ prallup reverseturn setTextCresc setTextDecresc setTextDecr setTextDim setHairpinCresc
+ setHairpinDim setHairpinDecresc endcresc enddim enddecresc cr decr dimTextDecresc fine tiny small
+ teeny large huge normalsize unaCorda treCorde sostenutoOn sostenutoOff textSpannerUp
+ textSpannerDown textSpannerNeutral numericTimeSignature defaultTimeSignature
+ compressFullBarRests expandFullBarRests phrasingSlurDashed slurDashed slurSolid slurDotted
+ tieDashed tieSolid tieDotted arpeggioArrowUp arpeggioArrowDown dotsUp dotsDown dotsNeutral
  textLengthOn textLengthOff shiftOn shiftOff shiftOnn shiftOnnn harmonic flageolet
 """.split())
 
@@ -62,6 +72,7 @@ class Parser:
         self.vars: dict = {}
         self.scores: list = []
         self.language = "nederlands"
+        self.version = (2, 18)
         self.duration = (F(1, 4), 0, F(1))
         self.last_chord = None
         self.unknown: set = set()
@@ -71,6 +82,7 @@ class Parser:
     def file(self, path: str):
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
+        text = text.replace("\ufeff", "")
         text = re.sub(r"%\{.*?%\}", " ", text, flags=re.S)
         lines = []
         for line in text.splitlines():  # « % » dans une chaîne n'est pas un commentaire
@@ -126,7 +138,13 @@ class Parser:
         while True:
             if self.look(r"#"):
                 self.scheme()
-            elif not self.eat(r"\\[a-zA-Z-]+"):
+            elif self.eat(r"\\override\s*(?=#'\()"):  # réglage d'un texte, pas de la musique
+                pass
+            elif (m := self.look(r"\\([a-zA-Z-]+)")) and m[1] not in MUSIC:
+                self.i = m.end()
+                if m[1] in self.vars:  # un texte déjà défini : il est complet
+                    return
+            else:
                 break
         if self.look(r"\{"):
             self.balanced("{", "}")
@@ -140,7 +158,7 @@ class Parser:
         elif self.eat(r"\\markup\b"):
             self.markup()
         else:
-            self.need(r'"(?:\\.|[^"\\])*"|\\[a-zA-Z]+|-?[\d.]+(\s*\\[a-z]+)?|[\w-]+')
+            self.need(r'"(?:\\.|[^"\\])*"|\\[a-zA-Z]+|-?[\d.]+(\s*\\(cm|mm|in|pt)\b)?|[\w-]+')
 
     # -- fichier
     def top(self):
@@ -149,6 +167,8 @@ class Parser:
             if self.i >= len(self.s):
                 return
             if self.eat(r"\\version"):
+                self.version = tuple(map(int, self.need(r'"(\d+)\.(\d+)[^"]*"').groups()))
+            elif self.eat(r"\\encoding"):
                 self.need(r'"[^"]*"')
             elif self.eat(r"\\language"):
                 self.set_language(self.need(r'"([^"]*)"')[1])
@@ -171,7 +191,7 @@ class Parser:
             elif self.look(r"\\parallelMusic\b"):
                 self.need(r"\\parallelMusic")
                 self.parallel()
-            elif m := self.eat(r'"?([a-zA-Z][a-zA-Z-]*)"?\s*='):
+            elif m := self.eat(r'"?([a-zA-Z][a-zA-Z_-]*)"?\s*='):
                 self.assign(m[1])
             elif self.look(r"[\\{<]"):
                 self.scores.append(self.music())
@@ -179,7 +199,7 @@ class Parser:
                 self.need(r"une définition")
 
     def set_language(self, name: str):
-        if name not in ("english", "nederlands", "deutsch"):
+        if name not in ("english", "nederlands", "deutsch", "italiano", "catalan"):
             raise LyError(f"langue ou fichier inconnu : {name}")
         self.language = name
 
@@ -226,6 +246,11 @@ class Parser:
     # -- musique
     def pitch_word(self, word: str):
         """(degré, altération) d'un nom de note, ou None."""
+        if self.language in ("italiano", "catalan"):
+            m = LATIN.fullmatch(word)
+            if not m or m[2] not in SUFFIXES["latin"]:
+                return None
+            return ("do", "re", "mi", "fa", "sol", "la", "si").index(m[1]), SUFFIXES["latin"][m[2]]
         if not word or word[0] not in "abcdefgh":
             return None
         letter, suffix = word[0], word[1:]
@@ -245,7 +270,7 @@ class Parser:
         return STEPS.index(letter), table[suffix]
 
     def pitch(self):
-        m = self.look(r"([a-h][a-z]*)([',]*)[!?]*")
+        m = self.look(r"([a-z]+)([',]*)[!?]*(=[',]*)?[!?]*")
         if not m:
             return None
         found = self.pitch_word(m[1])
@@ -265,6 +290,7 @@ class Parser:
             base, dots, old = self.duration
             self.duration = (base, dots, ratio if first and m else old * ratio)
             first = False
+        self.eat(r":\d+")  # trémolo sur la hampe : la note est tenue
         return self.duration
 
     def post(self, node: dict):
@@ -340,6 +366,8 @@ class Parser:
                         self.balanced("{", "}")
                     elif self.eat(r"\\markup\b"):
                         self.markup()
+                    elif self.eat(r"~"):
+                        ties.append(len(pitches) - 1)
                     else:
                         self.need(r"\d|\\[a-zA-Z]+|[.>^_-]")
                 elif self.eat(r"\\[<>!]"):
@@ -384,6 +412,8 @@ class Parser:
             return self.post(node) if node["t"] == "note" else node
         if name == "relative":
             start = self.pitch()
+            if start is None and self.version < (2, 18):  # autrefois, partait du do central
+                start = [0, 0, 1]
             return {"t": "rel", "start": start, "m": self.music()}
         if name == "transpose":
             a, b = self.pitch(), self.pitch()
@@ -402,6 +432,8 @@ class Parser:
             kind = self.need(r'"?([a-z]+)"?')[1]
             times = int(self.need(r"\d+")[0])
             node = {"t": "repeat", "kind": kind, "n": times, "m": self.music(), "alts": []}
+            if kind == "tremolo":  # joué note à note
+                node["kind"] = "unfold"
             if self.eat(r"\\alternative\b"):
                 node["alts"] = [a for a in self.music()["m"] if a["t"] != "nop"]
             return node
@@ -412,11 +444,20 @@ class Parser:
             if name == "tuplet":
                 self.eat(r"\d+\.*(?=\s*\{)")
             return {"t": "tuplet", "actual": actual, "normal": normal, "m": self.music()}
+        if name == "afterGrace":  # petites notes de fin de trille, laissées de côté
+            self.eat(r"\d+/\d+")
+            return {"t": "first", "m": [self.music(), self.music()]}  # elles comptent dans \\relative
+        if name in ("lyricmode", "lyrics", "addlyrics"):
+            self.balanced("{", "}")
+            return nop
+        if name in ("omit", "hide"):
+            self.need(r"[\w.-]+")
+            return nop
         if name in GRACES:
             saved = self.duration
             node = {"t": "grace", "slash": name in ("acciaccatura", "slashedGrace"),
                     "m": self.music()}
-            self.duration = saved if self.look(r"[a-h<]\S*?(?=\s)") is None else self.duration
+            self.duration = saved if self.look(r"[a-z<]\S*?(?=\s)") is None else self.duration
             return node
         if name == "key":
             p = self.pitch()
@@ -436,13 +477,13 @@ class Parser:
         if name == "bar":
             return {"t": "barline", "v": self.need(r'"([^"]*)"')[1]}
         if name == "barNumberCheck":
-            return {"t": "number", "v": int(self.need(r"#(\d+)")[1])}
+            return {"t": "number", "v": int(self.need(r"#?(\d+)")[1])}
         if name == "tempo":
             if self.eat(r"\\markup\b"):
                 self.markup()
             else:
-                self.eat(r'"[^"]*"')
-            self.eat(r"\d+\.*\s*=\s*\d+(\s*-\s*\d+)?")
+                self.eat(r'"[^"]*"|[A-Za-z]\w*')
+            self.eat(r"\d+\s*\.*\s*=\s*\d+(\s*-\s*\d+)?")
             return nop
         if name == "mark":
             if self.eat(r"\\markup\b"):
@@ -454,6 +495,19 @@ class Parser:
             self.need(r"[\w.-]+(\s*#'([\w-]+|\([^)]*\)))*\s*=")
             self.value()
             return nop
+        if name == "after":  # signe placé pendant la note
+            saved = self.duration
+            self.read_duration()
+            self.duration = saved
+            self.need(r"\\[a-zA-Z]+|\\[<>!]")
+            return self.music()
+        if name == "overrideProperty":
+            self.need(r'#"[^"]*"|[\w.-]+')
+            self.eat(r"(#'[\w-]+\s*)+(?=#)")
+            self.value()
+            return nop
+        if name == "applyMusic" and self.eat(r"#unfold-?repeats\b|#unfoldRepeats\b"):
+            return self.music()
         if name in ("revert", "unset"):
             self.need(r"[\w.-]+(\s*#'[\w-]+)*")
             return nop
@@ -630,6 +684,9 @@ class Performance:
             t = self.run(child, t, ctx)
         return t
 
+    def do_first(self, node, t, ctx):
+        return self.run(node["m"][0], t, ctx)
+
     def do_rel(self, node, t, ctx):
         return self.run(node["m"], t, ctx)
 
@@ -659,8 +716,8 @@ class Performance:
                 sub = Context(staff=name, voice=self.new_voice(name))
             end = self.run(node["m"], t, sub)
             return end
-        if node["kind"] == "Dynamics":
-            return self.run(node["m"], t, sub)
+        if node["kind"] == "RhythmicStaff":  # pédales dessinées à part
+            return t
         return self.run(node["m"], t, sub)
 
     def do_change(self, node, t, ctx):
@@ -755,12 +812,19 @@ class Performance:
         self.graces = [(g, node["slash"]) for g in graces if g.pitches]
         return t
 
+    def _triplet(self, factor):
+        """Un triolet peut s'écrire « 8*2/3 », sans ``\\tuplet``."""
+        if factor == F(2, 3) and (self.tuplet is None or self.tuplet[0] == self.tuplet[1]):
+            return (3, 2), F(1)
+        return self.tuplet, factor
+
     def do_rest(self, node, t, ctx):
         length = _length(node["d"]) * self.scale
-        if node["k"] != "s" and not ctx.hidden:
+        if node["k"] != "s" and not ctx.hidden and ctx.staff is not None:  # hors portée : des nuances
             base, dots, factor = node["d"]
+            tuplet, factor = self._triplet(factor)
             self.events.append(Event(t, length, ctx.staff, ctx.voice, [], base, dots, factor,
-                                     kind=node["k"], tuplet=self.tuplet, marks=node["post"]))
+                                     kind=node["k"], tuplet=tuplet, marks=node["post"]))
         return t + length
 
     def do_note(self, node, t, ctx):
@@ -769,8 +833,9 @@ class Performance:
         if ctx.hidden:
             return t + length
         base, dots, factor = node["d"]
+        tuplet, factor = self._triplet(factor)
         event = Event(t, length, ctx.staff, ctx.voice, [tuple(p) for p in pitches], base, dots,
-                      factor, stem=ctx.stem, tuplet=self.tuplet, marks=list(node["post"]))
+                      factor, stem=ctx.stem, tuplet=tuplet, marks=list(node["post"]))
         if node.get("rest"):
             event.kind, event.rest_step, event.pitches = "r", pitches[0][0], []
         elif node.get("tie"):

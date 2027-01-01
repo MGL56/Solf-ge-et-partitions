@@ -15,12 +15,13 @@ from kivy.uix.widget import Widget
 from ..core import remark_post
 from ..core.feedback import Draft
 from ..core.i18n import tr
+from ..core.outbox import Outbox
 from ..core.talks import Talks, chosen_mark
 from ..platform import dev_mode, github_key, share
 from . import theme
 from .captures import CapturesView, Notice, draw_badge
 from .screens.base import section
-from .talks import NEW, TalksView
+from .talks import TalksView
 from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, secondary
 
 SETTING = "feedback_button"
@@ -107,8 +108,11 @@ class FeedbackTool:
         self.view = None  # discussions affichées
         self.store = Draft(os.path.join(app().data_dir, "captures"))  # réserve, à joindre aux messages
         self.picker = None  # réserve affichée
-        self.sending = False
-        self.outgoing = None  # message en cours d'envoi : (discussion ou NEW, titre, message, captures)
+        self.outbox = Outbox(os.path.join(app().data_dir, "envois"))
+        try:
+            self.outbox.recover(self._draft_of)
+        except OSError as exc:
+            Logger.warning(f"Remarque : envoi interrompu, pas repris ({exc})")
         self._watch = None
         self._syncing = False
         self._last_sync = 0
@@ -146,6 +150,10 @@ class FeedbackTool:
         """Réponse en préparation dans une discussion, à part du nouveau message."""
         return Draft(os.path.join(app().data_dir, "reponses", str(number)), number)
 
+    def _draft_of(self, number):
+        """Message en préparation : réponse à ``number``, ou nouveau message."""
+        return self.draft if number is None else self.reply_draft(number)
+
     def capture(self):
         """Ajoute l'écran à la réserve, sans la pastille ni le message de la capture d'avant."""
         view, a = self.view, app()
@@ -176,7 +184,7 @@ class FeedbackTool:
 
     def pick(self, bar):
         """Ouvre la réserve pour joindre des captures au message de ``bar``."""
-        if self.picker is not None or self.sending:
+        if self.picker is not None:
             return
 
         def join(indexes):
@@ -246,6 +254,10 @@ class FeedbackTool:
         threading.Thread(target=run, daemon=True).start()
 
     # --------------------------------------------------------------- envoi
+    @property
+    def sending(self):
+        return bool(self.outbox.parcels)
+
     def send(self):
         """Dépose le message sur GitHub si l'appli a une clé, sinon le partage."""
         if self.view is not None:  # après un échec, le message a pu être modifié
@@ -267,39 +279,34 @@ class FeedbackTool:
         self._post(github_key.read(), draft)
 
     def _post(self, key, draft=None):
-        """Envoie en arrière-plan : le message s'affiche aussitôt dans sa discussion."""
-        if self.sending:
-            return
+        """Envoie en arrière-plan, après les messages déjà en route. Il s'affiche aussitôt dans sa
+        discussion, et la barre de saisie est libre pour la suite."""
         draft = draft or self.draft
-        title, message, paths, talk = draft.title(), draft.message(app()._version()), draft.paths(), draft.talk
-        page = NEW if talk is None else talk
-        self.outgoing = page, title, {"claude": False, "text": draft.text.strip(), "time": ""}, paths
-        self._set_sending(True)
-        if talk is None and self.view is not None:
-            self.view.show(NEW)
-        elif talk is None:
-            self.open_talks(NEW)
+        new = draft.talk is None
+        parcel = self.outbox.add(draft, app()._version())
+        if self.view is not None and self.view.reply is not None and self.view.reply.draft is draft:
+            self.view.reply.empty()
+        self.redraw()
+        if new and self.view is not None:
+            self.view.show(parcel.page)
+        elif new:
+            self.open_talks(parcel.page)
+        elif self.view is not None:
+            self.view.refresh()
+        if len(self.outbox.parcels) == 1:
+            self._send_next(key)
+
+    def _send_next(self, key):
+        parcel = self.outbox.parcels[0]
+        paths, talk = parcel.draft.paths(), parcel.page if parcel.page > 0 else None
 
         def finish(failure, number):
-            self.outgoing = None
             if failure is None:
-                try:
-                    self.talks.add_sent(number, title, message, paths)
-                except OSError as exc:  # il sera relu sur GitHub
-                    Logger.warning(f"Discussions : message envoyé, mais pas gardé ({exc})")
-                draft.clear()
-            self._set_sending(False)
-            if self.view is not None:
-                self.view.sent(page, number, failure)
-            elif failure is None:
-                self.sync(number)
-            if failure and talk is not None:
-                confirm(tr("Message non envoyé"), failure, [(tr("Fermer"), None, True)])
-            elif failure:
-                confirm(tr("Message non envoyé"), failure,
-                        [(tr("Réessayer"), self.send, True, "again"),
-                         (tr("Partager avec l'appli Claude"), self._share, False, "send"),
-                         (tr("Fermer"), None, False)])
+                self._sent(parcel, number, paths)
+                if self.sending:
+                    self._send_next(key)
+            else:
+                self._not_sent(parcel.page, failure)
 
         def run():
             failure, number = None, talk
@@ -309,9 +316,9 @@ class FeedbackTool:
                     with open(path, "rb") as f:
                         images.append(f.read())
                 if number is None:
-                    number = remark_post.post(key, title, message, images)
+                    number = remark_post.post(key, parcel.title, parcel.body, images)
                 else:
-                    remark_post.reply(key, number, message, images)
+                    remark_post.reply(key, number, parcel.body, images)
             except remark_post.PostError as exc:
                 failure = str(exc)
             except Exception as exc:
@@ -321,9 +328,40 @@ class FeedbackTool:
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _set_sending(self, sending):
-        self.sending = sending
+    def _sent(self, parcel, number, paths):
+        page = parcel.page
+        try:
+            self.talks.add_sent(number, parcel.title, parcel.body, paths)
+        except OSError as exc:  # il sera relu sur GitHub
+            Logger.warning(f"Discussions : message envoyé, mais pas gardé ({exc})")
+        self.outbox.sent(number)
+        if page != number:  # réponse commencée pendant la création de la discussion
+            shown = self.view is not None and self.view.number == page
+            draft = self.view.reply.draft if shown else self.reply_draft(page)
+            draft.rename(self.reply_draft(number).folder, number)
         self.redraw()
+        if self.view is not None:
+            self.view.sent(page, number)
+        else:
+            self.sync(number)
+
+    def _not_sent(self, page, failure):
+        """Rien n'est perdu : ce qui attendait revient dans la barre de saisie."""
+        if self.view is not None:
+            self.view.keep_reply()
+        if page < 0:  # la suite écrite dans une discussion qui n'existe pas
+            self.draft.absorb(self.reply_draft(page))
+        self.outbox.give_back(self._draft_of)
+        self.redraw()
+        if self.view is not None:
+            self.view.not_sent()
+        if page > 0:
+            confirm(tr("Message non envoyé"), failure, [(tr("Fermer"), None, True)])
+        else:
+            confirm(tr("Message non envoyé"), failure,
+                    [(tr("Réessayer"), self.send, True, "again"),
+                     (tr("Partager avec l'appli Claude"), self._share, False, "send"),
+                     (tr("Fermer"), None, False)])
 
     def _share(self):
         """Ouvre l'appli Claude avec le message. Faux si rien n'est parti."""
