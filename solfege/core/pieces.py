@@ -23,6 +23,7 @@ HAND_SHORT = Table({LEFT: "Gauche", RIGHT: "Droite", BOTH: "Ensemble"})  # ongle
 NEW, LEARNING, AT_TEMPO = 0, 1, 2
 STATUS_TITLES = Table({NEW: "À commencer", LEARNING: "En cours", AT_TEMPO: "Au tempo"})
 DEFAULT_TEMPO = 90
+DEFAULT_SIZE = 4  # mesures par passage, sans autre choix
 START_RATIO = 0.6  # tempo proposé au début : 60 % du tempo visé
 
 
@@ -216,6 +217,34 @@ def next_track(tracks: list[dict], today: date) -> Optional[dict]:
     return fresh or min(tracks, key=lambda t: t["due"], default=None)
 
 
+def _tracks(passage: dict, played: dict[str, str], states: dict) -> list[dict]:
+    """Une entrée par main du passage. ``states`` : avancement enregistré de chaque main."""
+    out = []
+    for hand in (*(h for h in (LEFT, RIGHT) if h in played), BOTH):
+        state = states.get(hand, {})
+        out.append({**passage, "hand": hand, "status": state.get("status", NEW),
+                    "bpm": state.get("bpm"), "due": state.get("due"),
+                    "interval_days": state.get("interval_days", 0),
+                    "silent": hand != BOTH
+                    and "1" not in played[hand][passage["first"]:passage["last"] + 1]})
+    return out
+
+
+def draft_tracks(score_id: int, score: Score) -> list[dict]:
+    """Passages proposés pour un morceau pas commencé : rien n'est enregistré avant le premier
+    passage travaillé. Leur ``id`` est négatif (voir ``draft_id``)."""
+    if not score.note_count:
+        return []
+    played = hand_measures(score)
+    return [t for first, last in split_measures(score.measure_count, DEFAULT_SIZE)
+            for t in _tracks({"id": draft_id(first), "score_id": score_id, "first": first,
+                              "last": last, "name": ""}, played, {})]
+
+
+def draft_id(first: int) -> int:
+    return -first - 1
+
+
 class Notebook:
     """Carnets enregistrés dans la base (tables ``pieces``, ``passages``,
     ``passage_hands``, ``piece_log``).
@@ -252,6 +281,20 @@ class Notebook:
             self.db.executemany(
                 "INSERT INTO passages(score_id, first, last) VALUES (?,?,?)",
                 [(score_id, a, b) for a, b in split_measures(measures, size)])
+
+    def start(self, score_id: int, score: Score, size: int = DEFAULT_SIZE):
+        """Commence un morceau : passages de ``size`` mesures, au tempo écrit."""
+        self.create(score_id, score.measure_count, size, written_tempo(score))
+        self.set_hands(score_id, hand_measures(score))
+
+    def adopt(self, track: dict, score: Score) -> int:
+        """Passage enregistré qui correspond à celui d'un morceau pas encore commencé, commencé
+        ici s'il le faut."""
+        if track["id"] >= 0:
+            return track["id"]
+        if not self.piece(track["score_id"]):
+            self.start(track["score_id"], score)
+        return next(p["id"] for p in self.passages(track["score_id"]) if p["first"] == track["first"])
 
     def resize(self, score_id: int, before: int, after: int):
         """Suit un morceau dont le nombre de mesures a changé : passages ajoutés pour les
@@ -297,18 +340,12 @@ class Notebook:
         rien à jouer. Une musique sur une seule portée n'a que « mains ensemble »."""
         hands = {r["score_id"]: json.loads(r["hands"] or "{}")
                  for r in self.db.execute("SELECT score_id, hands FROM pieces")}
-        states = {(r["passage_id"], r["hand"]): dict(r)
-                  for r in self.db.execute("SELECT * FROM passage_hands")}
+        states = {}
+        for r in self.db.execute("SELECT * FROM passage_hands"):
+            states.setdefault(r["passage_id"], {})[r["hand"]] = dict(r)
         out = []
         for p in self.passages(score_id):
-            played = hands[p["score_id"]]
-            for hand in (*(h for h in (LEFT, RIGHT) if h in played), BOTH):
-                state = states.get((p["id"], hand), {})
-                out.append({**p, "hand": hand, "status": state.get("status", NEW),
-                            "bpm": state.get("bpm"), "due": state.get("due"),
-                            "interval_days": state.get("interval_days", 0),
-                            "silent": hand != BOTH
-                            and "1" not in played[hand][p["first"]:p["last"] + 1]})
+            out += _tracks(p, hands[p["score_id"]], states.get(p["id"], {}))
         return out
 
     def track(self, passage_id: int, hand: str = BOTH) -> Optional[dict]:

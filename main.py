@@ -463,10 +463,12 @@ class PianoNotesApp(App):
         self.sm.get_screen("piece_settings").open(score_id)
         self.go("piece_settings")
 
-    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None, listen=False):
-        """``listen`` : l'appli joue le passage dès l'arrivée."""
+    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None, listen=False,
+                     draft=None):
+        """``listen`` : l'appli joue le passage dès l'arrivée. ``draft`` : passage d'un morceau pas
+        encore commencé."""
         screen = self.sm.get_screen("passage")
-        if not screen.open(passage_id, hand, minutes, bpm):
+        if not screen.open(passage_id, hand, minutes, bpm, draft):
             return False
         self.go("passage")
         if listen:
