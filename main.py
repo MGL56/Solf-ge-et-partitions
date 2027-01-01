@@ -64,7 +64,7 @@ from solfege.ui.screens.library import LibraryScreen  # noqa: E402
 from solfege.core.composer import Composition  # noqa: E402
 from solfege.core.path import answers_task  # noqa: E402
 from solfege.ui.screens.path import PathScreen, update_progress  # noqa: E402
-from solfege.ui.screens.pieces import PieceSettingsScreen, PassageScreen, PieceScreen  # noqa: E402
+from solfege.ui.screens.pieces import PieceSettingsScreen, PassageScreen  # noqa: E402
 from solfege.ui.screens.plan import PlanScreen  # noqa: E402
 from solfege.ui.screens.results import ResultsScreen  # noqa: E402
 from solfege.ui.screens.rhythm import RhythmScreen  # noqa: E402
@@ -79,7 +79,7 @@ from solfege.ui.tour import TourGuide  # noqa: E402
 from solfege.ui.widgets import confirm  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
-ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage", "play"}
+ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage"}
 
 
 class PianoNotesApp(App):
@@ -148,7 +148,7 @@ class PianoNotesApp(App):
                    JourneyScreen(name="journey"), PathScreen(name="path"), RhythmScreen(name="rhythm"),
                    ScalesScreen(name="scales"), ScalePlayScreen(name="scale_play"),
                    PieceSettingsScreen(name="piece_settings"),
-                   PassageScreen(name="passage"), PieceScreen(name="play"), DailyScreen(name="daily"),
+                   PassageScreen(name="passage"), DailyScreen(name="daily"),
                    InputTestScreen(name="input_test"), TheoryScreen(name="theory"),
                    LessonScreen(name="lesson"), QuizScreen(name="quiz"))
         if first == "language":
@@ -473,23 +473,11 @@ class PianoNotesApp(App):
         self.sm.get_screen("piece_settings").open(score_id)
         self.go("piece_settings")
 
-    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None, listen=False,
-                     draft=None):
-        """``listen`` : l'appli joue le passage dès l'arrivée. ``draft`` : passage d'un morceau pas
-        encore commencé."""
-        screen = self.sm.get_screen("passage")
-        if not screen.open(passage_id, hand, minutes, bpm, draft):
+    def open_passage(self, passage_id, hand="both", minutes=0, bpm=None, draft=None):
+        """``draft`` : passage d'un morceau pas encore commencé."""
+        if not self.sm.get_screen("passage").open(passage_id, hand, minutes, bpm, draft):
             return False
         self.go("passage")
-        if listen:
-            Clock.schedule_once(lambda *_: screen.start_listening(), 0.4)
-        return True
-
-    def open_piece(self, score_id):
-        """Tout le morceau à jouer, sans l'apprendre."""
-        if not self.sm.get_screen("play").open(score_id):
-            return False
-        self.go("play")
         return True
 
     def open_daily(self, part):
@@ -514,12 +502,16 @@ class PianoNotesApp(App):
             self._pop()
 
     def finish_practice(self, mode, title, duration_s, started_at):
-        """Gamme ou passage travaillé au piano : compte dans le temps de pratique."""
+        """Gamme ou passage travaillé au piano : compte, puis revient à l'écran précédent."""
+        self.record_practice(mode, title, duration_s, started_at)
+        self.leave_practice()
+
+    def record_practice(self, mode, title, duration_s, started_at):
+        """Ajoute une séance au piano au temps de pratique."""
         self._save_session(SessionSummary(
             mode=mode, config={"task": mode, "mode": mode, "title": title}, duration_s=duration_s,
             answered=0, correct=0, errors=0, end_reason="count", score=0,
             avg_response_ms=None), started_at)
-        self.leave_practice()
 
     def open_setup(self, mode, task="read"):
         self.sm.get_screen("setup").open(mode, task)

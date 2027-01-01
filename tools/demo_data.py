@@ -174,8 +174,8 @@ def show(app, screen, arg):
         app.open_passage(app.demo_passage, BOTH)
         return lambda: _played(app.sm.get_screen("passage"))
     elif screen == "play":  # morceau entier
-        app.open_piece(app.demo_scores[0])
-        return lambda: _played(app.sm.get_screen("play"))
+        app.open_score(app.demo_scores[0])
+        return lambda: _played(app.sm.get_screen("score"))
     else:
         return False
 
