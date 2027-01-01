@@ -173,7 +173,6 @@ class PerLineControl(BoxLayout):
 
 
 class ScoreScreen(PlayAlong, Screen):
-    COUNTDOWN = False
     FOLLOW_TOP = True
 
     def __init__(self, **kw):
