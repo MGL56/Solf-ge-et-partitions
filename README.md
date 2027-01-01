@@ -404,7 +404,9 @@ de la plus récente à la plus ancienne : « n° 50 · Trois couleurs, chacune a
 écrans (elle se déplace en la faisant glisser). La toucher capture l'écran et ouvre un message : un
 texte, et autant de captures que voulu (les toucher les agrandit). « Mes discussions » montre les
 réponses de Claude et l'état de chaque discussion, et permet d'y répondre sans quitter la page ; la
-pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. Absent de la version Play Store.
+pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. La pastille
+reste là pendant qu'on écrit à Claude : dans une discussion, la capture se joint à la réponse. Un
+message envoyé s'affiche aussitôt dans sa discussion. Absent de la version Play Store.
 
 - **Avec une clé GitHub** (même rubrique > Ajouter une clé GitHub) : une issue par discussion dans le
   dépôt privé `MGL56/Pianauta-remarques`, un commentaire par message. Chaque envoi lance une tâche du

@@ -21,7 +21,7 @@ from ..platform import dev_mode, github_key, share
 from . import theme
 from .practice import modal
 from .screens.base import section
-from .talks import PictureStrip, TalksView
+from .talks import NEW, PictureStrip, TalksView
 from .text_field import TextField
 from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, primary, secondary
 
@@ -100,8 +100,10 @@ class FeedbackTool:
         self.talks = Talks(os.path.join(app().data_dir, "discussions"))
         self.button = None
         self.view = None  # discussions affichées
+        self.add_to_message = None  # fenêtre du nouveau message ouverte : y joint la capture
         self.target = None  # discussion qui attend la prochaine capture
         self.sending = False
+        self.outgoing = None  # message en cours d'envoi : (discussion ou NEW, titre, message, captures)
         self._watch = None
         self._syncing = False
         self._last_sync = 0
@@ -117,7 +119,7 @@ class FeedbackTool:
             self._watch = Clock.schedule_interval(self._tick, 0.5)
 
     def _show(self):
-        if self.button is None and self.view is None and app().settings_get(SETTING, False):
+        if self.button is None and app().settings_get(SETTING, False):
             self.button = FeedbackButton(self)
             Window.add_widget(self.button)
 
@@ -153,25 +155,44 @@ class FeedbackTool:
         Clock.schedule_once(self._shoot, 0)
 
     def _shoot(self, _dt):
-        target, a = self.target, app()
-        draft = self.draft if target is None else self.reply_draft(target)
+        """La capture va au message en cours d'écriture, sinon elle commence un nouveau message."""
+        target, view, a = self.target, self.view, app()
+        reply = view.reply if view is not None else None
+        screen = a.sm.current
+        if reply is not None:  # dans une discussion
+            draft, screen = reply.draft, "discussion"
+        elif target is not None:
+            draft = self.reply_draft(target)
+        else:
+            draft = self.draft
+            if view is not None:
+                screen = "liste des discussions"
+            elif self.add_to_message:
+                screen = "écrire à Claude"
         image = draft.new_image()
         try:
             take_picture(image)
         except OSError as exc:
             Logger.warning(f"Remarque : capture impossible ({exc})")
-            self._show()
             return
-        draft.add(image, a.sm.current, a._version())
-        if target is None:
-            self.compose(fresh=True)
-        else:
+        finally:
+            self._show()
+        draft.add(image, screen, a._version())
+        if reply is not None:
+            reply.show_pictures()
+        elif target is not None:
             self.open_talks(target)
+        elif self.add_to_message:
+            self.add_to_message()
+        else:
+            if view is not None:
+                view.dismiss()
+            self.compose(fresh=True)
 
     def compose(self, fresh=False):
         """Fenêtre du nouveau message. ``fresh`` : la dernière capture vient d'être prise."""
+        self.target = None
         draft = self.draft
-        self._hide()
         view, card = modal(tr("Écrire à Claude"))
         view.pos_hint = {"center_x": 0.5, "top": 0.97}  # le clavier d'Android prend le bas
         view.auto_dismiss = False
@@ -216,6 +237,15 @@ class FeedbackTool:
             close()
             self.open_talks()
 
+        def added():
+            nonlocal fresh
+            fresh = False  # capture voulue, à garder même sans texte
+            strip.show(draft.paths())
+
+        def closed(*_):
+            self.add_to_message = None
+            self.redraw()
+
         strip = PictureStrip(height=dp(130), on_add=close, on_remove=remove)
         strip.show(draft.paths())
         card.add_widget(strip)
@@ -229,7 +259,8 @@ class FeedbackTool:
             unread = self.talks.unread
             card.add_widget(secondary(tr("Mes discussions") + (f" ({unread})" if unread else ""), talks,
                                       icon="list"))
-        view.bind(on_dismiss=lambda *_: self._show())
+        view.bind(on_dismiss=closed)
+        self.add_to_message = added
         view.open()
 
     # --------------------------------------------------------- discussions
@@ -237,12 +268,11 @@ class FeedbackTool:
         if self.view is not None:
             return
         self.target = None
-        self._hide()
         self.view = TalksView(self, number)
 
         def closed(*_):
             self.view = None
-            self._show()
+            self.redraw()
 
         self.view.bind(on_dismiss=closed)
         self.view.open()
@@ -289,32 +319,38 @@ class FeedbackTool:
         elif not self._share():
             confirm(tr("Message à Claude"), tr("L'envoi n'a pas pu s'ouvrir."), [(tr("Fermer"), None, False)])
 
-    def send_reply(self, draft, then):
-        """Envoie une réponse depuis sa discussion. ``then(erreur)`` ensuite."""
-        self._post(github_key.read(), draft, then)
+    def send_reply(self, draft):
+        """Envoie une réponse depuis sa discussion."""
+        self._post(github_key.read(), draft)
 
-    def _post(self, key, draft=None, then=None):
+    def _post(self, key, draft=None):
+        """Envoie en arrière-plan : le message s'affiche aussitôt dans sa discussion."""
         if self.sending:
             return
         draft = draft or self.draft
         title, message, paths, talk = draft.title(), draft.message(app()._version()), draft.paths(), draft.talk
+        page = NEW if talk is None else talk
+        self.outgoing = page, title, {"claude": False, "text": draft.text.strip(), "time": ""}, paths
         self._set_sending(True)
+        if talk is None:
+            self.open_talks(NEW)
 
         def finish(failure, number):
-            self._set_sending(False)
+            self.outgoing = None
             if failure is None:
+                try:
+                    self.talks.add_sent(number, title, message, paths)
+                except OSError as exc:  # il sera relu sur GitHub
+                    Logger.warning(f"Discussions : message envoyé, mais pas gardé ({exc})")
                 draft.clear()
-                self.redraw()
-                if then:
-                    then(None)
-                    return
-                self.sync(number, lambda _failure: self.talks.mark_seen(number))
-                confirm(tr("Message envoyé"), tr("La réponse de Claude arrivera dans vos discussions."),
-                        [(tr("Continuer"), None, True),
-                         (tr("Voir la discussion"), lambda: self.open_talks(number), False, "list")])
-            elif then:
-                then(failure)
-            else:
+            self._set_sending(False)
+            if self.view is not None:
+                self.view.sent(page, number, failure)
+            elif failure is None:
+                self.sync(number)
+            if failure and talk is not None:
+                confirm(tr("Message non envoyé"), failure, [(tr("Fermer"), None, True)])
+            elif failure:
                 confirm(tr("Message non envoyé"), failure,
                         [(tr("Réessayer"), self.send, True, "again"),
                          (tr("Partager avec l'appli Claude"), self._share, False, "send"),

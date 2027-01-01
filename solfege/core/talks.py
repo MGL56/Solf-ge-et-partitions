@@ -9,6 +9,8 @@ import base64
 import json
 import os
 import re
+import shutil
+import time
 
 from .feedback import DETAILS
 
@@ -105,7 +107,11 @@ class Talks:
             talk.update(title=name, status=state, updated=issue["updated_at"])
             if not talk["messages"]:
                 talk["messages"] = [read_message(issue["body"], issue["created_at"], first=True)]
+            talk.pop("new", None)
             items.append(talk)
+        found = {t["number"] for t in items}
+        # Discussion tout juste créée, absente d'une liste demandée avant.
+        items += [t for t in self.items if t.get("new") and t["number"] not in found]
         self.items = sorted(items, key=lambda t: t["updated"], reverse=True)
         self.save()
 
@@ -123,17 +129,54 @@ class Talks:
             message = read_message(comment["body"], comment["created_at"])
             if message and comment["id"] not in talk["ids"]:
                 talk["ids"].append(comment["id"])
+                echo = next((m for m in talk["messages"][1:] if m.get("local") is not None
+                             and not message["claude"] and m["text"] == message["text"]), None)
+                if echo:  # sa copie, affichée dès l'envoi
+                    talk["messages"].remove(echo)
+                    self._forget_local(echo)
                 talk["messages"].append(message)
         first = talk["messages"][0]
         if first["captures"] is None:
             first["captures"] = sorted(n for n in shots if n < FIRST_REPLY)
+        if first.get("local") and set(first["captures"]) <= set(shots):
+            self._forget_local(first)
         known = {n for m in talk["messages"] for n in m["captures"]}
         # Une capture sans son message est encore en cours d'envoi : elle sera relue.
         if all((c := CAPTURE.match(m["body"])) is None or int(c[1]) in known for m in comments):
             talk["since"] = comments[-1]["created_at"]
         self.save()
 
+    def add_sent(self, number: int, title: str, body: str, paths: list[str]):
+        """Affiche un message dès son envoi, sans attendre de le relire sur GitHub. Ouvre la discussion
+        si elle est nouvelle."""
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        talk = self.get(number)
+        message = read_message(body, now, first=True)
+        message["captures"] = [] if talk else list(range(1, len(paths) + 1))
+        os.makedirs(self.folder, exist_ok=True)
+        message["local"] = []
+        for path in paths:
+            name = f"{number}-local-{time.time_ns()}.png"
+            shutil.copyfile(path, os.path.join(self.folder, name))
+            message["local"].append(name)
+        if talk is None:
+            talk = {"number": number, "title": title, "messages": [], "since": "", "ids": [], "seen": now,
+                    "updated": now, "new": True}
+            self.items.insert(0, talk)
+        talk["status"] = SENT
+        talk["messages"].append(message)
+        self.save()
+
+    def _forget_local(self, message: dict):
+        for name in message.pop("local"):
+            try:
+                os.remove(os.path.join(self.folder, name))
+            except OSError:
+                pass
+
     def pictures(self, number: int, message: dict) -> list[str]:
+        if message.get("local"):
+            return [os.path.join(self.folder, name) for name in message["local"]]
         paths = [os.path.join(self.folder, f"{number}-{n}.{extension}")
                  for n in message["captures"] or [] for extension in ("jpg", "png")]
         return [p for p in paths if os.path.exists(p)]
