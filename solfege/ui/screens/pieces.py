@@ -7,7 +7,6 @@ from kivy.properties import BooleanProperty
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
-from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 from ...core import practice
@@ -20,6 +19,7 @@ from ...platform import printing
 from ...platform.note_input import MIC, MIDI, SCREEN
 from .. import theme
 from ..practice import modal
+from ..text_field import TextField
 from ..widgets import (
     Card, LevelBar, ModeIcon, PlainIcon, Segmented, Stepper, app, confirm, primary, secondary,
 )
@@ -426,7 +426,7 @@ class PieceSettingsScreen(ScrollScreen):
         # La fin ne peut pas précéder le début.
         first.bind(value=lambda _w, v: setattr(last, "value", max(last.value, v)))
         last.bind(value=lambda _w, v: setattr(first, "value", min(first.value, v)))
-        name = TextInput(text=p["name"] if p else "", hint_text=tr("Nom (facultatif) : thème, coda…"),
+        name = TextField(text=p["name"] if p else "", hint_text=tr("Nom (facultatif) : thème, coda…"),
                          multiline=False, write_tab=False, size_hint_y=None, height=dp(46),
                          font_size="16sp", padding=(dp(10), dp(12)), background_normal="",
                          background_active="", background_color=theme.PAPER,

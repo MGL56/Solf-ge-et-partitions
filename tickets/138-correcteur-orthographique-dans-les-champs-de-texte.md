@@ -25,13 +25,13 @@ Le clavier d'Android ne propose ni correction ni suggestions dans l'appli.
 
 Le clavier d'Android corrige et propose des mots dans les champs de texte libre.
 
-- **Fait** : fenêtre de remarque, titre d'une nouvelle partition, nom d'une partition importée ou renommée
+- **Fait** : fenêtre de remarque, titre d'une nouvelle partition, nom d'une partition importée ou renommée, nom d'un passage
 - **Exclus** : clé GitHub, adresse et jeton du serveur
 - **Limite** : la correction s'arrête si on déplace le curseur, colle du texte ou rouvre un champ déjà rempli ; elle revient quand le champ est vide
 - **Cause** : dans SDL 2.30.11, sous Android 11 et plus, effacer ne fait rien quand la copie du clavier est vide. Lever la limite demande un correctif Java, donc un nouvel APK
 - **Pas de nouvel APK** : Python seulement, le mode test suffit
 - **Tests** : suite complète réussie, clavier simulé sur de vrais champs Kivy
-- **Reste** : essayer sur le téléphone ; nom d'un passage (solfege/ui/screens/pieces.py), laissé de côté car une autre session modifie ce fichier
+- **Reste** : essayer sur le téléphone
 
 ### 2027-01-01 15:05 · Note
 
