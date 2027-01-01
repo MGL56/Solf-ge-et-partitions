@@ -125,8 +125,19 @@ class Talks:
         try:
             with open(os.path.join(folder, "talks.json"), encoding="utf-8") as f:
                 self.items = [t for t in json.load(f) if isinstance(t["number"], int)]
+            self._drop_doubles()
         except (OSError, ValueError, KeyError, TypeError):
             pass
+
+    def _drop_doubles(self):
+        """Retire les copies restées à côté du vrai message, lu avant elles (versions avant le ticket 163)."""
+        for talk in self.items:
+            first = talk["messages"][0]
+            read = {m["text"] for m in talk["messages"] if (m.get("id") or m is first) and not m["claude"]}
+            for message in talk["messages"][1:]:
+                if message.get("local") is not None and message["text"] in read:
+                    talk["messages"].remove(message)
+                    self._forget_local(message)
 
     def get(self, number: int) -> dict | None:
         return next((t for t in self.items if t["number"] == number), None)
