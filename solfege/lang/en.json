@@ -2146,5 +2146,11 @@
  "Étude mélodique en do majeur, op. 840 n° 1": "Melodic Study in C major, Op. 840 No. 1",
  "Étude mélodique en do mineur, op. 840 n° 3": "Melodic Study in C minor, Op. 840 No. 3",
  "Étude mélodique en sol majeur, op. 840 n° 7": "Melodic Study in G major, Op. 840 No. 7",
- "Étude « sur les touches noires », op. 10 n° 5": "“Black Key” Étude, Op. 10 No. 5"
+ "Étude « sur les touches noires », op. 10 n° 5": "“Black Key” Étude, Op. 10 No. 5",
+ "Une photo": "A photo",
+ "Un fichier": "A file",
+ "Un instant…": "One moment…",
+ "Trop lourd ou illisible : 3 Mo au plus par message.": "Too large or unreadable: 3 MB at most per message.",
+ "Un fichier ne part qu'avec une clé GitHub.": "A file can only be sent with a GitHub key.",
+ "Fichier joint": "Attached file"
 }

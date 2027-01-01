@@ -11,6 +11,7 @@ import re
 import time
 from urllib import error, request
 
+from .attachment import extension as extension_of
 from .i18n import tr
 from .omr_client import _ssl_context
 from .talks import FIRST_REPLY, SENDING, captures_mark
@@ -65,33 +66,43 @@ def comments(number: int, extension: str, data: bytes) -> list[str]:
             for i, part in enumerate(parts, 1)]
 
 
+def read(draft) -> list[tuple[str, bytes, str]]:
+    """``(extension, contenu, nom)`` de ce qui est joint. Une capture est réduite ; une photo l'est déjà."""
+    found = []
+    for item, (path, name) in zip(draft.images, draft.attached()):
+        with open(path, "rb") as f:
+            data = f.read()
+        found.append((extension_of(path), data, name) if item["name"] else (*shrink(data), ""))
+    return found
+
+
 def next_capture() -> int:
     """Numéro de la première capture d'un message qui n'ouvre pas la discussion."""
     return max(FIRST_REPLY, int(time.time()))
 
 
-def _upload(key: str, issue: int, images: list[bytes], first: int) -> list[int]:
-    for n, png in enumerate(images, first):
-        for body in comments(n, *shrink(png)):
+def _upload(key: str, issue: int, images: list[tuple], first: int) -> list[int]:
+    for n, (extension, data, _name) in enumerate(images, first):
+        for body in comments(n, extension, data):
             _call("POST", f"{API}/{issue}/comments", key, {"body": body})
     return list(range(first, first + len(images)))
 
 
-def post(key: str, title: str, message: str, images: list[bytes]) -> int:
-    """Ouvre une discussion et renvoie son numéro. Bloquant, à lancer en arrière-plan, comme la suite."""
-    body = message + captures_mark(range(1, len(images) + 1))
+def post(key: str, title: str, message: str, images: list[tuple]) -> int:
+    """Ouvre une discussion et renvoie son numéro. ``images`` : voir ``read``. Bloquant, à lancer en arrière-plan, comme la suite."""
+    body = message + captures_mark(range(1, len(images) + 1), [name for *_, name in images])
     number = int(_call("POST", API, key, {"title": SENDING, "body": body})["number"])
     _upload(key, number, images, 1)
     _call("PATCH", f"{API}/{number}", key, {"title": title})
     return number
 
 
-def reply(key: str, number: int, message: str, images: list[bytes]):
+def reply(key: str, number: int, message: str, images: list[tuple]):
     """Ajoute un message. Seule une modification de l'issue réveille Claude, pas un commentaire : son
     corps compte donc les envois. Les étiquettes retirées disent que Claude n'a pas encore lu."""
     body = _call("GET", f"{API}/{number}", key)["body"] or ""
     numbers = _upload(key, number, images, next_capture())
-    _call("POST", f"{API}/{number}/comments", key, {"body": message + captures_mark(numbers)})
+    _call("POST", f"{API}/{number}/comments", key, {"body": message + captures_mark(numbers, [name for *_, name in images])})
     found = SENDS.search(body)
     count = int(found[1]) + 1 if found else 2
     _call("PATCH", f"{API}/{number}", key, {

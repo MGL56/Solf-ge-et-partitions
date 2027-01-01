@@ -4,6 +4,7 @@ import os
 import pytest
 
 from solfege.core import remark_post, talks
+from solfege.core.feedback import Draft
 from solfege.platform import github_key
 
 spec = importlib.util.spec_from_file_location(
@@ -21,13 +22,12 @@ def calls(monkeypatch):
         return {"number": 7}
 
     monkeypatch.setattr(remark_post, "_call", call)
-    monkeypatch.setattr(remark_post, "shrink", lambda png: ("png", png))
     return calls
 
 
 def test_the_reader_finds_the_captures_again(calls):
     first, second = os.urandom(150_000), b"petite"
-    assert remark_post.post("k", "Titre", "texte", [first, second]) == 7
+    assert remark_post.post("k", "Titre", "texte", [("png", first, ""), ("png", second, "")]) == 7
     assert calls[0] == ("POST", "", {"title": talks.SENDING, "body": "texte\n\n<!-- captures 1,2 -->"})
     assert calls[-1] == ("PATCH", "/7", {"title": "Titre"})
     bodies = [data["body"] for _, url, data in calls[1:-1] if url == "/7/comments"]
@@ -36,12 +36,35 @@ def test_the_reader_finds_the_captures_again(calls):
     assert list(talks.images(bodies[1:])) == [2]  # morceau manquant : capture ignorée
 
 
+def test_claude_receives_files_with_their_names(calls, monkeypatch, tmp_path, capsys):
+    """De la barre de saisie au dossier que lit Claude, en passant par les commentaires GitHub."""
+    monkeypatch.setattr(remark_post, "shrink", lambda png: ("jpg", b"reduite"))
+    draft = Draft(str(tmp_path / "r"))
+    shot = draft.new_image()
+    with open(shot, "wb") as f:
+        f.write(b"png")
+    draft.add(shot, "home", "1")
+    draft.attach("pdf", b"%PDF-1", "Sonate --> 1.pdf")
+    draft.attach("jpg", b"photo", "IMG_1.jpg")
+    assert [name for _, name in draft.attached()] == ["", "Sonate --> 1.pdf", ""]
+    remark_post.post("k", "t", draft.message("1"), remark_post.read(draft))
+    found = [{"id": i, "body": data["body"], "created_at": "", "user": {"login": "MGL56"}}
+             for i, (_, url, data) in enumerate(calls[1:-1])]
+    monkeypatch.setattr(reader, "pages", lambda _path: found)
+    reader.show({"number": 7, "title": "t", "milestone": None, "user": {"login": "MGL56"}, "created_at": "",
+                 "body": calls[0][2]["body"]}, str(tmp_path / "out"))
+    assert (tmp_path / "out/7/2.pdf").read_bytes() == b"%PDF-1"
+    assert (tmp_path / "out/7/1.jpg").read_bytes() == b"reduite"
+    assert (tmp_path / "out/7/3.jpg").read_bytes() == b"photo"
+    assert "fichier « Sonate --> 1.pdf » : " in capsys.readouterr().out
+
+
 def test_a_reply_wakes_claude_by_changing_the_issue(calls, monkeypatch):
     bodies = iter(["texte", "texte\n\n<!-- envoi 2 -->"])
     call = remark_post._call
     monkeypatch.setattr(remark_post, "_call", lambda m, u, k, d=None:
                         {"body": next(bodies)} if m == "GET" else call(m, u, k, d))
-    remark_post.reply("k", 7, "encore", [b"a"])
+    remark_post.reply("k", 7, "encore", [("png", b"a", "")])
     capture, message, wake = calls
     number = int(capture[2]["body"].split()[1])
     assert number >= talks.FIRST_REPLY
