@@ -1,7 +1,8 @@
 """Discussions avec Claude, lues dans le dépôt des remarques et gardées sur le téléphone.
 
 Une issue par discussion, un commentaire par message. ``tools/remarques.py`` écrit ceux de Claude et
-pose les étiquettes, d'où vient l'état affiché."""
+pose les étiquettes, d'où vient l'état affiché. Le titre écrit par Claude est le jalon (milestone) de
+l'issue : il arrive avec la liste, et l'ajouter ne relance pas la tâche, contrairement au titre."""
 from __future__ import annotations
 
 import base64
@@ -58,6 +59,15 @@ def read_message(body: str, created: str, first=False) -> dict | None:
             "link": (claude[1] or "") if claude else ""}
 
 
+def title(issue: dict) -> str:
+    """Titre donné par Claude, sinon le début du premier message."""
+    named = issue.get("milestone")
+    if named:
+        return named["title"]
+    old = OLD_TITLE.match(issue["title"])
+    return old[1] if old else issue["title"]
+
+
 def status(issue: dict) -> str:
     labels = [label["name"] for label in issue["labels"]]
     if issue["state"] == "closed":
@@ -88,9 +98,11 @@ class Talks:
                 continue
             talk = self.get(issue["number"]) or {
                 "number": issue["number"], "messages": [], "since": "", "ids": [], "seen": ""}
-            old = OLD_TITLE.match(issue["title"])
-            talk.update(title=old[1] if old else issue["title"], status=status(issue),
-                        updated=issue["updated_at"])
+            name, state = title(issue), status(issue)
+            if talk["seen"] and talk["seen"] == talk["updated"] and name != talk["title"] \
+                    and state == talk["status"] == DONE:
+                talk["seen"] = issue["updated_at"]  # seulement renommée : rien de nouveau à lire
+            talk.update(title=name, status=state, updated=issue["updated_at"])
             if not talk["messages"]:
                 talk["messages"] = [read_message(issue["body"], issue["created_at"], first=True)]
             items.append(talk)

@@ -6,10 +6,13 @@
     python3 tools/remarques.py --take 3    # avant de traiter la n° 3 : les autres sessions la laissent
     python3 tools/remarques.py --reply 3 "texte" [--working] [--link URL]
                                            # répond dans l'appli ; --working : le travail continue
+    python3 tools/remarques.py --title 3 "Titre"
+                                           # titre affiché dans l'appli ; aussi avec --reply
     python3 tools/remarques.py --close 3   # quand plus rien n'est attendu : « Terminé » dans l'appli
     python3 tools/remarques.py --out DIR   # dossier des captures (/tmp/remarques par défaut)
 
-Ne jamais modifier le titre ni le corps d'une issue : cela relancerait la tâche automatique.
+Ne jamais modifier le titre ni le corps d'une issue : cela relancerait la tâche automatique. Le titre
+affiché dans l'appli est son jalon (milestone), que ``--title`` crée ou renomme.
 """
 import argparse
 import json
@@ -19,9 +22,11 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from solfege.core.talks import ANSWERED, SENDING, TAKEN, TRIAL, images, read_message  # noqa: E402
+from solfege.core.talks import ANSWERED, SENDING, TAKEN, TRIAL, images, read_message, title  # noqa: E402
 
-API = "repos/MGL56/Pianauta-remarques/issues"
+REPO = "repos/MGL56/Pianauta-remarques"
+API = f"{REPO}/issues"
+TITLE = 36  # caractères : au-delà, la liste de l'appli le coupe
 
 
 def waiting(issue):
@@ -56,7 +61,7 @@ def conversation(issue, comments):
 
 def show(issue, out):
     number = issue["number"]
-    print(f"=== Discussion {number} · {issue['title']} · {issue['user']['login']}")
+    print(f"=== Discussion {number} · {title(issue)} · {issue['user']['login']}")
     folder = os.path.join(out, str(number))
     os.makedirs(folder, exist_ok=True)
     comments = pages(f"{API}/{number}/comments")
@@ -82,6 +87,23 @@ def set_label(number, name):
     gh("-X", "PUT", f"{API}/{number}/labels", "-f", f"labels[]={name}")
 
 
+def set_title(number, text):
+    text = " ".join(text.split())
+    if not 0 < len(text) <= TITLE:
+        sys.exit(f"Titre de {len(text)} caractères : il en faut entre 1 et {TITLE}.")
+    named = gh(f"{API}/{number}")["milestone"]
+    others = [m for m in pages(f"{REPO}/milestones?state=all") if not named or m["number"] != named["number"]]
+    if any(m["title"].casefold() == text.casefold() for m in others):
+        sys.exit("Une autre discussion a déjà ce titre : en choisir un plus précis.")
+    if named:
+        gh("-X", "PATCH", f"{REPO}/milestones/{named['number']}", "-f", f"title={text}")
+    else:
+        named = gh("-X", "POST", f"{REPO}/milestones", "-f", f"title={text}")
+    # Même pour un jalon renommé : l'issue doit changer pour que l'appli la relise.
+    gh("-X", "PATCH", f"{API}/{number}", "-F", f"milestone={named['number']}")
+    print(f"Discussion {number} : « {text} ».")
+
+
 def unanswered(messages):
     """Messages de Maxime arrivés depuis la dernière réponse de Claude, ou tous."""
     found = []
@@ -96,6 +118,8 @@ def reply(number, text, working, link):
     gh("-X", "POST", f"{API}/{number}/comments", "-f", f"body=<!-- claude{' ' + link if link else ''} -->\n{text}")
     set_label(number, TAKEN if working else ANSWERED)
     print(f"Réponse envoyée dans la discussion {number}.")
+    if not issue["milestone"]:
+        print(f'Discussion sans titre : lui en donner un avec --title {number} "...".')
     print("Messages de Maxime depuis la réponse d'avant, à couvrir tous :")
     for message in late:
         print("-", message["text"])
@@ -108,9 +132,14 @@ def main():
     parser.add_argument("--take", type=int, metavar="N")
     parser.add_argument("--close", type=int, metavar="N")
     parser.add_argument("--reply", nargs=2, metavar=("N", "TEXTE"))
+    parser.add_argument("--title", nargs=2, metavar=("N", "TITRE"))
     parser.add_argument("--working", action="store_true")
     parser.add_argument("--link", default="")
     args = parser.parse_args()
+    if args.title:  # avant la réponse : renommer ensuite la ferait passer pour non lue
+        set_title(int(args.title[0]), args.title[1])
+        if not args.reply:
+            return
     if args.reply:
         reply(int(args.reply[0]), args.reply[1], args.working, args.link)
         return

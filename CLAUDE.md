@@ -36,7 +36,10 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
   Chaque message lance une tâche Claude, sans qu'il écrive rien (s'il écrit « remarques », faire la
   même chose). `python3 tools/remarques.py` affiche les discussions qui attendent et enregistre les
   captures, à regarder une par une ; `--take N` avant de commencer, pour que deux sessions ne fassent
-  pas la même. Puis, tout de suite, `--reply N "Bien reçu..." --working --link <adresse du fil>`.
+  pas la même. Puis, tout de suite, `--reply N "Bien reçu..." --working --link <adresse du fil>
+  --title N "..."`.
+  - **Titre** : résumer la discussion en quelques mots (36 caractères au plus) dès la première
+    réponse. L'appli l'affiche dans la liste ; le changer si le sujet change.
   - **Répondre** avec `--reply N "..."` : texte simple et court, sans Markdown ni emoji, que l'appli
     afficherait tels quels. Il dit « Claude a répondu » ; avec `--working`, le travail continue.
   - **Suite d'une discussion** déjà traitée dans un fil ouvert (`fil` dans l'affichage) : transmettre
@@ -45,7 +48,8 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
     réponse. `--close N` quand plus rien n'est attendu.
   - Envoi du code et fusion : sur son accord dans le fil, comme d'habitude. Un « oui » écrit dans
     l'appli lance le travail, pas la fusion : le dire dans la réponse, qui a un bouton vers le fil.
-  - Ne jamais modifier le titre ni le corps d'une issue : cela relancerait la tâche. Étiquette
-    `essai` sur les discussions ouvertes pour tester : l'appli les cache.
+  - Ne jamais modifier sur GitHub le titre ni le corps d'une issue : cela relancerait la tâche
+    (`--title` passe par un jalon, sans risque). Étiquette `essai` sur les discussions ouvertes pour
+    tester : l'appli les cache.
 - **Problème découvert hors sujet** : créer un ticket plutôt que de le corriger au passage.
 - Ne jamais annuler ni committer les modifications non committées d'une autre session.
