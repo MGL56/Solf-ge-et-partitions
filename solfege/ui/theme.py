@@ -11,6 +11,7 @@ def hexc(value):
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FONTS = os.path.join(ROOT, "assets", "fonts")
+READING = "Reading"  # police à empattements des réponses de Claude, proche de celle de son appli (graisse 450)
 
 # Trois couleurs en tout : bleu, prune et ocre (ambre en sombre). S'y ajoutent seulement les
 # neutres, le vert « juste, acquis » et le rouge « erreur ».
@@ -83,3 +84,4 @@ def with_alpha(color, alpha):
 def register_fonts():
     LabelBase.register("Bravura", fn_regular=os.path.join(FONTS, "Bravura.otf"))
     LabelBase.register("Icons", fn_regular=os.path.join(FONTS, "Icons.otf"))
+    LabelBase.register(READING, fn_regular=os.path.join(FONTS, "SourceSerif4-Regular.ttf"))

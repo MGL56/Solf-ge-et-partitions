@@ -134,7 +134,9 @@ def bubble(message, paths):
         strip.show(paths)
         card.add_widget(strip)
     if message["text"]:
-        card.add_widget(label(message["text"], size="15sp"))
+        # Réponses de Claude dans une police proche de celle de son appli ; elle paraît plus petite.
+        look = dict(size="16sp", font_name=theme.READING) if claude else dict(size="15sp")
+        card.add_widget(label(message["text"], **look))
     card.add_widget(label(("Claude · " if claude else "") + when(message["time"]) if message["time"] else tr("Envoi…"), size="12sp",
                           color=theme.MUTED))
     line.add_widget(card)
