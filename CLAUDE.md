@@ -32,5 +32,8 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
   carte qui propose l'envoi a aussi un choix « Envoyer et fusionner ». Jamais de fusion sans accord.
 - **Idée de l'utilisateur** (« idée : ... », « note que... ») : `idea "..."`, sans la développer.
   Ne pas transformer une idée en ticket (`promote N`) sans qu'il le demande.
+- **« remarques »** (remarques envoyées depuis l'appli) : `python3 tools/remarques.py` les affiche et
+  enregistre les captures, à regarder une par une. Un ticket par remarque, sauf si elle en rejoint un ;
+  puis `--close N` et un résumé à l'utilisateur.
 - **Problème découvert hors sujet** : créer un ticket plutôt que de le corriger au passage.
 - Ne jamais annuler ni committer les modifications non committées d'une autre session.
