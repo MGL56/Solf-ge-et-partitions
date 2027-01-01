@@ -5,7 +5,7 @@ package.domain = org.solfege
 version = 0.6.0
 
 source.dir = .
-source.include_exts = py,png,otf,txt,wav,ogg,mxl,mscz,mpos,json
+source.include_exts = py,png,otf,ttf,txt,wav,ogg,mxl,mscz,mpos,json
 source.include_patterns = assets/*,assets/fonts/*,assets/sounds/*,assets/catalogue/*
 source.exclude_dirs = tests,bin,.buildozer,.venv,android_src,recipes,docs,tools,omr_server,__pycache__
 source.exclude_patterns = p4a_hook.py

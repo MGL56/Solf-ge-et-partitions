@@ -498,8 +498,9 @@ permission spéciale) : ils peuvent arriver avec quelques minutes de décalage.
 ## Licence des ressources
 
 Police Bravura © Steinberg Media Technologies GmbH, SIL Open Font License 1.1
-(`assets/fonts/OFL.txt`). Sons de piano faits avec la banque
-MuseScore_General © S. Christian Collins, licence MIT.
+(`assets/fonts/OFL.txt`). Réponses de Claude en Source Serif 4 © The Source Serif 4 Project
+Authors, même licence (`assets/fonts/SourceSerif4-OFL.txt`), réduite aux caractères latins. Sons
+de piano faits avec la banque MuseScore_General © S. Christian Collins, licence MIT.
 
 Catalogue de morceaux (`assets/catalogue/`) : 24 pièces du projet
 [Mutopia](https://www.mutopiaproject.org/), dont les fichiers sont dans le domaine public (CC0),
