@@ -118,6 +118,10 @@ class SettingsScreen(ScrollScreen):
             from ..dev_card import DevCard  # absent de la version Play Store
 
             c.add_widget(DevCard(dev))
+        if a.feedback is not None:
+            from ..feedback import FeedbackCard
+
+            c.add_widget(FeedbackCard(a.feedback))
 
         card = Card()
         card.add_widget(section(tr("À propos"), "info"))

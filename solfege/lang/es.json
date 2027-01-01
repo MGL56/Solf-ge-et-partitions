@@ -179,6 +179,7 @@
 "Besoin d'aide ?": "¿Necesitas ayuda?",
 "Bienvenue !": "¡Te damos la bienvenida!",
 "Blanche": "Blanca",
+"Bouton de remarque": "Botón de notas",
 "Branche : {name}": "Rama: {name}",
 "Branche introuvable sur GitHub (supprimée ?).": "Rama no encontrada en GitHub (¿eliminada?).",
 "Branche à tester": "Rama que probar",
@@ -212,6 +213,7 @@
 "C'était un {expected}, pas un {given}": "Era {expected}, no {given}",
 "C'était une {interval}, pas une {given}": "Era una {interval}, no una {given}",
 "C, c'est la mesure à quatre temps.": "C es el compás de cuatro tiempos.",
+"Capture l'écran, à envoyer à Claude": "Captura la pantalla, para enviar a Claude",
 "Catalogue": "Catálogo",
 "Ce PDF a {count} pages : {max} au plus par partition.": "Este PDF tiene {count} páginas: {max} como máximo por partitura.",
 "Ce PDF ne s'ouvre pas : il est abîmé ou protégé.": "Este PDF no se abre: está dañado o protegido.",
@@ -228,6 +230,7 @@
 "Ce n'est pas un {note}": "No es {note}",
 "Ce n'est pas une {interval}": "No es una {interval}",
 "Ce que je faisais, et ce qui s'est passé :": "Qué estaba haciendo y qué ha pasado:",
+"Ce qui ne va pas, ou ce que vous voudriez": "Qué falla, o qué le gustaría",
 "Ce signe au-dessus d'une note demande de…": "Este signo encima de una nota pide…",
 "Ce téléphone ne gère pas le MIDI.": "Este teléfono no admite MIDI.",
 "Ceci est un {written}, pas un {target}": "Esto es {written}, no {target}",
@@ -409,6 +412,7 @@
 "Déjà à jour ({name}, {sha}).": "Ya está al día ({name}, {sha}).",
 "Désactivez pour vous entraîner sans aide": "Desactívalo para practicar sin ayuda",
 "Effacer": "Borrar",
+"Effacer les remarques": "Borrar las notas",
 "Effacer les statistiques ?": "¿Borrar las estadísticas?",
 "Effacer toutes les statistiques": "Borrar todas las estadísticas",
 "Elle remplacera toutes les données actuelles de l'appli, qui va redémarrer.": "Reemplazará todos los datos actuales de la app, que se reiniciará.",
@@ -508,6 +512,7 @@
 "Gamme du jour": "Escala del día",
 "Gammes": "Escalas",
 "Gammes et arpèges": "Escalas y arpegios",
+"Garder et continuer": "Guardar y continuar",
 "Gauche": "Izquierda",
 "Gens et pays étrangers, op. 15 n° 1": "De países y gentes extrañas, op. 15 n.º 1",
 "GitHub injoignable ({reason}).": "No se puede acceder a GitHub ({reason}).",
@@ -594,6 +599,7 @@
 "L'avancement sera effacé. La partition reste dans la bibliothèque.": "El avance se borrará. La partitura sigue en la biblioteca.",
 "L'engrenage règle ces quatre exercices d'un coup : accords, armure, notes d'une partition, notes par page…": "El engranaje ajusta estos cuatro ejercicios a la vez: acordes, armadura, notas de una partitura, notas por página…",
 "L'engrenage règle l'écoute de votre piano (au micro, par câble ou sans écoute) et la lecture des photos.": "El engranaje ajusta la escucha de tu piano (por micrófono, por cable o sin escucha) y la lectura de las fotos.",
+"L'envoi n'a pas pu s'ouvrir.": "No se pudo abrir el envío.",
 "L'exercice est en pause.": "El ejercicio está en pausa.",
 "L'impression n'a pas pu démarrer sur cet appareil ({exc}).": "La impresión no ha podido empezar en este dispositivo ({exc}).",
 "L'index": "El índice",
@@ -1128,6 +1134,8 @@
 "Relever la pédale": "Soltar el pedal",
 "Reliez le piano au téléphone par un câble USB. Les notes sont reconnues exactement, accords compris.": "Conecta el piano al teléfono con un cable USB. Las notas se reconocen con exactitud, acordes incluidos.",
 "Relire la leçon": "Volver a leer la lección",
+"Remarque n° {n}": "Nota n.º {n}",
+"Remarques": "Notas",
 "Remplacer et redémarrer": "Reemplazar y reiniciar",
 "Remplacer vos données ?": "¿Reemplazar tus datos?",
 "Renommer": "Cambiar nombre",
@@ -1302,6 +1310,7 @@
 "Tout": "Todo",
 "Tout en bas": "Abajo del todo",
 "Tout en haut": "Arriba del todo",
+"Tout envoyer à Claude": "Enviar todo a Claude",
 "Tout le morceau": "Toda la pieza",
 "Tout le parcours": "Todo el recorrido",
 "Tout se joue sur la 3e note : plus basse d'un demi-ton en mineur.": "Todo depende de la 3.ª nota: un semitono más baja en menor.",
@@ -1794,6 +1803,14 @@
 "{n} pasajes de {total}"
 ],
 "{n} photos au plus par partition": "{n} fotos como máximo por partitura",
+"{n} remarque déjà gardée": [
+"{n} nota ya guardada",
+"{n} notas ya guardadas"
+],
+"{n} remarque gardée": [
+"{n} nota guardada",
+"{n} notas guardadas"
+],
 "{n} réponse": [
 "{n} respuesta",
 "{n} respuestas"
