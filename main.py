@@ -239,6 +239,7 @@ class PianoNotesApp(App):
         threading.Thread(target=self._fill_levels, daemon=True).start()
         display.match_system_icons(theme.DARK)
         keyboard.prepare()
+        keyboard.stay_open(Window)
         # Les marges ne sont connues qu'une fois la fenêtre Android affichée.
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
