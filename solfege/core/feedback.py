@@ -1,4 +1,6 @@
-"""Message en préparation pour Claude : un texte et plusieurs captures, gardés sur le téléphone."""
+"""Message en préparation pour Claude : un texte et plusieurs captures, gardés sur le téléphone.
+
+La réserve de captures est aussi un ``Draft``, sans texte ni envoi."""
 from __future__ import annotations
 
 import json
@@ -65,6 +67,15 @@ class Draft:
         path = self.path(self.images.pop(index))
         if os.path.exists(path):
             os.remove(path)
+        self.save()
+
+    def move(self, index: int, other: "Draft"):
+        """Passe une capture à ``other`` : de la réserve à un message, ou l'inverse."""
+        item, image = self.images[index], other.new_image()
+        os.replace(self.path(item), image)
+        del self.images[index]
+        other.images.append({**item, "image": os.path.basename(image)})
+        other.save()
         self.save()
 
     def clear(self, shared: Optional[list[str]] = None):

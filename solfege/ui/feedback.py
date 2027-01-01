@@ -1,5 +1,5 @@
-"""Bouton pour écrire à Claude, par-dessus tous les écrans : il capture l'écran et ouvre les discussions
-(``talks.py``), où la capture attend d'être envoyée. Réservé au mode test."""
+"""Bouton pour écrire à Claude, par-dessus tous les écrans : un appui ouvre les discussions (``talks.py``),
+un appui long ajoute l'écran à la réserve de captures (``captures.py``). Réservé au mode test."""
 import os
 import threading
 import time
@@ -18,22 +18,25 @@ from ..core.i18n import tr
 from ..core.talks import Talks, chosen_mark
 from ..platform import dev_mode, github_key, share
 from . import theme
+from .captures import CapturesView, Notice, draw_badge
 from .screens.base import section
 from .talks import NEW, TalksView
 from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, secondary
 
 SETTING = "feedback_button"
 PLACE = "feedback_place"  # [part de la largeur, part de la hauteur]
+HOLD = 0.5  # secondes d'appui pour capturer
 SLOW_SYNC = 30  # secondes entre deux lectures, quand une réponse est attendue
 
 
 class FeedbackButton(Widget):
-    """Pastille que l'on touche, ou que l'on fait glisser pour la ranger ailleurs."""
+    """Pastille : un appui ouvre les discussions, un appui long capture, la faire glisser la range ailleurs."""
 
     def __init__(self, tool, **kw):
         super().__init__(size_hint=(None, None), size=(dp(46), dp(46)), **kw)
         self.tool = tool
-        self._moved = False
+        self._moved = self._held = False
+        self._hold = Clock.create_trigger(self._long_press, HOLD)
         self.bind(pos=self.draw)
         Window.bind(size=self.place)
         self.place()
@@ -50,30 +53,29 @@ class FeedbackButton(Widget):
         with self.canvas:
             Color(*theme.OCHRE[:3], 0.9)
             Ellipse(pos=self.pos, size=self.size)
-            draw_mode_icon("idea", self.center_x, self.center_y, dp(26), theme.ON_ACCENT)
+            # Pas ``center`` : il n'est pas encore à jour quand ``pos`` change.
+            draw_mode_icon("idea", self.x + self.width / 2, self.y + self.height / 2, dp(26), theme.ON_ACCENT)
             if count:
-                text = CoreLabel(text=str(count), font_size=dp(12), bold=True)
-                text.refresh()
-                side = dp(20)
-                x, y = self.x - dp(4), self.top - side + dp(4)
-                Color(*theme.BAD)
-                Ellipse(pos=(x, y), size=(side, side))
-                Color(*theme.ON_ACCENT)
-                w, h = text.texture.size
-                Rectangle(texture=text.texture, pos=(x + (side - w) / 2, y + (side - h) / 2), size=(w, h))
+                draw_badge(count, self.x - dp(4), self.top - dp(16), theme.BAD)
 
     def on_touch_down(self, touch):
         if not self.collide_point(*touch.pos):
             return False
         touch.grab(self)
-        self._moved = False
+        self._moved = self._held = False
+        self._hold()
         return True
+
+    def _long_press(self, _dt):
+        self._held = True
+        self.tool.capture()
 
     def on_touch_move(self, touch):
         if touch.grab_current is not self:
             return False
-        if abs(touch.x - touch.ox) + abs(touch.y - touch.oy) > dp(12):
+        if not self._held and abs(touch.x - touch.ox) + abs(touch.y - touch.oy) > dp(12):
             self._moved = True
+            self._hold.cancel()
         if self._moved:
             self.center = (min(max(touch.x, self.width / 2), Window.width - self.width / 2),
                            min(max(touch.y, self.height / 2), Window.height - self.height / 2))
@@ -83,12 +85,18 @@ class FeedbackButton(Widget):
         if touch.grab_current is not self:
             return False
         touch.ungrab(self)
+        self._hold.cancel()
         if self._moved:
             app().settings_set(PLACE, [self.x / (Window.width - self.width),
                                        self.y / (Window.height - self.height)])
-        else:
-            self.tool.capture()
+        elif not self._held:
+            self.tool.tap()
         return True
+
+    def stop(self):
+        self._hold.cancel()
+        Window.unbind(size=self.place)
+        Window.remove_widget(self)
 
 
 class FeedbackTool:
@@ -97,8 +105,8 @@ class FeedbackTool:
         self.talks = Talks(os.path.join(app().data_dir, "discussions"))
         self.button = None
         self.view = None  # discussions affichées
-        self.target = None  # discussion (ou NEW) qui attend la prochaine capture
-        self.fresh = False  # dernière capture du nouveau message : peut-être prise juste pour venir lire
+        self.store = Draft(os.path.join(app().data_dir, "captures"))  # réserve, à joindre aux messages
+        self.picker = None  # réserve affichée
         self.sending = False
         self.outgoing = None  # message en cours d'envoi : (discussion ou NEW, titre, message, captures)
         self._watch = None
@@ -112,18 +120,13 @@ class FeedbackTool:
             self._watch.cancel()
             self._watch = None
         if app().settings_get(SETTING, False):
-            self._show()
-            self._watch = Clock.schedule_interval(self._tick, 0.5)
-
-    def _show(self):
-        if self.button is None and app().settings_get(SETTING, False):
             self.button = FeedbackButton(self)
             Window.add_widget(self.button)
+            self._watch = Clock.schedule_interval(self._tick, 0.5)
 
     def _hide(self):
         if self.button is not None:
-            Window.unbind(size=self.button.place)
-            Window.remove_widget(self.button)
+            self.button.stop()
             self.button = None
 
     def _tick(self, _dt):
@@ -144,49 +147,62 @@ class FeedbackTool:
         return Draft(os.path.join(app().data_dir, "reponses", str(number)), number)
 
     def capture(self):
-        if self.sending:
-            return
-        share.forget(self.draft.shared)
-        self.draft.shared = []
-        self._hide()
-        Clock.schedule_once(self._shoot, 0)
-
-    def _shoot(self, _dt):
-        """La capture va au message de la page ouverte, sinon au nouveau message, sous la liste."""
-        target, view, a = self.target, self.view, app()
-        reply = view.reply if view is not None else None
+        """Ajoute l'écran à la réserve, sans la pastille ni le message de la capture d'avant."""
+        view, a = self.view, app()
         screen = a.sm.current
-        if reply is not None:
-            draft, screen = reply.draft, "discussion" if view.number else "liste des discussions"
-        else:
-            draft = self.reply_draft(target) if target else self.draft
-        image = draft.new_image()
+        if view is not None:
+            screen = "liste des discussions" if view.number is None else "discussion"
+        Notice.clear()
+        Window.remove_widget(self.button)
         try:
+            image = self.store.new_image()
             take_picture(image)
+            self.store.add(image, screen, a._version())
         except OSError as exc:
             Logger.warning(f"Remarque : capture impossible ({exc})")
+            Notice.show(tr("La capture n'a pas pu être enregistrée."))
             return
         finally:
-            self._show()
-        draft.add(image, screen, a._version())
-        if reply is not None:
-            self.fresh = False
-            reply.show_pictures()
-        else:
-            self.fresh = target is None
-            self.open_talks(target or None)
+            Window.add_widget(self.button)
+        Notice.show(tr("Capture gardée ({count})", count=len(self.store.images)), flash=True)
+        self.store_changed()
+        if self.picker is not None:
+            self.picker.refresh()
 
-    def settle(self, text):
-        """Le nouveau message est quitté : sans texte, la capture faite en venant n'est pas gardée."""
-        if self.fresh and not text.strip():
-            self.draft.remove(len(self.draft.images) - 1)
-        self.fresh = False
+    def store_changed(self):
+        """Le nombre de captures en réserve est affiché sur l'appareil photo du message."""
+        if self.view is not None and self.view.reply is not None:
+            self.view.reply.show_count()
+
+    def pick(self, bar):
+        """Ouvre la réserve pour joindre des captures au message de ``bar``."""
+        if self.picker is not None or self.sending:
+            return
+
+        def join(indexes):
+            for moved, index in enumerate(indexes):  # chaque départ décale les suivantes
+                self.store.move(index - moved, bar.draft)
+            bar.show_pictures()
+
+        def closed(*_):
+            self.picker = None
+
+        self.picker = CapturesView(self.store, join, self.store_changed)
+        self.picker.bind(on_dismiss=closed)
+        self.picker.open()
 
     # --------------------------------------------------------- discussions
+    def tap(self):
+        if self.view is None:
+            self.open_talks()
+        else:
+            Notice.show(tr("Restez appuyé pour capturer l'écran"))
+
     def open_talks(self, number=None):
         if self.view is not None:
             return
-        self.target = None
+        share.forget(self.draft.shared)
+        self.draft.shared = []
         self.view = TalksView(self, number)
 
         def closed(*_):
@@ -379,7 +395,8 @@ class FeedbackCard(Card):
         super().__init__(**kw)
         self.tool = tool
         self.add_widget(section(tr("Discuter avec Claude"), "idea"))
-        row = SwitchRow(tr("Bouton pour écrire à Claude"), tr("Sur tous les écrans, avec une capture"),
+        row = SwitchRow(tr("Bouton pour écrire à Claude"),
+                        tr("Un appui ouvre les discussions, un appui long capture l'écran"),
                         icon="idea", active=bool(app().settings_get(SETTING, False)))
         row.bind(active=self._switch)
         self.add_widget(row)

@@ -21,6 +21,7 @@ from ..core.i18n import Table, tr
 from ..core.talks import DONE, REPLIED, SENT, WORKING
 from ..platform import dev_mode, keyboard
 from . import theme
+from .captures import draw_badge
 from .screens.base import label
 from .text_field import TextField
 from .widgets import AppButton, Card, app, primary, secondary
@@ -219,7 +220,7 @@ def bubble(message, paths, chosen=None, on_choose=None):
 class ReplyBar(BoxLayout):
     """Message en préparation : captures jointes, appareil photo, texte, envoi."""
 
-    def __init__(self, tool, number, on_camera, on_send, **kw):
+    def __init__(self, tool, number, on_send, **kw):
         super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(8), **kw)
         self.bind(minimum_height=self.setter("height"))
         self.tool = tool
@@ -227,7 +228,8 @@ class ReplyBar(BoxLayout):
         self.strip = PictureStrip(height=dp(84), on_remove=self._remove)
         row = BoxLayout(size_hint_y=None, spacing=dp(8))
         row.bind(minimum_height=row.setter("height"))
-        camera = secondary("", on_camera, icon="photo")
+        camera = self.camera = secondary("", lambda: tool.pick(self), icon="photo")
+        camera.bind(pos=self.show_count, size=self.show_count)
         self.send = primary("", on_send, icon="send")
         for button in (camera, self.send):
             button.size_hint = None, None
@@ -254,9 +256,19 @@ class ReplyBar(BoxLayout):
         elif not paths and self.strip.parent is not None:
             self.remove_widget(self.strip)
 
+        self.show_count()
+
+    def show_count(self, *_):
+        """Nombre de captures en réserve, sur l'appareil photo."""
+        self.canvas.after.clear()
+        count = len(self.tool.store.images)
+        if count:
+            with self.canvas.after:
+                draw_badge(count, self.camera.right - dp(16), self.camera.top - dp(16), theme.ACCENT)
+
     def _remove(self, index):
-        self.draft.remove(index)
-        self.tool.fresh = False
+        """La capture retirée retourne dans la réserve."""
+        self.draft.move(index, self.tool.store)
         self.show_pictures()
 
     def keep(self):
@@ -334,8 +346,6 @@ class TalksView(ModalView):
 
     def keep_reply(self):
         if self.reply is not None and not self._pending:
-            if self.number is None:
-                self.tool.settle(self.reply.field.text)
             self.reply.keep()
 
     def _show_update(self, *_):
@@ -382,7 +392,7 @@ class TalksView(ModalView):
         self.footer.clear_widgets()
         self.reply = self.link_button = None
         if number != NEW:
-            self.reply = ReplyBar(self.tool, number, self._take_picture, self._send)
+            self.reply = ReplyBar(self.tool, number, self._send)
             self.footer.add_widget(self.reply)
             if self._pending:
                 self.reply.lock()
@@ -436,16 +446,8 @@ class TalksView(ModalView):
         elif not text and self.note.parent is not None:
             self.root_box.remove_widget(self.note)
 
-    def _take_picture(self):
-        """Laisse choisir l'écran : toucher la pastille le capture et ramène ici."""
-        number = self.number
-        self.tool.fresh = False  # une autre capture est voulue : la première l'était aussi
-        self.dismiss()
-        self.tool.target = number or NEW
-
     def _send(self):
         bar = self.reply
-        self.tool.fresh = False
         bar.keep()
         if bar.draft.empty or self.tool.sending:
             return
