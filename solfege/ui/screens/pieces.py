@@ -202,9 +202,9 @@ class PassageGrid(BoxLayout):
     def __init__(self, tracks, target, score, on_choose, **kw):
         super().__init__(orientation="vertical", size_hint_y=None, **kw)
         self.bind(minimum_height=self.setter("height"))
-        self.cells, self.lines = {}, {}  # case et ligne de chaque choix
-        self.choice = self.panel = None
-        whole = self.lines[WHOLE] = self._cell(WHOLE, on_choose, size_hint_y=None, height=dp(52))
+        self.cells = {}  # case de chaque choix
+        self.choice = None
+        whole = self._cell(WHOLE, on_choose, size_hint_y=None, height=dp(52))
         whole.add_widget(PlainIcon("score", pos_hint={"center_y": 0.5}))
         whole.add_widget(LevelBar(value=progress(tracks, target), pos_hint={"center_y": 0.5}))
         self.add_widget(whole)
@@ -235,7 +235,6 @@ class PassageGrid(BoxLayout):
                     line.add_widget(Widget())
                     continue
                 cell = self._cell((t["id"], hand), on_choose)
-                self.lines[t["id"], hand] = line
                 cell.add_widget(LevelBar(value=progress([t], target), pos_hint={"center_y": 0.5},
                                          color=theme.named(HAND_COLORS[hand])))
                 line.add_widget(cell)
@@ -245,12 +244,8 @@ class PassageGrid(BoxLayout):
         self.cells[key] = PassageCell(lambda: on_choose(key), **kw)
         return self.cells[key]
 
-    def show(self, choice, panel):
-        """Marque la case choisie et place ``panel`` juste sous sa ligne."""
-        if self.panel:
-            self.remove_widget(self.panel)
-        self.choice, self.panel = choice, panel
-        self.add_widget(panel, index=self.children.index(self.lines[choice]))
+    def show(self, choice):
+        self.choice = choice
         for key, cell in self.cells.items():
             cell.chosen = key == choice
 
@@ -875,7 +870,7 @@ class PassageScreen(PracticeScreen):
         card.add_widget(label(tr("Tempo atteint : {bpm} bpm (visé : {target})", bpm=bpm, target=self.target), size="13sp",
                               color=theme.MUTED, halign="center"))
         card.add_widget(primary(tr("Enregistrer"), save, icon="save"))
-        card.add_widget(secondary(tr("Continuer à travailler"), view.dismiss, icon="play"))
+        card.add_widget(secondary(tr("Continuer à jouer"), view.dismiss, icon="play"))
         view.open()
 
 

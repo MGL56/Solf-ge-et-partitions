@@ -171,7 +171,7 @@ class PracticeScreen(Screen):
         self.stop_run()
         if self.elapsed < MIN_SAVED:
             return False
-        confirm(tr("Quitter ?"), tr("Vous avez travaillé {duration}.", duration=fmt_duration(self.elapsed)), [
+        confirm(tr("Quitter ?"), tr("Vous avez joué {duration}.", duration=fmt_duration(self.elapsed)), [
             (tr("Noter ma séance"), self.ask_finish, True, "save"),
             (tr("Quitter sans enregistrer"), lambda: app().leave_practice(), False, "leave"),
             (tr("Continuer"), None, False, "play")])

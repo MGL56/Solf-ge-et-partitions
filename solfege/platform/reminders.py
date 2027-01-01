@@ -73,7 +73,7 @@ def apply_piece_plan(plan: PracticePlan) -> bool:
     """Programme (ou annule) les rappels des morceaux. Un APK d'avant ce planning ne connaît
     qu'un rappel : l'erreur est notée et celui du solfège continue."""
     return _apply(plan, plan.enabled and bool(plan.since), (
-        tr("C'est l'heure de travailler votre morceau"),
+        tr("C'est l'heure de jouer votre morceau"),
         tr("Objectif du jour : {n} min au piano.", n=plan.goal_minutes),
         tr("Votre morceau vous attend"),
         tr("Il reste à faire vos {n} min au piano. On s'y met ?", n=plan.goal_minutes),

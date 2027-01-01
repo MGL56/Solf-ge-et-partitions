@@ -193,7 +193,7 @@ class ExerciseOptionsScreen(ScrollScreen):
                 card.add_widget(btn)
         drill = self._drill(cfg.score_id)
         if not cfg.score_id:
-            card.add_widget(label(tr("Choisissez le morceau à travailler."), size="13sp", color=theme.MUTED))
+            card.add_widget(label(tr("Choisissez le morceau."), size="13sp", color=theme.MUTED))
             return
         if drill is None:
             card.add_widget(label(tr("Pas assez de notes en clé de sol ou de fa dans cette partition."),

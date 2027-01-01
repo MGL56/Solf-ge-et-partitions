@@ -1427,7 +1427,8 @@ def _scroll_offset(scroll):
     return (1 - scroll.scroll_y) * _hidden_height(scroll)
 
 
-def _scroll_to(scroll, offset):
+def scroll_page(scroll, offset):
+    """Défile pour cacher ``offset`` de la page en haut, sans que l'élan en cours ne l'annule."""
     hidden = _hidden_height(scroll)
     effect = scroll.effect_y
     effect.velocity = 0  # sinon la page continue seule sur sa lancée
@@ -1441,7 +1442,7 @@ def keep_place(scroll, anchor, change, then=None):
     place = content.top - anchor.top - _scroll_offset(scroll)
 
     def hold(*_):
-        _scroll_to(scroll, content.top - anchor.top - place)
+        scroll_page(scroll, content.top - anchor.top - place)
 
     def end(*_):
         content.unbind(height=hold)
@@ -1539,7 +1540,7 @@ class FoldPanel(Card):
 
     def on__offset(self, _w, offset):
         if self._anim:
-            _scroll_to(self.scroll, offset)
+            scroll_page(self.scroll, offset)
 
     def _glide(self, offset, then=None):
         def done(*_):

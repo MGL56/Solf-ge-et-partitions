@@ -10,7 +10,7 @@ from datetime import date
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.window import Window
-from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -33,7 +33,7 @@ from ..pages_dialog import PagesDialog
 from ..server_dialog import open_server_settings
 from ..widgets import (
     NAME_HINT, BusyBar, GearButton, LevelBar, ModeIcon, NameField, app,
-    ask_text, confirm, primary, secondary,
+    ask_text, confirm, primary, scroll_page, secondary,
 )
 from .base import ScrollScreen, label
 from .catalogue import LevelMark
@@ -142,7 +142,8 @@ class FooterTile(TapCard):
 
 
 class ChoicePanel(BoxLayout):
-    """Sous la ligne choisie d'un morceau déplié : ce qui est choisi, et ce que l'on peut en faire.
+    """En haut d'un morceau déplié : ce qui est choisi, et ce que l'on peut en faire. Sa hauteur ne
+    change pas d'un choix à l'autre.
     ``action`` : ``(texte, icône, fonction)`` du bouton principal."""
 
     def __init__(self, name, info, advised, listen, action, **kw):
@@ -170,6 +171,33 @@ class ChoicePanel(BoxLayout):
         with self.canvas.before:
             Color(*theme.ACCENT_SOFT)
             RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(12)])
+
+
+class PinnedPanel(BoxLayout):
+    """Copie du panneau d'un long morceau, posée en haut de la liste quand l'original a défilé."""
+
+    def __init__(self, **kw):
+        super().__init__(orientation="vertical", size_hint=(None, None), spacing=dp(4),
+                         padding=(dp(32), dp(4), dp(32), dp(8)), **kw)
+        self.bind(minimum_height=self.setter("height"), pos=self._draw, size=self._draw)
+
+    def fill(self, title, panel):
+        self.clear_widgets()
+        self.add_widget(label(title, size="16sp", bold=True, height=dp(24), shorten=True,
+                              shorten_from="right"))
+        self.add_widget(panel)
+
+    def on_touch_down(self, touch):  # rien ne passe à la liste, dessous
+        return super().on_touch_down(touch) or self.collide_point(*touch.pos)
+
+    def _draw(self, *_):
+        x, w = self.x + dp(16), self.width - dp(32)
+        self.canvas.before.clear()
+        with self.canvas.before:
+            Color(*theme.CARD)
+            Rectangle(pos=(x, self.y), size=(w, self.height))
+            Color(*theme.BORDER)
+            Line(points=(x, self.y, x + w, self.y), width=dp(0.5))
 
 
 class LibraryScreen(ScrollScreen):
@@ -202,14 +230,19 @@ class LibraryScreen(ScrollScreen):
         self._opened = None  # morceau déplié
         self._choice = None  # case choisie dans ce morceau ; None : l'étape conseillée
         self._grid = None  # sa grille de passages
+        self._slot = None  # place du panneau, en haut de sa carte
         self._show_panel = None  # montre ce que l'on peut faire de la case choisie
+        self._pinned = PinnedPanel()
+        self._pin_soon = Clock.create_trigger(self._pin, 0)
+        self.scroll.bind(scroll_y=lambda *_: self._pin(), pos=self._pin_soon, size=self._pin_soon)
+        self.content.bind(height=self._pin_soon)
 
     def open(self, score_id):
         """Déplie ce morceau à l'arrivée sur l'écran."""
         self._opened, self._choice = score_id, None
         if app().sm.current == self.name:
             self.refresh()
-        Clock.schedule_once(lambda *_: self._place(score_id), 0)
+        self._place_soon(score_id)
 
     def on_pre_enter(self, *_):
         self.refresh()
@@ -225,7 +258,7 @@ class LibraryScreen(ScrollScreen):
         c = self.content
         c.clear_widgets()
         self._cards = {}
-        self._grid = self._show_panel = None
+        self._grid = self._slot = self._show_panel = None
         self._tour = {"import": self.add_button, "catalogue": self.catalogue_link,
                       "settings": self.gear}
         today = date.today()
@@ -256,6 +289,7 @@ class LibraryScreen(ScrollScreen):
             self._opened = None
         if self._show_panel:
             self._show_panel()
+        self._pin_soon()
 
     def _add_card(self, step, card):
         self._cards[card.line.row["id"]] = card
@@ -288,18 +322,28 @@ class LibraryScreen(ScrollScreen):
                          measures, state=state)
         if opened:
             score = app().load_score(score_id)
-            self._grid = PassageGrid(tracks, target, score, self._choose)
-            card.add_widget(self._grid)
+            self._add_detail(card, PassageGrid(tracks, target, score, self._choose))
             self._show_panel = lambda: self._passage_panel(score_id, tracks, score, measures, today)
         return card
 
+    def _add_detail(self, card, grid):
+        """Contenu d'une carte dépliée : le panneau, à une place fixe, puis les passages."""
+        self._grid = grid
+        self._slot = BoxLayout(size_hint_y=None)
+        self._slot.bind(minimum_height=self._slot.setter("height"))
+        card.add_widget(self._slot)
+        card.add_widget(grid)
+
     def _choose(self, choice):
-        line = self._grid.lines[choice]
-        top = self._top_of(line)
         self._choice = choice
         self._show_panel()
-        # La ligne touchée reste sous le doigt, même si le panneau était au-dessus d'elle.
-        Clock.schedule_once(lambda *_: self._show_choice(top), 0)
+
+    def _show(self, choice, *panel):
+        """Marque la case choisie et remplit le panneau (et sa copie épinglée)."""
+        self._grid.show(choice)
+        self._slot.clear_widgets()
+        self._slot.add_widget(ChoicePanel(*panel))
+        self._pinned.fill(self._cards[self._opened].line.row["title"], ChoicePanel(*panel))
 
     def _passage_panel(self, score_id, tracks, score, measures, today):
         a = app()
@@ -312,9 +356,9 @@ class LibraryScreen(ScrollScreen):
                                  if (draft_id(t["first"]), t["hand"]) == self._choice), None)
         choice = self._choice or advised or WHOLE
         if choice == WHOLE:
-            self._grid.show(choice, ChoicePanel(
-                tr("Tout le morceau"), measures, False, lambda: a.open_score(score_id),
-                (tr("Jouer"), "piano", lambda: play_piece(score_id))))
+            self._show(choice, tr("Tout le morceau"), measures, False,
+                       lambda: a.open_score(score_id),
+                       (tr("Jouer"), "piano", lambda: play_piece(score_id)))
             return
         t = next(t for t in tracks if (t["id"], t["hand"]) == choice)
         info = STATUS_TITLES[t["status"]] + (f" · {t['bpm']} bpm" if t["bpm"] else "")
@@ -324,9 +368,9 @@ class LibraryScreen(ScrollScreen):
             info = due if choice == advised else f"{info} · {due}"
         name = passage_title(t, score) + " \u00b7 " + lower_first(HAND_TITLES[t["hand"]])
         draft = t if t["id"] < 0 else None
-        self._grid.show(choice, ChoicePanel(
-            name, info, choice == advised, lambda: a.open_passage(*choice, listen=True, draft=draft),
-            (tr("Travailler"), "play", lambda: a.open_passage(*choice, draft=draft))))
+        self._show(choice, name, info, choice == advised,
+                   lambda: a.open_passage(*choice, listen=True, draft=draft),
+                   (tr("Jouer"), "piano", lambda: a.open_passage(*choice, draft=draft)))
 
     def _menu(self, row, learning):
         """Ce qui concerne le morceau entier et sert moins souvent."""
@@ -375,8 +419,7 @@ class LibraryScreen(ScrollScreen):
                 # Mêmes cases que pour un morceau commencé, toutes vides.
                 score = app().load_score(score_id)
                 tracks = draft_tracks(score_id, score) if score else []
-                self._grid = PassageGrid(tracks, 0, score, self._choose)
-                card.add_widget(self._grid)
+                self._add_detail(card, PassageGrid(tracks, 0, score, self._choose))
                 self._show_panel = lambda: self._passage_panel(score_id, tracks, score, length,
                                                                date.today())
             return card
@@ -405,20 +448,31 @@ class LibraryScreen(ScrollScreen):
         self._opened = None if self._opened == score_id else score_id
         self._choice = None
         self.refresh()
-        Clock.schedule_once(lambda *_: self._place(score_id, top), 0)
+        self._place_soon(score_id, top)
+
+    def _place_soon(self, score_id, top=0, seen=None, tries=60):
+        """Place la carte à l'image suivante, puis encore tant que l'écran n'a pas fini de prendre
+        sa taille (première arrivée sur l'écran)."""
+        def step(*_):
+            self._place(score_id, top)
+            state = (*self.scroll.size, self.content.height)
+            unsized = self.manager is not None and self.size != self.manager.size
+            if (state != seen or unsized) and tries:
+                self._place_soon(score_id, top, state, tries - 1)
+
+        Clock.schedule_once(step, 0)
 
     def _place(self, score_id, top=0):
         """Défile pour garder le haut de la carte à ``top``, ou plus haut s'il faut la montrer."""
         scroll, c = self.scroll, self.content
         card = self._cards.get(score_id)
-        hidden = c.height - scroll.height
-        if card is None or hidden <= 0:
-            scroll.scroll_y = 1
+        if card is None:
+            scroll_page(scroll, 0)
             return
         bottom, ceiling = scroll.to_window(0, scroll.y)[1], scroll.to_window(0, scroll.top)[1]
         wanted = min(ceiling - dp(4), max(top, bottom + card.height + dp(8)))
         above = c.top - card.top  # du haut de la liste au haut de la carte
-        scroll.scroll_y = 1 - max(0, min(hidden, above - (ceiling - wanted))) / hidden
+        scroll_page(scroll, above - (ceiling - wanted))
         if self._opened == score_id and self._grid:
             self._show_choice()
 
@@ -427,16 +481,27 @@ class LibraryScreen(ScrollScreen):
         scroll, c = self.scroll, self.content
         return c.top - widget.top - (1 - scroll.scroll_y) * max(0, c.height - scroll.height)
 
-    def _show_choice(self, top=None):
-        """Défile pour remettre la ligne choisie à ``top`` et voir ses boutons en entier."""
-        grid, scroll = self._grid, self.scroll
-        hidden = self.content.height - scroll.height
-        if grid is None or grid.panel is None or hidden <= 0:
-            return
-        move = 0 if top is None else self._top_of(grid.lines[grid.choice]) - top
-        bottom = self._top_of(grid.panel) + grid.panel.height + dp(8)
-        move = max(move, bottom - scroll.height)
-        scroll.scroll_y = max(0, min(1, scroll.scroll_y - move / hidden))
+    def _show_choice(self):
+        """Défile, s'il le faut, pour voir la case choisie sous le panneau."""
+        scroll, cell = self.scroll, self._grid.cells[self._grid.choice]
+        top = self._top_of(cell)
+        if top + cell.height + dp(12) > scroll.height:
+            scroll_page(scroll, self.content.top - cell.top + cell.height + dp(12) - scroll.height)
+
+    def _pin(self, *_):
+        """Épingle le panneau quand il passe au-dessus de la liste, tant que sa carte est visible."""
+        bar, scroll = self._pinned, self.scroll
+        bar.width, bar.x, bar.top = scroll.width, scroll.x, scroll.top
+        shown = False
+        if self._slot:
+            card = self._cards[self._opened]
+            # Même place que l'original à ce moment-là : il ne saute pas.
+            shown = (self._top_of(self._slot) < bar.height - bar.padding[3] - self._slot.height
+                     and self._top_of(card) + card.height > bar.height)
+        if shown and bar.parent is None:
+            self.add_widget(bar)
+        elif not shown and bar.parent:
+            self.remove_widget(bar)
 
     def _settings(self):
         if edition.play_store():  # pas de serveur à régler
