@@ -42,6 +42,13 @@ def test_clearing_keeps_the_gallery_copies_to_delete(tmp_path):
     assert Draft(draft.folder).shared == ["content://1"]
 
 
+def test_a_reply_stays_in_its_conversation_once_sent(tmp_path):
+    draft = Draft(str(tmp_path / "r"), 7)
+    _add(draft, "home")
+    draft.clear()
+    assert draft.talk == 7
+
+
 def test_the_title_is_the_start_of_the_text(tmp_path):
     draft = Draft(str(tmp_path / "r"))
     _add(draft, "score")

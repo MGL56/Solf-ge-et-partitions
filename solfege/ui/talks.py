@@ -3,6 +3,7 @@ from datetime import datetime
 
 from kivy.clock import Clock
 from kivy.graphics import Color, RoundedRectangle
+from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
@@ -13,10 +14,11 @@ from kivy.uix.scrollview import ScrollView
 
 from ..core.i18n import Table, tr
 from ..core.talks import DONE, REPLIED, SENT, WORKING
-from ..platform import dev_mode
+from ..platform import dev_mode, keyboard
 from . import theme
 from .screens.base import label
-from .widgets import AppButton, Card, app, primary, secondary
+from .text_field import TextField
+from .widgets import AppButton, Card, app, confirm, primary, secondary
 
 STATUS = Table({SENT: "Envoyé", WORKING: "Claude y travaille", REPLIED: "Claude a répondu",
                 DONE: "Terminé"})
@@ -129,10 +131,69 @@ def bubble(message, paths):
         card.add_widget(strip)
     if message["text"]:
         card.add_widget(label(message["text"], size="15sp"))
-    card.add_widget(label(("Claude · " if claude else "") + when(message["time"]), size="12sp",
+    card.add_widget(label(("Claude · " if claude else "") + when(message["time"]) if message["time"] else tr("Envoi…"), size="12sp",
                           color=theme.MUTED))
     line.add_widget(card)
     return line
+
+
+class ReplyBar(BoxLayout):
+    """Réponse écrite sous les messages : captures jointes, appareil photo, texte, envoi."""
+
+    def __init__(self, tool, number, on_camera, on_send, **kw):
+        super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(8), **kw)
+        self.bind(minimum_height=self.setter("height"))
+        self.draft = tool.reply_draft(number)
+        self.strip = PictureStrip(height=dp(84), on_remove=self._remove)
+        row = BoxLayout(size_hint_y=None, spacing=dp(8))
+        row.bind(minimum_height=row.setter("height"))
+        camera = secondary("", on_camera, icon="photo")
+        self.send = primary("", on_send, icon="send")
+        for button in (camera, self.send):
+            button.size_hint = None, None
+            button.size = dp(48), dp(48)
+        self.field = TextField(text=self.draft.text, hint_text=tr("Répondre à Claude"),
+                               hint_text_color=theme.FAINT, size_hint_y=None, height=dp(48),
+                               font_size="16sp", padding=(dp(12), dp(13)), background_normal="",
+                               background_active="", background_disabled_normal="",
+                               background_color=theme.CARD, foreground_color=theme.INK,
+                               disabled_foreground_color=theme.MUTED, cursor_color=theme.ACCENT)
+        # Grandit avec le texte, jusqu'à cinq lignes environ.
+        self.field.bind(minimum_height=lambda w, h: setattr(w, "height", min(max(h, dp(48)), dp(124))))
+        for widget in (camera, self.field, self.send):
+            row.add_widget(widget)
+        self.add_widget(row)
+        self._show_pictures()
+
+    def _show_pictures(self):
+        paths = self.draft.paths()
+        self.strip.show(paths)
+        if paths and self.strip.parent is None:
+            self.add_widget(self.strip, index=1)
+        elif not paths and self.strip.parent is not None:
+            self.remove_widget(self.strip)
+
+    def _remove(self, index):
+        self.draft.remove(index)
+        self._show_pictures()
+
+    def keep(self):
+        """Garde la réponse commencée."""
+        self.draft.text = self.field.text
+        if self.draft.empty:
+            self.draft.clear()
+        else:
+            self.draft.save()
+
+    def lock(self, locked):
+        """Pendant l'envoi, le message s'affiche au-dessus et le champ se vide."""
+        self.field.focus = False
+        self.field.disabled = self.send.disabled = locked
+        self.field.text = "" if locked else self.draft.text
+        if locked:
+            self.remove_widget(self.strip)
+        else:
+            self._show_pictures()
 
 
 class TalksView(ModalView):
@@ -143,6 +204,8 @@ class TalksView(ModalView):
         self.number = None  # discussion affichée, sinon la liste
         self.failure = None
         self._shown = None
+        self.reply = None  # réponse en préparation, dans une discussion
+        self._pending = None  # réponse en cours d'envoi : (message, captures)
         root = BoxLayout(orientation="vertical", padding=app().root_box.padding)
         bar = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(4), 0, dp(12), 0), spacing=dp(4))
         back = AppButton(text="‹", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
@@ -168,8 +231,29 @@ class TalksView(ModalView):
         self.root_box = root
         self.add_widget(root)
         self._clock = Clock.schedule_interval(lambda _dt: self.sync(), SYNC)
-        self.bind(on_dismiss=lambda *_: self._clock.cancel())
+        self._keyboard_clock = Clock.schedule_interval(self._clear_keyboard, 0.1)
+        self.bind(on_dismiss=self._closed)
         self.show(number)
+
+    def _closed(self, *_):
+        self._clock.cancel()
+        self._keyboard_clock.cancel()
+        self._keep_reply()
+
+    def _keep_reply(self):
+        if self.reply is not None and self._pending is None:
+            self.reply.keep()
+
+    def _clear_keyboard(self, _dt):
+        """Remonte la page au-dessus du clavier, et montre les derniers messages."""
+        left, top, right, bottom = app().root_box.padding
+        typing = self.reply is not None and self.reply.field.focus
+        hidden = keyboard.covered(Window.height) if typing else 0
+        padding = [left, top, right, max(bottom, hidden)]
+        if padding != list(self.root_box.padding):
+            self.root_box.padding = padding
+            self._show_link(not hidden)
+            Clock.schedule_once(self._to_last, 0.05)
 
     def _handle_keyboard(self, _window, key, *_):
         """Bouton retour d'Android : de la discussion à la liste, puis à l'appli."""
@@ -185,7 +269,15 @@ class TalksView(ModalView):
             self.show(None)
 
     def show(self, number):
+        self._keep_reply()
         self.number, self._shown = number, None
+        self.footer.clear_widgets()
+        self.reply = self.link_button = None
+        if number is None:
+            self.footer.add_widget(primary(tr("Nouveau message"), self._write, icon="write"))
+        else:
+            self.reply = ReplyBar(self.tool, number, self._take_picture, self._send)
+            self.footer.add_widget(self.reply)
         self.refresh()
         self.sync()
 
@@ -208,13 +300,12 @@ class TalksView(ModalView):
         if talk:
             talks.mark_seen(self.number)
         state = (self.failure, [(t["number"], t["updated"], t["title"]) for t in talks.items],
-                 talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]))
+                 talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]), bool(self._pending))
         if repr(state) == self._shown:
             return
         bottom = self._shown is None or self.scroll.scroll_y < 0.05
         self._shown = repr(state)
         self.content.clear_widgets()
-        self.footer.clear_widgets()
         if self.number is None:
             self._show_list(talks)
         else:
@@ -236,12 +327,40 @@ class TalksView(ModalView):
         elif not text and self.note.parent is not None:
             self.root_box.remove_widget(self.note)
 
-    def _write(self, number=None):
+    def _write(self):
         self.dismiss()
-        draft = self.tool.draft
-        if number is None:
-            draft.talk = None
-        self.tool.compose(number)
+        self.tool.compose()
+
+    def _take_picture(self):
+        """Laisse choisir l'écran : toucher la pastille le capture et ramène ici."""
+        number = self.number
+        self.dismiss()
+        self.tool.target = number
+
+    def _send(self):
+        bar, number = self.reply, self.number
+        bar.keep()
+        if bar.draft.empty or self.tool.sending:
+            return
+        self._pending = {"claude": False, "text": bar.draft.text.strip(), "time": ""}, bar.draft.paths()
+        bar.lock(True)
+        self._shown = None
+        self.refresh()
+
+        def done(failure):
+            self._pending = None
+            if bar.parent is not None:
+                bar.lock(False)
+            if failure:
+                confirm(tr("Message non envoyé"), failure, [(tr("Fermer"), None, True)])
+            if self._window is not None:
+                self._shown = None
+                self.refresh()
+                self.sync()
+            else:
+                self.tool.sync(number)
+
+        self.tool.send_reply(bar.draft, done)
 
     def _show_list(self, talks):
         self.title.text = tr("Discussions avec Claude")
@@ -251,7 +370,6 @@ class TalksView(ModalView):
             row.bind(on_release=lambda _w, n=talk["number"]: self.show(n))
             self.content.add_widget(row)
         self.scroll.scroll_y = 1
-        self.footer.add_widget(primary(tr("Nouveau message"), self._write, icon="write"))
 
     def _show_talk(self, talks, talk):
         self.title.text = talk["title"] if talk else tr("Discussions avec Claude")
@@ -260,8 +378,17 @@ class TalksView(ModalView):
             return
         for message in talk["messages"]:
             self.content.add_widget(bubble(message, talks.pictures(self.number, message)))
-        self.footer.add_widget(primary(tr("Répondre"), lambda: self._write(talk["number"]), icon="write"))
-        link = talks.link(talk["number"])
+        if self._pending:
+            self.content.add_widget(bubble(*self._pending))
+        self._show_link(True)
+
+    def _show_link(self, visible):
+        """Bouton vers le fil Claude, caché quand le clavier prend la place."""
+        link = self.tool.talks.link(self.number) if visible and self.number is not None else ""
+        if self.link_button is not None:
+            self.footer.remove_widget(self.link_button)
+            self.link_button = None
         if link:
-            self.footer.add_widget(secondary(tr("Ouvrir dans l'appli Claude"),
-                                             lambda: dev_mode.open_page(link), icon="next"))
+            self.link_button = secondary(tr("Ouvrir dans l'appli Claude"),
+                                         lambda: dev_mode.open_page(link), icon="next")
+            self.footer.add_widget(self.link_button)
