@@ -138,6 +138,7 @@ def _widget_classes():
             setPadding = JavaMethod("(IIII)V")
             setTextSize = JavaMethod("(IF)V")
             setTypeface = JavaMethod("(Landroid/graphics/Typeface;)V")
+            setIncludeFontPadding = JavaMethod("(Z)V")
             setAllCaps = JavaMethod("(Z)V")
             setStateListAnimator = JavaMethod("(Landroid/animation/StateListAnimator;)V")
             setOnClickListener = JavaMethod("(Landroid/view/View$OnClickListener;)V")
@@ -241,6 +242,7 @@ class NativeText:
             button.setBackground(back)
             button.setGravity(_CENTER)
             button.setPadding(0, 0, 0, 0)
+            button.setIncludeFontPadding(False)  # icône bien centrée
             button.setAllCaps(False)
             button.setStateListAnimator(None)  # sans ombre
             button.setOnClickListener(action)

@@ -515,6 +515,7 @@ class ReplyBar(BoxLayout):
         self.add_widget(row)
         self.row = row
         self.native = None  # fenêtre de saisie d'Android, ouverte par-dessus
+        self._last_top = None
         self.on_send = on_send
         self.show_pictures()
 
@@ -616,8 +617,12 @@ class ReplyBar(BoxLayout):
             native.close()
 
     def room(self, bottom):
-        """Place à laisser sous la page pour que la fenêtre d'Android recouvre juste la barre vide."""
+        """Place à laisser sous la page pour que la fenêtre d'Android recouvre juste la barre vide.
+        ``None`` : pas encore connue."""
         top = self.native.top() if self.native is not None else None
+        settled, self._last_top = top == self._last_top, top
+        if not settled:  # elle est encore en train de se placer
+            return None
         return bottom if top is None else max(bottom, int(Window.height - top - self.row.height - dp(12)))
 
     def empty(self):
@@ -653,7 +658,7 @@ class TalksView(ModalView):
         self.update_box.bind(minimum_height=self.update_box.setter("height"))
         root.add_widget(self.update_box)
         self.note = label("", size="13sp", color=theme.MUTED, halign="center")
-        self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
+        self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3), always_overscroll=False)
         self.content = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10),
                                  padding=(dp(16), dp(4), dp(16), dp(16)))
         self.content.bind(minimum_height=self.content.setter("height"))
@@ -711,6 +716,10 @@ class TalksView(ModalView):
             hidden = self.reply.room(bottom)
         else:
             hidden = keyboard.covered(typing, Window.width, Window.height)
+        if self.content.height <= self.scroll.height and self.scroll.scroll_y != 1:
+            self.scroll.scroll_y = 1  # un changement de taille peut pousser un texte court hors de l'écran
+        if hidden is None:
+            return
         padding = [left, top, right, max(bottom, hidden)]
         if max(abs(new - old) for new, old in zip(padding, self.root_box.padding)) > 1:  # arrondis
             self.root_box.padding = padding
