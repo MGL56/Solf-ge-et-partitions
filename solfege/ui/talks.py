@@ -1,13 +1,16 @@
 """Discussions avec Claude, en plein écran par-dessus l'appli : la liste, avec un nouveau message en bas,
 puis les messages de chacune."""
-from datetime import datetime
+import os
+from datetime import datetime, timedelta
 
 from kivy.clock import Clock
-from kivy.graphics import (Color, Rectangle, RoundedRectangle, StencilPop, StencilPush, StencilUnUse,
+from kivy.graphics import (Color, Ellipse, Line, Rectangle, RoundedRectangle, StencilPop, StencilPush, StencilUnUse,
                            StencilUse)
 from kivy.graphics.transformation import Matrix
+from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
 from kivy.metrics import dp
+from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.image import Image
@@ -24,19 +27,52 @@ from . import theme
 from .captures import draw_badge
 from .screens.base import label
 from .text_field import TextField
-from .widgets import AppButton, Card, app, primary, secondary
+from .widgets import (MODE_ICONS, Card, app, draw_mode_icon, primary, secondary)
 
 STATUS = Table({SENT: "Envoyé", WORKING: "Claude y travaille", REPLIED: "Claude a répondu",
                 DONE: "Terminé"})
-STATUS_COLORS = {SENT: ("GREY", "GREY_SOFT"), WORKING: ("BLUE", "BLUE_SOFT"),
-                 REPLIED: ("OCHRE", "OCHRE_SOFT"), DONE: ("GOOD", "GOOD_SOFT")}
+STATUS_LOOK = {SENT: ("send", "GREY", "GREY_SOFT"), WORKING: ("wait", "BLUE", "BLUE_SOFT"),
+               REPLIED: ("idea", "OCHRE", "OCHRE_SOFT"), DONE: ("check", "GOOD", "GOOD_SOFT")}
+SIDE = 42  # dp : boutons ronds et première ligne de la barre de saisie
 SYNC = 10  # secondes entre deux lectures, discussions ouvertes
 
 
+def _local(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone()
+
+
+def hour(stamp: str) -> str:
+    return _local(stamp).strftime("%H:%M")
+
+
+def day(stamp: str) -> str:
+    """Jour d'un message : « Aujourd'hui », « Hier », sinon la date."""
+    date, today = _local(stamp).date(), datetime.now().date()
+    if date == today:
+        return tr("Aujourd'hui")
+    if date == today - timedelta(days=1):
+        return tr("Hier")
+    return date.strftime("%d/%m" if date.year == today.year else "%d/%m/%Y")
+
+
 def when(stamp: str) -> str:
-    """Heure locale d'un message, avec le jour s'il n'est pas d'aujourd'hui."""
-    moment = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone()
-    return moment.strftime("%H:%M" if moment.date() == datetime.now().date() else "%d/%m %H:%M")
+    """Dans la liste : l'heure aujourd'hui, le jour avant."""
+    return hour(stamp) if _local(stamp).date() == datetime.now().date() else day(stamp)
+
+
+def shown_title(talk) -> str:
+    """Titre donné par Claude. Avant lui, c'est le début du premier message, déjà affiché dessous."""
+    first = " ".join(talk["messages"][0]["text"].split()) if talk["messages"] else ""
+    start = " ".join(talk["title"].split()).rstrip("….")
+    return tr("Nouvelle discussion") if start and first.startswith(start) else talk["title"]
+
+
+def round_button(icon, action, fg, bg=(0, 0, 0, 0), side=40):
+    """Icône dans un disque, sans texte."""
+    button = primary("", action, icon=icon, size_hint=(None, None), height=dp(side), width=dp(side),
+                     bg=bg, fg=fg)
+    button.radius = dp(side) / 2
+    return button
 
 
 class Zoom(Widget):
@@ -196,7 +232,7 @@ class PictureGrid(BoxLayout):
 
 
 class Pill(Label):
-    """État d'une discussion. Pas un bouton : toucher l'état ouvre aussi la discussion."""
+    """Petit texte sur une pastille arrondie."""
 
     def __init__(self, text, color, soft, **kw):
         super().__init__(text=text, color=color, font_size="12sp", bold=True, size_hint=(None, None),
@@ -211,28 +247,74 @@ class Pill(Label):
         self._back.pos, self._back.size = self.pos, self.size
 
 
-class TalkRow(ButtonBehavior, Card):
-    def __init__(self, talk, unread, **kw):
-        super().__init__(**kw)
-        row = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
-        title = Label(text=talk["title"], color=theme.INK, bold=True, font_size="15sp", halign="left",
-                      valign="middle", shorten=True, shorten_from="right")
-        title.bind(size=lambda w, s: setattr(w, "text_size", s))
-        row.add_widget(title)
-        time = Label(text=when(talk["updated"]), color=theme.MUTED, font_size="12sp", size_hint_x=None,
-                     width=dp(76), halign="right", valign="middle")
-        time.bind(size=lambda w, s: setattr(w, "text_size", s))
-        row.add_widget(time)
-        self.add_widget(row)
-        color, soft = (getattr(theme, name) for name in STATUS_COLORS[talk["status"]])
-        self.add_widget(Pill(STATUS[talk["status"]] + (" •" if unread else ""), color, soft))
+def one_line(text, size, color, halign="left", **kw):
+    """Texte sur une ligne, coupé à droite s'il est trop long."""
+    line = Label(text=text, font_size=size, color=color, halign=halign, valign="middle", shorten=True,
+                 shorten_from="right", **kw)
+    line.bind(size=lambda w, s: setattr(w, "text_size", s))
+    return line
+
+
+class TalkRow(ButtonBehavior, BoxLayout):
+    """Discussion dans la liste : son état en icône, son titre, puis son dernier message."""
+
+    def __init__(self, talk, unread, last=False, **kw):
+        super().__init__(size_hint_y=None, height=dp(72), padding=(dp(12), dp(12)), spacing=dp(12), **kw)
+        self.icon, color, soft = STATUS_LOOK[talk["status"]]
+        self.color, self.soft = theme.named(color), theme.named(soft)
+        self.last = last
+        self.mark = Widget(size_hint=(None, None), size=(dp(44), dp(44)), pos_hint={"center_y": 0.5})
+        self.add_widget(self.mark)
+        texts = BoxLayout(orientation="vertical", spacing=dp(2))
+        top = BoxLayout(spacing=dp(8))
+        top.add_widget(one_line(shown_title(talk) if talk["status"] != SENT else talk["title"], "16sp",
+                                theme.INK, bold=True))
+        top.add_widget(one_line(when(talk["updated"]), "12sp", theme.ACCENT if unread else theme.MUTED,
+                                halign="right", bold=unread, size_hint_x=None, width=dp(72)))
+        texts.add_widget(top)
+        bottom = BoxLayout(spacing=dp(8))
+        message = talk["messages"][-1] if talk["messages"] else {"claude": False, "text": ""}
+        text = " ".join(message["text"].split())
+        answer = talk["status"] == REPLIED and message["claude"] and text and not unread
+        if not answer:  # une réponse pas encore ouverte n'est pas encore lue non plus par l'appli
+            state = Label(text=STATUS[talk["status"]], font_size="13sp", bold=True, color=self.color,
+                          size_hint_x=None)
+            state.bind(texture_size=lambda w, s: setattr(w, "width", s[0]))
+            bottom.add_widget(state)
+            text = "" if unread or talk["status"] == REPLIED or text.startswith(talk["title"].rstrip("…")) else text
+        bottom.add_widget(one_line(text, "13sp", theme.MUTED))
+        self.dot = Widget(size_hint_x=None, width=dp(10)) if unread else None
+        if unread:
+            bottom.add_widget(self.dot)
+        texts.add_widget(bottom)
+        self.add_widget(texts)
+        self._redraw = Clock.create_trigger(self._draw, -1)
+        for widget in filter(None, (self, self.mark, self.dot)):
+            widget.bind(pos=self._redraw, size=self._redraw)
+        self.bind(state=self._redraw)
+
+    def _draw(self, *_):
+        self.canvas.before.clear()
+        with self.canvas.before:
+            if self.state == "down":
+                Color(*theme.GREY_SOFT)
+                RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(16)])
+            elif not self.last:
+                Color(*theme.BORDER)
+                Rectangle(pos=(self.x + dp(68), self.y), size=(self.width - dp(80), dp(1)))
+            Color(*self.soft)
+            Ellipse(pos=self.mark.pos, size=self.mark.size)
+            draw_mode_icon(self.icon, *self.mark.center, dp(24), self.color)
+            if self.dot is not None:
+                Color(*theme.ACCENT)
+                Ellipse(pos=(self.dot.x, self.dot.center_y - dp(5)), size=(dp(10), dp(10)))
 
 
 class ChoiceRow(ButtonBehavior, Card):
     """Choix proposé par Claude : son nom, puis ce qui se passe si on le touche."""
 
     def __init__(self, text, effect, on_choose=None, chosen=False, first=False, **kw):
-        look = theme.GOOD_SOFT if chosen else theme.ACCENT_SOFT if on_choose and first else theme.PAPER
+        look = theme.GOOD_SOFT if chosen else theme.ACCENT_SOFT if on_choose and first else theme.CARD
         super().__init__(bg=look, spacing=dp(2), padding=(dp(12), dp(10)), **kw)
         open_ = on_choose is not None
         color = theme.GOOD if chosen else theme.ACCENT if open_ else theme.MUTED
@@ -247,32 +329,125 @@ class ChoiceRow(ButtonBehavior, Card):
                       state=lambda _w, state: setattr(self, "opacity", 0.6 if state == "down" else 1))
 
 
-def bubble(message, paths, chosen=None, on_choose=None):
-    """Message de Claude à gauche, les siens à droite. ``on_choose(rang)`` : ses boutons sont actifs."""
-    claude = message["claude"]
-    line = BoxLayout(size_hint_y=None, padding=(0, 0, dp(36), 0) if claude else (dp(36), 0, 0, 0))
-    line.bind(minimum_height=line.setter("height"))
-    card = Card(bg=theme.CARD if claude else theme.ACCENT_SOFT, spacing=dp(6))
-    edge = [0, 0]  # retrait du texte : les captures, elles, vont presque au bord
-    if paths and claude:
-        strip = PictureStrip(dp(260))  # une maquette doit se voir en entier, sans l'ouvrir
-        strip.show(paths)
-        card.add_widget(strip)
-    elif paths:
-        card.padding = dp(6), dp(6), dp(6), dp(10)
-        edge = [dp(8), 0]
+class Bubble(BoxLayout):
+    """Fond d'un message envoyé : coins ronds, sauf celui du côté de son auteur."""
+
+    def __init__(self, **kw):
+        super().__init__(orientation="vertical", size_hint=(None, None), spacing=dp(2), **kw)
+        self.bind(minimum_height=self.setter("height"))
+        with self.canvas.before:
+            Color(*theme.ACCENT_SOFT)
+            self._back = RoundedRectangle(radius=[dp(20), dp(20), dp(6), dp(20)])
+        self.bind(pos=self._place, size=self._place)
+
+    def _place(self, *_):
+        self._back.pos, self._back.size = self.pos, self.size
+
+
+def _own_bubble(message, paths, sent):
+    """Son message, à droite, pas plus large que son texte. ``sent`` : pas encore lu par Claude."""
+    line = AnchorLayout(anchor_x="right", size_hint_y=None)
+    edge = dp(6) if paths else dp(14)
+    card = Bubble(padding=(edge, edge if paths else dp(9), edge, dp(7)))
+    inner = [dp(8), 0] if paths else [0, 0]
+    if paths:
         card.add_widget(PictureGrid(paths))
-    if message["text"]:
-        # Réponses de Claude dans une police proche de celle de son appli ; elle paraît plus petite.
-        look = dict(size="16sp", font_name=theme.READING) if claude else dict(size="15sp")
-        card.add_widget(label(message["text"], padding=edge, **look))
-    for index, (text, effect) in enumerate(message.get("choices") or []):
-        choose = (lambda i=index: on_choose(i)) if on_choose else None
-        card.add_widget(ChoiceRow(text, effect, choose, index == chosen, index == 0))
-    card.add_widget(label(("Claude · " if claude else "") + when(message["time"]) if message["time"] else tr("Envoi…"), size="12sp",
-                          color=theme.MUTED, padding=edge))
+    text = label(message["text"], size="16sp", padding=inner) if message["text"] else None
+    if text:
+        card.add_widget(text)
+    state = tr("Envoi…") if not message["time"] else hour(message["time"])
+    if sent and message["time"]:
+        state += " · " + STATUS[SENT]
+    time = label(state, size="11sp", color=theme.MUTED, halign="right", padding=inner)
+    card.add_widget(time)
+
+    def fit(*_):
+        room = line.width * 0.84
+        if not paths:
+            widest = max(CoreLabel(text=part, font_size=text.font_size).get_extents(part)[0]
+                         for part in message["text"].splitlines() or [""]) if text else 0
+            stamp = CoreLabel(text=state, font_size=time.font_size).get_extents(state)[0]
+            room = min(room, max(widest, stamp) + 2 * edge + dp(2))
+        card.width = room
+
+    line.bind(width=fit)
+    card.bind(height=line.setter("height"))
     line.add_widget(card)
     return line
+
+
+def _claude_message(message, paths, chosen, on_choose):
+    """Message de Claude, sans bulle et sur toute la largeur, comme dans son appli."""
+    box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8),
+                    padding=(dp(4), dp(4), dp(12), dp(4)))
+    box.bind(minimum_height=box.setter("height"))
+    if paths:
+        strip = PictureStrip(dp(260))  # une maquette doit se voir en entier, sans l'ouvrir
+        strip.show(paths)
+        box.add_widget(strip)
+    if message["text"]:
+        # Police proche de celle de son appli ; elle paraît plus petite.
+        box.add_widget(label(message["text"], size="17sp", font_name=theme.READING, line_height=1.1))
+    for index, (text, effect) in enumerate(message.get("choices") or []):
+        choose = (lambda i=index: on_choose(i)) if on_choose else None
+        box.add_widget(ChoiceRow(text, effect, choose, index == chosen, index == 0))
+    box.add_widget(label("Claude · " + hour(message["time"]), size="11sp", color=theme.MUTED))
+    return box
+
+
+def bubble(message, paths, chosen=None, on_choose=None, sent=False):
+    """Message de Claude à gauche, les siens à droite. ``on_choose(rang)`` : ses boutons sont actifs."""
+    return _claude_message(message, paths, chosen, on_choose) if message["claude"] \
+        else _own_bubble(message, paths, sent)
+
+
+class Typing(BoxLayout):
+    """« Claude y travaille », avec trois points qui s'animent."""
+
+    def __init__(self, **kw):
+        super().__init__(size_hint_y=None, height=dp(32), padding=(dp(4), 0), spacing=dp(10), **kw)
+        self.dots = Widget(size_hint_x=None, width=dp(30))
+        self.add_widget(self.dots)
+        self.add_widget(one_line(STATUS[WORKING], "13sp", theme.MUTED))
+        self._clock = None
+        self.bind(parent=self._run)
+        self.dots.bind(pos=self._draw, size=self._draw)
+
+    def _run(self, *_):
+        if self._clock is not None:
+            self._clock.cancel()
+        self._clock = Clock.schedule_interval(self._draw, 0.3) if self.parent is not None else None
+
+    def _draw(self, *_):
+        active = int(Clock.get_boottime() / 0.3) % 4
+        self.dots.canvas.clear()
+        with self.dots.canvas:
+            for index in range(3):
+                Color(*theme.BLUE[:3], 1 if index == active else 0.35)
+                Ellipse(pos=(self.dots.x + index * dp(10), self.dots.center_y - dp(3.5)), size=(dp(7), dp(7)))
+
+
+def centered(widget, height):
+    line = AnchorLayout(size_hint_y=None, height=height)
+    line.add_widget(widget)
+    return line
+
+
+class Composer(BoxLayout):
+    """Barre de saisie arrondie : photo, texte, envoi."""
+
+    def __init__(self, **kw):
+        super().__init__(size_hint_y=None, padding=dp(5), spacing=dp(2), **kw)
+        self.bind(minimum_height=self.setter("height"), pos=self._draw, size=self._draw)
+
+    def _draw(self, *_):
+        self.canvas.before.clear()
+        radius = dp(SIDE + 10) / 2
+        with self.canvas.before:
+            Color(*theme.CARD)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[radius])
+            Color(*theme.BORDER)
+            Line(rounded_rectangle=(*self.pos, *self.size, radius), width=dp(0.5))
 
 
 class ReplyBar(BoxLayout):
@@ -284,23 +459,19 @@ class ReplyBar(BoxLayout):
         self.tool = tool
         self.draft = tool.reply_draft(number) if number else tool.draft
         self.strip = PictureStrip(height=dp(84), on_remove=self._remove)
-        row = BoxLayout(size_hint_y=None, spacing=dp(8))
-        row.bind(minimum_height=row.setter("height"))
-        camera = self.camera = secondary("", lambda: tool.pick(self), icon="photo")
+        row = Composer()
+        camera = self.camera = round_button("photo", self.join, theme.MUTED, side=SIDE)
         camera.bind(pos=self.show_count, size=self.show_count)
-        self.send = primary("", on_send, icon="send")
-        for button in (camera, self.send):
-            button.size_hint = None, None
-            button.size = dp(48), dp(48)
+        self.send = round_button("send", on_send, theme.ON_ACCENT, theme.ACCENT, side=SIDE)
         hint = tr("Répondre à Claude") if number else tr("Nouveau message")
         self.field = TextField(text=self.draft.text, hint_text=hint,
-                               hint_text_color=theme.FAINT, size_hint_y=None, height=dp(48),
-                               font_size="16sp", padding=(dp(12), dp(13)), background_normal="",
+                               hint_text_color=theme.FAINT, size_hint_y=None, height=dp(SIDE),
+                               font_size="16sp", padding=(dp(8), dp(10)), background_normal="",
                                background_active="", background_disabled_normal="",
-                               background_color=theme.CARD, foreground_color=theme.INK,
+                               background_color=(0, 0, 0, 0), foreground_color=theme.INK,
                                disabled_foreground_color=theme.MUTED, cursor_color=theme.ACCENT)
         # Grandit avec le texte, jusqu'à cinq lignes environ.
-        self.field.bind(minimum_height=lambda w, h: setattr(w, "height", min(max(h, dp(48)), dp(124))))
+        self.field.bind(minimum_height=lambda w, h: setattr(w, "height", min(max(h, dp(SIDE)), dp(124))))
         for widget in (camera, self.field, self.send):
             row.add_widget(widget)
         self.add_widget(row)
@@ -316,31 +487,45 @@ class ReplyBar(BoxLayout):
             return True
         return super().on_touch_down(touch)
 
+    def join(self):
+        """Joindre des captures de la réserve."""
+        self.tool.pick(self)
+
     def write(self):
         """Écrit dans un vrai champ d'Android, qui se place lui-même au-dessus du clavier."""
         if self.native is not None:
             return
 
-        def closed(text, send):
+        def closed(text, action):
             self.native = None
-            self.row.opacity = 1
+            self._show_row(True)
             self.field.text = text
             if self.parent is None:  # page quittée entre-temps
                 self.keep()
-            elif send:
+            elif action == native_text.SEND:
                 self.on_send()
             else:
                 self.keep()
+                if action == native_text.JOIN:
+                    self.join()
 
         def failed():
             self.native = None
-            self.row.opacity = 1
+            self._show_row(True)
             self.field.focus = True
 
-        self.row.opacity = 0  # la fenêtre d'Android prend sa place
-        self.native = native_text.NativeText(
-            self.field.text, self.field.hint_text, tr("Envoyer"),
-            (theme.CARD, theme.INK, theme.FAINT, theme.ACCENT), int(dp(12)), closed, failed)
+        self._show_row(False)  # la fenêtre d'Android prend sa place, avec le même dessin
+        look = native_text.Look(
+            page=theme.PAPER, field=theme.CARD, border=theme.BORDER, ink=theme.INK, faint=theme.FAINT,
+            accent=theme.ACCENT, on_accent=theme.ON_ACCENT, join=self.camera.fg,
+            font=os.path.join(theme.FONTS, "Icons.otf"), join_icon=MODE_ICONS["photo"][1],
+            send_icon=MODE_ICONS["send"][1], dp=dp(1), side=SIDE)
+        self.native = native_text.NativeText(self.field.text, self.field.hint_text,
+                                             (tr("Joindre des captures"), tr("Envoyer")), look, closed, failed)
+
+    def _show_row(self, shown):
+        self.row.opacity = 1 if shown else 0
+        self.show_count()
 
     def show_pictures(self):
         paths = self.draft.paths()
@@ -356,9 +541,10 @@ class ReplyBar(BoxLayout):
         """Nombre de captures en réserve, sur l'appareil photo."""
         self.canvas.after.clear()
         count = len(self.tool.store.images)
-        if count:
+        self.camera.fg = theme.ACCENT if count else theme.MUTED
+        if count and self.native is None and self.row.opacity:  # sinon il dépasserait de la fenêtre d'Android
             with self.canvas.after:
-                draw_badge(count, self.camera.right - dp(16), self.camera.top - dp(16), theme.ACCENT)
+                draw_badge(count, self.camera.right - dp(16), self.camera.top - dp(18), theme.ACCENT)
 
     def _remove(self, index):
         """La capture retirée retourne dans la réserve."""
@@ -384,7 +570,7 @@ class ReplyBar(BoxLayout):
         """La barre va être remplacée : ferme la fenêtre d'Android sans reprendre son texte, déjà gardé."""
         native, self.native = self.native, None
         if native is not None:
-            native.on_close = lambda _text, _send: None
+            native.on_close = lambda _text, _action: None
             native.on_failure = lambda: None
             native.close()
 
@@ -411,15 +597,15 @@ class TalksView(ModalView):
         self._shown = None
         self.reply = None  # message en préparation : réponse, ou nouveau message sous la liste
         root = BoxLayout(orientation="vertical", padding=app().root_box.padding)
-        bar = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(4), 0, dp(12), 0), spacing=dp(4))
-        back = AppButton(text="‹", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
-                         pos_hint={"center_y": 0.5}, bg=(0, 0, 0, 0), fg=theme.INK)
-        back.bind(on_release=lambda *_: self.back())
-        bar.add_widget(back)
-        self.title = Label(color=theme.INK, font_size="19sp", bold=True, halign="left", valign="middle",
-                           shorten=True, shorten_from="right")
-        self.title.bind(size=lambda w, s: setattr(w, "text_size", s))
-        bar.add_widget(self.title)
+        bar = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(4), 0, dp(4), 0), spacing=dp(4))
+        back = round_button("back", self.back, theme.INK, side=48)
+        # Remplace ici la pastille, qui cachait les messages.
+        capture = round_button("idea", tool.capture, theme.OCHRE, side=48)
+        self.title = one_line("", "18sp", theme.INK, bold=True)
+        for widget in (back, self.title, capture):
+            if widget is not self.title:
+                widget.pos_hint = {"center_y": 0.5}
+            bar.add_widget(widget)
         root.add_widget(bar)
         self.update_box = BoxLayout(orientation="vertical", size_hint_y=None, height=0, spacing=dp(4),
                                     padding=(dp(16), 0))
@@ -433,7 +619,7 @@ class TalksView(ModalView):
         self.scroll.add_widget(self.content)
         root.add_widget(self.scroll)
         self.footer = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8),
-                                padding=(dp(16), dp(6), dp(16), dp(12)))
+                                padding=(dp(12), dp(6), dp(12), dp(10)))
         self.footer.bind(minimum_height=self.footer.setter("height"))
         root.add_widget(self.footer)
         self.root_box = root
@@ -487,7 +673,6 @@ class TalksView(ModalView):
         padding = [left, top, right, max(bottom, hidden)]
         if max(abs(new - old) for new, old in zip(padding, self.root_box.padding)) > 1:  # arrondis
             self.root_box.padding = padding
-            self._show_link(hidden <= bottom)
             Clock.schedule_once(self._to_last, 0.05)
 
     def _handle_keyboard(self, _window, key, *_):
@@ -509,7 +694,6 @@ class TalksView(ModalView):
             self.reply.close()
         self.number, self._shown = number, None
         self.footer.clear_widgets()
-        self.link_button = None
         self.reply = ReplyBar(self.tool, number, self._send)
         self.footer.add_widget(self.reply)
         self.refresh()
@@ -602,34 +786,41 @@ class TalksView(ModalView):
     def _show_list(self, talks):
         self.title.text = tr("Discussions avec Claude")
         self._set_note("" if talks.items else tr("Vos messages et les réponses de Claude seront ici."))
+        self.content.spacing, self.content.padding = 0, (dp(4), 0, dp(4), dp(12))
         for talk in talks.items:
-            row = TalkRow(talk, talks.is_unread(talk))
+            row = TalkRow(talk, talks.is_unread(talk), talk is talks.items[-1])
             row.bind(on_release=lambda _w, n=talk["number"]: self.show(n))
             self.content.add_widget(row)
         self.scroll.scroll_y = 1
 
     def _show_talk(self, talks, talk):
         pending = self._pending
-        self.title.text = talk["title"] if talk else pending[0].title if pending else tr("Discussions avec Claude")
-        self._set_note(STATUS[talk["status"]] if talk else "" if pending else tr("Chargement…"))
-        for message in talk["messages"] if talk else []:
+        self.content.spacing, self.content.padding = dp(10), (dp(14), dp(4), dp(14), dp(12))
+        self.title.text = shown_title(talk) if talk else tr("Nouvelle discussion") if pending \
+            else tr("Discussions avec Claude")
+        self._set_note("" if talk or pending else tr("Chargement…"))
+        messages = talk["messages"] if talk else []
+        date = None
+        for message in messages:
+            if day(message["time"]) != date:
+                date = day(message["time"])
+                self.content.add_widget(centered(Pill(date, theme.MUTED, theme.GREY_SOFT), dp(34)))
             choose = None
             if not pending and talks.can_choose(self.number, message):
                 def choose(index, message=message):
                     self._choose(message, index)
             self.content.add_widget(bubble(message, talks.pictures(self.number, message),
-                                           talks.chosen(self.number, message), choose))
+                                           talks.chosen(self.number, message), choose,
+                                           talk["status"] == SENT and message is messages[-1]))
         for parcel in pending:
             self.content.add_widget(bubble(parcel.shown(), parcel.draft.paths()))
-        self._show_link(True)
-
-    def _show_link(self, visible):
-        """Bouton vers le fil Claude, caché quand le clavier prend la place."""
-        link = self.tool.talks.link(self.number) if visible and self.number is not None else ""
-        if self.link_button is not None:
-            self.footer.remove_widget(self.link_button)
-            self.link_button = None
+        if talk and talk["status"] == WORKING:
+            self.content.add_widget(Typing())
+        elif talk and talk["status"] == DONE and not pending:
+            self.content.add_widget(centered(Pill(STATUS[DONE], theme.GOOD, theme.GOOD_SOFT), dp(34)))
+        link = talks.link(self.number)
         if link:
-            self.link_button = secondary(tr("Ouvrir dans l'appli Claude"),
-                                         lambda: dev_mode.open_page(link), icon="next")
-            self.footer.add_widget(self.link_button)
+            button = secondary(tr("Ouvrir dans l'appli Claude"), lambda: dev_mode.open_page(link),
+                               icon="next", height=dp(40), font_size="13sp", size_hint=(None, None), width=dp(236))
+            button.radius = dp(20)
+            self.content.add_widget(centered(button, dp(48)))

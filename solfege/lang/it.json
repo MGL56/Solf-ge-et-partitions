@@ -1922,7 +1922,6 @@
  "Aucune capture pour l'instant. Pour en prendre une, restez appuyé sur l'ampoule.": "Ancora nessuna cattura. Per farne una, tenga premuta la lampadina.",
  "La capture n'a pas pu être enregistrée.": "Impossibile salvare la cattura.",
  "Capture gardée ({count})": "Cattura conservata ({count})",
- "Restez appuyé pour capturer l'écran": "Tenga premuto per catturare lo schermo",
  "Elle envoie vos messages et lit les réponses sans quitter l'appli. Sur GitHub, choisissez « Only select repositories », puis Pianauta-remarques et Solf-ge-et-partitions. Le reste est déjà rempli.": "Invia i messaggi e legge le risposte senza uscire dall'app. Su GitHub, scegliete «Only select repositories», poi Pianauta-remarques e Solf-ge-et-partitions. Il resto è già compilato.",
  "Répondre à Claude": "Rispondi a Claude",
  "Discuter avec Claude": "Parlare con Claude",
@@ -2146,5 +2145,8 @@
  "Étude mélodique en do majeur, op. 840 n° 1": "Studio melodico in Do maggiore, op. 840 n. 1",
  "Étude mélodique en do mineur, op. 840 n° 3": "Studio melodico in Do minore, op. 840 n. 3",
  "Étude mélodique en sol majeur, op. 840 n° 7": "Studio melodico in Sol maggiore, op. 840 n. 7",
- "Étude « sur les touches noires », op. 10 n° 5": "Studio «sui tasti neri», op. 10 n. 5"
+ "Étude « sur les touches noires », op. 10 n° 5": "Studio «sui tasti neri», op. 10 n. 5",
+ "Nouvelle discussion": "Nuova conversazione",
+ "Hier": "Ieri",
+ "Joindre des captures": "Allega schermate"
 }

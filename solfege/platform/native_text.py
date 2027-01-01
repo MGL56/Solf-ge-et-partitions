@@ -7,6 +7,8 @@ lui-même au-dessus du clavier, affiche le texte, propose des mots et souligne l
 Les classes Java sont lues dans le fil de Kivy, et la fenêtre est construite dans celui d'Android."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from kivy.clock import Clock
 from kivy.logger import Logger
 from kivy.utils import platform
@@ -22,12 +24,34 @@ _BOTTOM = 80  # Gravity.BOTTOM
 _FILL, _WRAP = -1, -2
 _THEME = 0x1030134  # android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar
 _LINES = 6
+_CENTER = 17  # Gravity.CENTER
+_SP = 2  # TypedValue.COMPLEX_UNIT_SP
+SEND, JOIN = "send", "join"  # bouton qui a fermé la fenêtre
 PATIENCE = 3  # secondes laissées à la fenêtre pour s'ouvrir
 
 _failed = ""  # pourquoi la fenêtre n'a pas pu s'ouvrir : on garde alors le champ de Kivy
 _used = False
 _listeners = {}
 _widgets = {}
+
+
+@dataclass
+class Look:
+    """Apparence de la barre : couleurs de Kivy, icônes de la police ``font``, tailles en dp."""
+
+    page: tuple  # autour de la barre
+    field: tuple
+    border: tuple
+    ink: tuple
+    faint: tuple
+    accent: tuple
+    on_accent: tuple
+    join: tuple  # icône de gauche
+    font: str
+    join_icon: str
+    send_icon: str
+    dp: float  # pixels par dp
+    side: int  # boutons, et hauteur d'une ligne
 
 
 def available() -> bool:
@@ -79,7 +103,7 @@ def _listener_classes():
 def _widget_classes():
     """Classes d'Android, décrites à la main : ``autoclass`` lirait les milliers de méthodes de ``View``
     et ``TextView``, et la fenêtre mettrait des secondes à s'ouvrir."""
-    from jnius import JavaClass, JavaMethod, MetaJavaClass, autoclass  # type: ignore
+    from jnius import JavaClass, JavaMethod, JavaStaticMethod, MetaJavaClass, autoclass  # type: ignore
 
     if not _widgets:
         context = "(Landroid/content/Context;)V"
@@ -97,13 +121,23 @@ def _widget_classes():
             append = JavaMethod("(Ljava/lang/CharSequence;)V")
             getText = JavaMethod("()Landroid/text/Editable;")
             requestFocus = JavaMethod("()Z")
+            setBackground = JavaMethod("(Landroid/graphics/drawable/Drawable;)V")
+            setPadding = JavaMethod("(IIII)V")
+            setMinimumHeight = JavaMethod("(I)V")
+            setTextSize = JavaMethod("(IF)V")
+            setTextCursorDrawable = JavaMethod("(Landroid/graphics/drawable/Drawable;)V")
 
         class Button(JavaClass, metaclass=MetaJavaClass):
             __javaclass__ = "android/widget/Button"
             __javaconstructor__ = [(context, False)]
             setText = JavaMethod("(Ljava/lang/CharSequence;)V")
             setTextColor = JavaMethod("(I)V")
-            setBackgroundColor = JavaMethod("(I)V")
+            setBackground = JavaMethod("(Landroid/graphics/drawable/Drawable;)V")
+            setContentDescription = JavaMethod("(Ljava/lang/CharSequence;)V")
+            setGravity = JavaMethod("(I)V")
+            setPadding = JavaMethod("(IIII)V")
+            setTextSize = JavaMethod("(IF)V")
+            setTypeface = JavaMethod("(Landroid/graphics/Typeface;)V")
             setAllCaps = JavaMethod("(Z)V")
             setStateListAnimator = JavaMethod("(Landroid/animation/StateListAnimator;)V")
             setOnClickListener = JavaMethod("(Landroid/view/View$OnClickListener;)V")
@@ -113,6 +147,7 @@ def _widget_classes():
             __javaconstructor__ = [(context, False)]
             setGravity = JavaMethod("(I)V")
             setPadding = JavaMethod("(IIII)V")
+            setBackground = JavaMethod("(Landroid/graphics/drawable/Drawable;)V")
             setBackgroundColor = JavaMethod("(I)V")
             setClickable = JavaMethod("(Z)V")
             setFitsSystemWindows = JavaMethod("(Z)V")
@@ -137,66 +172,117 @@ def _widget_classes():
             __javaclass__ = "android/graphics/drawable/ColorDrawable"
             __javaconstructor__ = [("(I)V", False)]
 
+        class Shape(JavaClass, metaclass=MetaJavaClass):
+            __javaclass__ = "android/graphics/drawable/GradientDrawable"
+            __javaconstructor__ = [("()V", False)]
+            setColor = JavaMethod("(I)V")
+            setCornerRadius = JavaMethod("(F)V")
+            setSize = JavaMethod("(II)V")
+            setStroke = JavaMethod("(II)V")
+
+        class Typeface(JavaClass, metaclass=MetaJavaClass):
+            __javaclass__ = "android/graphics/Typeface"
+            createFromFile = JavaStaticMethod("(Ljava/lang/String;)Landroid/graphics/Typeface;")
+
         # Rendues par les méthodes ci-dessus : lues ici plutôt que dans le fil d'Android.
         autoclass("android.view.Window")
         autoclass("android.text.Editable")
-        _widgets.update(edit=EditText, button=Button, row=Row, params=Params, dialog=Dialog, paint=Paint)
+        _widgets.update(edit=EditText, button=Button, row=Row, params=Params, dialog=Dialog, paint=Paint,
+                        shape=Shape, typeface=Typeface)
     return _widgets.values()
 
 
 class NativeText:
-    """Barre de saisie en bas de l'écran. ``on_close(texte, envoyer)`` est appelé une fois, dans le
-    fil de Kivy ; ``on_failure()`` si elle ne s'ouvre pas."""
+    """Barre de saisie en bas de l'écran. ``on_close(texte, action)`` est appelé une fois, dans le
+    fil de Kivy, avec ``SEND``, ``JOIN`` ou ``""`` ; ``on_failure()`` si elle ne s'ouvre pas."""
 
-    def __init__(self, text, hint, send_label, colors, margin, on_close, on_failure):
+    def __init__(self, text, hint, labels, look, on_close, on_failure):
         self.on_close, self.on_failure = on_close, on_failure
-        self._text, self._send = text, False
+        self._text, self._action = text, ""
         self._dialog = self._edit = self._row = None
         self._over = False
         self._shown = False
         try:
-            self._open(text, hint, send_label, colors, margin)
+            self._open(text, hint, labels, look)
         except Exception as exc:  # pragma: no cover - dépend de l'appareil
             self._fail(exc)
         else:
             Clock.schedule_once(self._check, PATIENCE)
 
-    def _open(self, text, hint, send_label, colors, margin):
+    def _open(self, text, hint, labels, look):
         from android.runnable import Runnable  # type: ignore
         from jnius import autoclass  # type: ignore
 
         activity = autoclass("org.kivy.android.PythonActivity").mActivity
-        EditText, Button, Row, Params, Dialog, Paint = _widget_classes()
+        EditText, Button, Row, Params, Dialog, Paint, Shape, Typeface = _widget_classes()
         Click, Dismiss = _listener_classes()
-        self._on_click, self._on_leave = Click(self._sent), Click(lambda: self._dialog.dismiss())
+        self._on_send, self._on_join = Click(lambda: self._leave(SEND)), Click(lambda: self._leave(JOIN))
+        self._on_leave = Click(lambda: self._leave(""))
         self._on_dismiss = Dismiss(self._dismissed)
-        paper, ink, faint, accent = (_argb(color) for color in colors)
+        icons = Typeface.createFromFile(look.font)
+        px = lambda size: int(round(size * look.dp))  # noqa: E731
+        side = px(look.side)
+
+        def shape(color, radius, border=None):
+            drawn = Shape()
+            drawn.setColor(_argb(color))
+            drawn.setCornerRadius(float(radius))
+            if border:
+                drawn.setStroke(max(1, px(1)), _argb(border))
+            return drawn
+
+        def round_button(icon, name, color, back, action):
+            button = Button(activity)
+            button.setTypeface(icons)
+            button.setText(icon)
+            button.setContentDescription(name)
+            button.setTextSize(_SP, 22.0)
+            button.setTextColor(_argb(color))
+            button.setBackground(back)
+            button.setGravity(_CENTER)
+            button.setPadding(0, 0, 0, 0)
+            button.setAllCaps(False)
+            button.setStateListAnimator(None)  # sans ombre
+            button.setOnClickListener(action)
+            return button
 
         def build():
             try:
-                row = Row(activity)
-                row.setGravity(_BOTTOM)
-                row.setPadding(margin, margin // 2, margin, margin // 2)
-                row.setBackgroundColor(paper)
-                row.setClickable(True)  # seul un appui à côté ferme la fenêtre
+                # La même barre arrondie que celle de Kivy (``Composer``), exactement par-dessus.
+                bar = Row(activity)
+                bar.setGravity(_BOTTOM)
+                bar.setPadding(*[px(5)] * 4)
+                bar.setBackground(shape(look.field, px(look.side + 10) / 2, look.border))
+                bar.addView(round_button(look.join_icon, labels[0], look.join, None, self._on_join),
+                            Params(side, side, 0.0))
                 edit = EditText(activity)
                 edit.setInputType(SUGGESTIONS | _MULTI_LINE)  # plusieurs lignes à l'écran...
                 edit.setRawInputType(SUGGESTIONS)  # ... sans le dire au clavier, qui corrigerait seul
                 edit.setImeOptions(_IME_OPTIONS)
                 edit.setMaxLines(_LINES)
                 edit.setHint(hint)
-                edit.setTextColor(ink)
-                edit.setHintTextColor(faint)
+                edit.setTextSize(_SP, 16.0)
+                edit.setTextColor(_argb(look.ink))
+                edit.setHintTextColor(_argb(look.faint))
+                edit.setBackground(None)  # sans le trait d'Android
+                edit.setPadding(px(10), px(10), px(8), px(10))
+                edit.setMinimumHeight(side)
+                try:
+                    cursor = shape(look.accent, 0)
+                    cursor.setSize(max(1, px(2)), 0)
+                    edit.setTextCursorDrawable(cursor)
+                except Exception:  # avant Android 10 : le curseur garde la couleur du téléphone
+                    pass
                 edit.append(text)  # le curseur reste à la fin
-                row.addView(edit, Params(0, _WRAP, 1.0))
-                send = Button(activity)
-                send.setText(send_label)
-                send.setTextColor(accent)
-                send.setBackgroundColor(paper)
-                send.setAllCaps(False)
-                send.setStateListAnimator(None)  # sans ombre
-                send.setOnClickListener(self._on_click)
-                row.addView(send, Params(_WRAP, _WRAP, 0.0))
+                bar.addView(edit, Params(0, _WRAP, 1.0))
+                bar.addView(round_button(look.send_icon, labels[1], look.on_accent,
+                                         shape(look.accent, side / 2), self._on_send),
+                            Params(side, side, 0.0))
+                row = Row(activity)
+                row.setPadding(px(12), px(6), px(12), px(10))
+                row.setBackgroundColor(_argb(look.page))
+                row.setClickable(True)  # seul un appui à côté ferme la fenêtre
+                row.addView(bar, Params(_FILL, _WRAP, 0.0))
                 dialog = Dialog(activity, _THEME)
                 # Toute la hauteur, et non une petite fenêtre en bas : Android ne la remonte pas toujours
                 # quand le clavier s'ouvre, alors qu'il réserve à coup sûr la place du clavier dedans.
@@ -250,15 +336,15 @@ class NativeText:
             return
         if self._dialog is None:  # pas encore construite : elle ne s'ouvrira pas
             self._over = True
-            self.on_close(self._text, False)
+            self.on_close(self._text, "")
             return
         from android.runnable import Runnable  # type: ignore
 
         Runnable(self._dialog.dismiss)()
 
     # ------------------------------------------------------ dans le fil d'Android
-    def _sent(self):
-        self._send = True
+    def _leave(self, action):
+        self._action = action
         self._dialog.dismiss()
 
     def _dismissed(self):
@@ -271,7 +357,7 @@ class NativeText:
         _used = True
         if not self._over:
             self._over = True
-            self.on_close(text, self._send)
+            self.on_close(text, self._action)
 
     def _check(self, _dt):
         if not self._shown and not self._over:

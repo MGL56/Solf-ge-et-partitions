@@ -1922,7 +1922,6 @@
  "Aucune capture pour l'instant. Pour en prendre une, restez appuyé sur l'ampoule.": "No screenshots yet. To take one, press and hold the light bulb.",
  "La capture n'a pas pu être enregistrée.": "The screenshot could not be saved.",
  "Capture gardée ({count})": "Screenshot kept ({count})",
- "Restez appuyé pour capturer l'écran": "Press and hold to take a screenshot",
  "Elle envoie vos messages et lit les réponses sans quitter l'appli. Sur GitHub, choisissez « Only select repositories », puis Pianauta-remarques et Solf-ge-et-partitions. Le reste est déjà rempli.": "It sends your messages and reads the replies without leaving the app. On GitHub, choose “Only select repositories”, then Pianauta-remarques and Solf-ge-et-partitions. The rest is already filled in.",
  "Répondre à Claude": "Reply to Claude",
  "Discuter avec Claude": "Chat with Claude",
@@ -2146,5 +2145,8 @@
  "Étude mélodique en do majeur, op. 840 n° 1": "Melodic Study in C major, Op. 840 No. 1",
  "Étude mélodique en do mineur, op. 840 n° 3": "Melodic Study in C minor, Op. 840 No. 3",
  "Étude mélodique en sol majeur, op. 840 n° 7": "Melodic Study in G major, Op. 840 No. 7",
- "Étude « sur les touches noires », op. 10 n° 5": "“Black Key” Étude, Op. 10 No. 5"
+ "Étude « sur les touches noires », op. 10 n° 5": "“Black Key” Étude, Op. 10 No. 5",
+ "Nouvelle discussion": "New conversation",
+ "Hier": "Yesterday",
+ "Joindre des captures": "Attach screenshots"
 }
