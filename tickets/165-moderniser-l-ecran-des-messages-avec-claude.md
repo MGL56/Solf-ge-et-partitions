@@ -1,15 +1,15 @@
 ---
 titre: Moderniser l'écran des messages avec Claude
 type: evolution
-statut: en-cours
+statut: fait
 session: 51723ab7-036c-5634-8455-706919863991
 fichiers: solfege/ui/talks.py solfege/platform/native_text.py
-maj: 2027-01-01 21:16
+maj: 2027-01-01 21:17
 ---
 
 # 165 · Moderniser l'écran des messages avec Claude
 
-**En cours** · évolution · mis à jour le 2027-01-01 21:16
+**Fait** · évolution · mis à jour le 2027-01-01 21:17
 
 ## Description
 
@@ -19,6 +19,13 @@ Maxime trouve l'interface des messages archaïque (discussion 27 de l'appli).
 - **À voir** : barre du haut, liste, bulles, barre de saisie, fenêtre Android
 
 ## Journal
+
+### 2027-01-01 21:17 · Fait
+
+Nouvel écran des messages, accepté par Maxime.
+
+- **Fait** : barre arrondie, bulles, liste, ampoule en haut à droite
+- **Tests** : suite complète et émulateur Android 16
 
 ### 2027-01-01 21:16 · Note
 
