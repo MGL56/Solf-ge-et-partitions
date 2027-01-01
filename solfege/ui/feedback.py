@@ -15,7 +15,7 @@ from kivy.uix.widget import Widget
 from ..core import remark_post
 from ..core.feedback import Draft
 from ..core.i18n import tr
-from ..core.talks import Talks
+from ..core.talks import Talks, chosen_mark
 from ..platform import dev_mode, github_key, share
 from . import theme
 from .screens.base import section
@@ -242,6 +242,12 @@ class FeedbackTool:
 
     def send_reply(self, draft):
         """Envoie une réponse depuis sa discussion."""
+        self._post(github_key.read(), draft)
+
+    def send_choice(self, number, message, index):
+        """Répond en touchant un bouton de Claude. La réponse en préparation reste à part."""
+        draft = Draft(os.path.join(app().data_dir, "reponses", f"{number}-choix"), number)
+        draft.text, draft.mark = message["choices"][index][0], chosen_mark(message["id"], index)
         self._post(github_key.read(), draft)
 
     def _post(self, key, draft=None):

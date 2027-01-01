@@ -17,6 +17,7 @@ class Draft:
 
     def __init__(self, folder: str, talk: Optional[int] = None):
         self.folder, self._talk = folder, talk
+        self.mark = ""  # bouton de Claude touché, lu par l'appli et par ``tools/remarques.py``
         self._reset()
         try:
             with open(os.path.join(folder, FILE), encoding="utf-8") as f:
@@ -85,7 +86,7 @@ class Draft:
         """Texte, puis l'écran et la version de chaque capture : le code a pu changer entre deux."""
         lines = [f"Capture {n} : écran « {i['screen']} »" + (f", {i['version']}" if i["version"] else "")
                  for n, i in enumerate(self.images, 1)]
-        return "\n".join([self.text.strip(), "", DETAILS, *lines, f"Envoyé depuis : {version}"]).strip()
+        return "\n".join([self.text.strip(), "", DETAILS, *lines, f"Envoyé depuis : {version}", self.mark]).strip()
 
     def save(self):
         os.makedirs(self.folder, exist_ok=True)

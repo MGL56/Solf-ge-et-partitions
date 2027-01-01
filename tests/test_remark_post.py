@@ -82,3 +82,40 @@ def test_an_unreadable_capture_is_sent_as_it_is():
 def test_a_pasted_key_is_cleaned():
     assert github_key.clean(" github_pat_11AB_c\n2 ") == "github_pat_11AB_c2"
     assert github_key.clean("https://github.com") == ""
+
+
+def test_claude_sends_pictures_and_choices(monkeypatch, tmp_path, capsys):
+    shot = tmp_path / "a.png"
+    shot.write_bytes(b"\x89PNG" + os.urandom(100_000))
+    monkeypatch.setitem(__import__("sys").modules, "cv2", None)  # sans OpenCV : envoyée telle quelle
+    sent = []
+
+    def gh(*args):
+        if "POST" in args:
+            sent.append(args[-1].removeprefix("body="))
+        return [] if "per_page" in args[0] else {
+            "body": "Bonjour", "created_at": "", "milestone": {"title": "a"}}
+
+    monkeypatch.setattr(reader, "gh", gh)
+    monkeypatch.setattr("sys.argv", ["remarques.py", "--reply", "7", "Voilà", "--image", str(shot),
+                                     "--choice", "Oui", "a", "--choice", "Non", "b"])
+    reader.main()
+    message = talks.read_message(sent[-1], "")
+    assert message["text"] == "Voilà" and message["choices"] == [["Oui", "a"], ["Non", "b"]]
+    assert talks.images(sent[:-1]) == {message["captures"][0]: ("png", shot.read_bytes())}
+
+
+@pytest.mark.parametrize("change, ok", [
+    ({}, True), ({"performed_via_github_app": {"slug": "claude"}}, False),
+    ({"updated_at": "plus tard"}, False), ({"user": {"login": "autre"}}, False)])
+def test_only_the_phone_can_press_a_button(change, ok):
+    def written(number, body, **more):
+        return {"id": number, "body": body, "user": {"login": "MGL56"}, "created_at": "t", "updated_at": "t",
+                "performed_via_github_app": None, **more}
+
+    asked = written(1, "<!-- claude -->\nOn y va ?" + talks.choices_mark([["Fusionner", "PR 1"], ["Non", ""]]))
+    answer = written(2, "Fusionner\n" + talks.chosen_mark(1, 0), **change)
+    assert reader.pressed(answer, [asked, answer]).startswith("CHOIX VÉRIFIÉ") == ok
+    assert reader.pressed(written(3, "Fusionner"), [asked]) == ""
+    asked["updated_at"] = "plus tard"  # question réécrite après coup
+    assert "NON" in reader.pressed(answer, [asked, answer])
