@@ -5,7 +5,7 @@ import os
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
-from kivy.graphics import Color, Ellipse, Fbo, Rectangle
+from kivy.graphics import ClearBuffers, ClearColor, Color, Ellipse, Fbo, Rectangle
 from kivy.logger import Logger
 from kivy.metrics import dp, sp
 from kivy.uix.image import Image
@@ -130,12 +130,8 @@ class FeedbackTool:
     def _shoot(self, _dt):
         image = self.remarks.new_image()
         try:
-            if os.path.exists(image):  # capture précédente abandonnée
-                os.remove(image)
-            # Redessiné juste avant : après l'affichage, le contenu de l'écran n'est plus garanti.
-            Window.dispatch("on_draw")
-            os.replace(Window.screenshot(image), image)
-        except (OSError, TypeError) as exc:
+            take_picture(image)
+        except OSError as exc:
             Logger.warning(f"Remarque : capture impossible ({exc})")
             self._show()
             return
@@ -194,6 +190,27 @@ class FeedbackTool:
         if self.button is not None:
             self.button.draw()
         return shared is not None
+
+
+def take_picture(path):
+    """Enregistre l'écran dans ``path``, en le redessinant dans une image à part.
+
+    ``Window.screenshot`` relit l'écran lui-même, en RGB : sur téléphone, l'image sort noire."""
+    fbo = Fbo(size=Window.size, with_stencilbuffer=True)
+    with fbo:
+        ClearColor(*Window.clearcolor)
+        ClearBuffers(clear_stencil=True)
+    layers = [w.canvas for w in reversed(Window.children)]  # du fond vers le dessus
+    for layer in layers:
+        Window.canvas.remove(layer)
+        fbo.add(layer)
+    try:
+        fbo.draw()
+        fbo.texture.save(path, flipped=True)
+    finally:
+        for layer in layers:
+            fbo.remove(layer)
+            Window.canvas.add(layer)
 
 
 def write_on(path, text):
