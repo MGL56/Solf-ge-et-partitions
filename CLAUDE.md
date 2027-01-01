@@ -42,6 +42,10 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
     réponse. L'appli l'affiche dans la liste ; le changer si le sujet change.
   - **Répondre** avec `--reply N "..."` : texte simple et court, sans Markdown ni emoji, que l'appli
     afficherait tels quels. Il dit « Claude a répondu » ; avec `--working`, le travail continue.
+  - **Montrer et demander** : `--image fichier` (une image par écran, en portrait) et `--choice "Texte"
+    "conséquence"` (2 à 4, le recommandé en premier) avec `--reply`. Son appui revient comme un message :
+    `--show N` dit s'il est vérifié, et un choix non vérifié ne compte pas. Ces boutons ne servent pas à
+    accepter un envoi de code ou une fusion, qui se valident dans le fil.
   - **Suite d'une discussion** déjà traitée dans un fil ouvert (`fil` dans l'affichage) : transmettre
     le message à ce fil au lieu de le traiter.
   - Un ticket par remarque, sauf si elle en rejoint un, puis la corriger ; une question reçoit une

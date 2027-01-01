@@ -420,6 +420,10 @@ message envoyé s'affiche aussitôt dans sa discussion. Absent de la version Pla
   projet Claude, qui lit et répond avec `python3 tools/remarques.py`. La clé lit le code et écrit des
   issues, rien d'autre ; elle reste sur le téléphone, hors des sauvegardes.
 - **Réponses** : relues quand l'appli est ouverte, sans notification.
+- **Images et choix de Claude** : ses maquettes s'affichent dans la discussion (les toucher les agrandit,
+  deux doigts ou un double appui zooment) et ses questions ont des boutons. Seul le dernier message de
+  Claude attend un choix. `tools/remarques.py` les envoie avec `--image` et `--choice`, et vérifie qu'un
+  choix vient bien de la clé du téléphone.
 - **Sans clé** : partage vers l'appli Claude (Android 10 ou plus), sans réponse dans l'appli. Les
   captures passent par l'album « Pianauta » de la galerie, vidé au message suivant.
 

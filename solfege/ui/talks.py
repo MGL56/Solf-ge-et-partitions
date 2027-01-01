@@ -3,7 +3,9 @@ puis les messages de chacune."""
 from datetime import datetime
 
 from kivy.clock import Clock
-from kivy.graphics import Color, Line, RoundedRectangle
+from kivy.graphics import (Color, Rectangle, RoundedRectangle, StencilPop, StencilPush, StencilUnUse,
+                           StencilUse)
+from kivy.graphics.transformation import Matrix
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
@@ -11,7 +13,9 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
+from kivy.uix.scatter import Scatter
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.widget import Widget
 
 from ..core.i18n import Table, tr
 from ..core.talks import DONE, REPLIED, SENT, WORKING
@@ -35,6 +39,53 @@ def when(stamp: str) -> str:
     return moment.strftime("%H:%M" if moment.date() == datetime.now().date() else "%d/%m %H:%M")
 
 
+class Zoom(Widget):
+    """Image en grand : deux doigts l'agrandissent, un doigt la déplace, un double appui bascule."""
+
+    def __init__(self, source, **kw):
+        super().__init__(**kw)
+        self.sheet = Scatter(do_rotation=False, scale_min=1, scale_max=6, auto_bring_to_front=False,
+                             size_hint=(None, None))
+        self.picture = Image(source=source, nocache=True)
+        self.sheet.add_widget(self.picture)
+        self.add_widget(self.sheet)
+        with self.canvas.before:
+            StencilPush()
+            self._mask = Rectangle()
+            StencilUse()
+        with self.canvas.after:
+            StencilUnUse()
+            self._unmask = Rectangle()
+            StencilPop()
+        self.bind(pos=self._reset, size=self._reset)
+        self.sheet.bind(transform=self._keep_inside)
+
+    def _reset(self, *_):
+        for shape in (self._mask, self._unmask):
+            shape.pos, shape.size = self.pos, self.size
+        self.sheet.size = self.picture.size = self.size
+        self.sheet.scale = 1
+        self.sheet.pos = self.pos
+
+    def _keep_inside(self, *_):
+        """Ne laisse pas l'image quitter l'écran."""
+        (x, y), (width, height) = self.sheet.bbox
+        place = (min(self.x, max(x, self.right - width)), min(self.y, max(y, self.top - height)))
+        if max(abs(place[0] - x), abs(place[1] - y)) > 0.5:
+            self.sheet.pos = place
+
+    def on_touch_down(self, touch):
+        if not self.collide_point(*touch.pos):
+            return False
+        if touch.is_double_tap:
+            bigger = self.sheet.scale < 1.5
+            self._reset()
+            if bigger:
+                self.sheet.apply_transform(Matrix().scale(2.5, 2.5, 1), anchor=self.sheet.to_local(*touch.pos))
+            return True
+        return super().on_touch_down(touch)
+
+
 class Picture(ButtonBehavior, Image):
     """Capture réduite : la toucher l'agrandit."""
 
@@ -43,9 +94,9 @@ class Picture(ButtonBehavior, Image):
         self.on_remove = on_remove
         self._fit()
         self.bind(height=self._fit)
-        with self.canvas.after:  # sans bord, une page de discussion se confond avec le fond
+        with self.canvas.before:  # sans bord, une page de discussion se confond avec le fond
             Color(*theme.MUTED[:3], 0.5)
-            self._edge = Line(width=dp(0.7))
+            self._edge = Rectangle()  # pas un trait : il dépasserait de la bande de captures
         self.bind(pos=self._outline, size=self._outline)
         self._outline()
 
@@ -54,13 +105,13 @@ class Picture(ButtonBehavior, Image):
 
     def _outline(self, *_):
         edge = dp(1)
-        self._edge.rectangle = self.x + edge, self.y + edge, self.width - 2 * edge, self.height - 2 * edge
+        self._edge.pos = self.x - edge, self.y - edge
+        self._edge.size = self.width + 2 * edge, self.height + 2 * edge
 
     def on_release(self):
         view = ModalView(size_hint=(1, 1), background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.9))
         root = BoxLayout(orientation="vertical", padding=app().root_box.padding, spacing=dp(8))
-        big = Image(source=self.source, nocache=True)
-        root.add_widget(big)
+        root.add_widget(Zoom(self.source))
         row = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(12), 0, dp(12), dp(8)), spacing=dp(8))
         if self.on_remove:
             def remove():
@@ -79,7 +130,7 @@ class PictureStrip(ScrollView):
     def __init__(self, height, on_remove=None, **kw):
         super().__init__(size_hint_y=None, height=height, do_scroll_y=False, bar_width=dp(3), **kw)
         self.on_remove = on_remove
-        self.row = BoxLayout(size_hint_x=None, spacing=dp(8))
+        self.row = BoxLayout(size_hint_x=None, spacing=dp(8), padding=(0, dp(1)))
         self.row.bind(minimum_width=self.row.setter("width"))
         self.add_widget(self.row)
 
@@ -87,7 +138,7 @@ class PictureStrip(ScrollView):
         self.row.clear_widgets()
         for index, path in enumerate(paths):
             remove = (lambda i=index: self.on_remove(i)) if self.on_remove else None
-            self.row.add_widget(Picture(path, remove, height=self.height))
+            self.row.add_widget(Picture(path, remove, height=self.height - dp(2)))
 
 
 class Pill(Label):
@@ -123,20 +174,42 @@ class TalkRow(ButtonBehavior, Card):
         self.add_widget(Pill(STATUS[talk["status"]] + (" •" if unread else ""), color, soft))
 
 
-def bubble(message, paths):
-    """Message de Claude à gauche, les siens à droite."""
+class ChoiceRow(ButtonBehavior, Card):
+    """Choix proposé par Claude : son nom, puis ce qui se passe si on le touche."""
+
+    def __init__(self, text, effect, on_choose=None, chosen=False, first=False, **kw):
+        look = theme.GOOD_SOFT if chosen else theme.ACCENT_SOFT if on_choose and first else theme.PAPER
+        super().__init__(bg=look, spacing=dp(2), padding=(dp(12), dp(10)), **kw)
+        open_ = on_choose is not None
+        color = theme.GOOD if chosen else theme.ACCENT if open_ else theme.MUTED
+        self.add_widget(label(text, size="15sp", bold=True, color=color))
+        if effect:
+            self.add_widget(label(effect, size="13sp", color=theme.MUTED))
+        if chosen:
+            self.add_widget(Pill(tr("Choisi"), theme.GOOD, theme.CARD))
+        self.active = open_  # pas ``disabled`` : il effacerait presque le texte
+        if open_:
+            self.bind(on_release=lambda *_: on_choose(),
+                      state=lambda _w, state: setattr(self, "opacity", 0.6 if state == "down" else 1))
+
+
+def bubble(message, paths, chosen=None, on_choose=None):
+    """Message de Claude à gauche, les siens à droite. ``on_choose(rang)`` : ses boutons sont actifs."""
     claude = message["claude"]
     line = BoxLayout(size_hint_y=None, padding=(0, 0, dp(36), 0) if claude else (dp(36), 0, 0, 0))
     line.bind(minimum_height=line.setter("height"))
     card = Card(bg=theme.CARD if claude else theme.ACCENT_SOFT, spacing=dp(6))
     if paths:
-        strip = PictureStrip(dp(120))
+        strip = PictureStrip(dp(260 if claude else 120))  # une maquette doit se lire sans l'ouvrir
         strip.show(paths)
         card.add_widget(strip)
     if message["text"]:
         # Réponses de Claude dans une police proche de celle de son appli ; elle paraît plus petite.
         look = dict(size="16sp", font_name=theme.READING) if claude else dict(size="15sp")
         card.add_widget(label(message["text"], **look))
+    for index, (text, effect) in enumerate(message.get("choices") or []):
+        choose = (lambda i=index: on_choose(i)) if on_choose else None
+        card.add_widget(ChoiceRow(text, effect, choose, index == chosen, index == 0))
     card.add_widget(label(("Claude · " if claude else "") + when(message["time"]) if message["time"] else tr("Envoi…"), size="12sp",
                           color=theme.MUTED))
     line.add_widget(card)
@@ -336,7 +409,7 @@ class TalksView(ModalView):
             talks.mark_seen(self.number)
             self.tool.redraw()  # le nombre sur la pastille
         state = (self.failure, [(t["number"], t["updated"], t["title"]) for t in talks.items],
-                 talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]), bool(self._pending))
+                 talk and (len(talk["messages"]), talk["status"], talk["messages"][0]["captures"]), self.tool.sending)
         if repr(state) == self._shown:
             return
         bottom = self._shown is None or self.scroll.scroll_y < 0.05
@@ -384,6 +457,15 @@ class TalksView(ModalView):
         self._shown = None
         self.refresh()
 
+    def _choose(self, message, index):
+        if self.tool.sending:
+            return
+        self.reply.keep()
+        self.reply.lock()
+        self.tool.send_choice(self.number, message, index)
+        self._shown = None
+        self.refresh()
+
     def sent(self, page, number, failure):
         """Fin de l'envoi du message de ``page``. ``number`` : sa discussion, si elle existe."""
         if (self.number or NEW) != page:
@@ -407,7 +489,12 @@ class TalksView(ModalView):
         self.title.text = talk["title"] if talk else pending[1] if pending else tr("Discussions avec Claude")
         self._set_note(STATUS[talk["status"]] if talk else "" if pending else tr("Chargement…"))
         for message in talk["messages"] if talk else []:
-            self.content.add_widget(bubble(message, talks.pictures(self.number, message)))
+            choose = None
+            if not self.tool.sending and talks.can_choose(self.number, message):
+                def choose(index, message=message):
+                    self._choose(message, index)
+            self.content.add_widget(bubble(message, talks.pictures(self.number, message),
+                                           talks.chosen(self.number, message), choose))
         if pending:
             self.content.add_widget(bubble(*pending[2:]))
         self._show_link(True)

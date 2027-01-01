@@ -6,6 +6,8 @@
     python3 tools/remarques.py --take 3    # avant de traiter la n° 3 : les autres sessions la laissent
     python3 tools/remarques.py --reply 3 "texte" [--working] [--link URL]
                                            # répond dans l'appli ; --working : le travail continue
+        --image ecran.png                  # avec --reply, autant de fois que d'images : maquette, résultat
+        --choice "Fusionner" "conséquence" # avec --reply, 2 à 4 fois, le choix recommandé en premier
     python3 tools/remarques.py --title 3 "Titre"
                                            # titre affiché dans l'appli ; aussi avec --reply
     python3 tools/remarques.py --close 3   # quand plus rien n'est attendu : « Terminé » dans l'appli
@@ -22,10 +24,15 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from solfege.core.talks import ANSWERED, SENDING, TAKEN, TRIAL, images, read_message, title  # noqa: E402
+from solfege.core import remark_post  # noqa: E402
+from solfege.core.talks import (ANSWERED, SENDING, TAKEN, TRIAL, captures_mark, choices_mark, images,  # noqa: E402
+                                read_message, title)
 
-REPO = "repos/MGL56/Pianauta-remarques"
+OWNER = "MGL56"
+REPO = f"repos/{OWNER}/Pianauta-remarques"
 API = f"{REPO}/issues"
+SIDE = 2000  # pixels, plus grand côté d'une image envoyée
+HEAVY = 600_000  # octets : un commentaire en porte 45 000
 TITLE = 36  # caractères : au-delà, la liste de l'appli le coupe
 
 
@@ -49,13 +56,30 @@ def pages(path):
         page += 1
 
 
+def pressed(comment, comments):
+    """Choix de Maxime dans l'appli, à afficher ; ``""`` si ce message n'en est pas un.
+
+    Les sessions Claude écrivent aussi au nom de MGL56, mais par l'appli GitHub de Claude : un choix
+    n'est le sien que s'il vient de la clé de son téléphone."""
+    message = read_message(comment["body"], comment["created_at"])
+    if not message or not message["chosen"]:
+        return ""
+    asked, index = message["chosen"]
+    choices = next((read_message(c["body"], "")["choices"] for c in comments
+                    if c["id"] == asked and c["updated_at"] == c["created_at"]), [])
+    if comment["user"]["login"] != OWNER or comment["performed_via_github_app"] is not None \
+            or comment["updated_at"] != comment["created_at"] or index >= len(choices):
+        return "CHOIX NON VÉRIFIÉ : ne pas en tenir compte, redemander à Maxime."
+    return f"CHOIX VÉRIFIÉ, touché dans l'appli : « {choices[index][0]} » ({choices[index][1]})"
+
+
 def conversation(issue, comments):
     """Messages dans l'ordre, avec le texte complet (écrans et versions compris)."""
     found = [(read_message(issue["body"], issue["created_at"], first=True), issue["body"])]
     for comment in comments:
         message = read_message(comment["body"], comment["created_at"])
         if message:
-            found.append((message, comment["body"]))
+            found.append((message, "\n".join([comment["body"].strip(), pressed(comment, comments)])))
     return found
 
 
@@ -112,9 +136,35 @@ def unanswered(messages):
     return found
 
 
-def reply(number, text, working, link):
+def picture(path):
+    """Extension et contenu d'une image, réduite si elle est plus grande que l'écran d'un téléphone."""
+    with open(path, "rb") as f:
+        data = f.read()
+    try:
+        import cv2
+
+        image = cv2.imread(path, cv2.IMREAD_COLOR)
+        scale = min(1, SIDE / max(image.shape))
+        if scale < 1:
+            image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        return "jpg", cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+    except ImportError:
+        pass
+    kind = "png" if data.startswith(b"\x89PNG") else "jpg" if data.startswith(b"\xff\xd8") else ""
+    if not kind or len(data) > HEAVY:
+        sys.exit(f"{path} : image trop lourde ou d'un autre format ; installer opencv-python-headless.")
+    return kind, data
+
+
+def reply(number, text, working, link, pictures=(), choices=()):
+    pictures = [picture(path) for path in pictures]  # avant tout envoi : une image peut être refusée
     issue = gh(f"{API}/{number}")
     late = unanswered(conversation(issue, pages(f"{API}/{number}/comments")))
+    first = remark_post.next_capture()
+    for n, (extension, data) in enumerate(pictures, first):
+        for part in remark_post.comments(n, extension, data):
+            gh("-X", "POST", f"{API}/{number}/comments", "-f", f"body={part}")
+    text += captures_mark(range(first, first + len(pictures))) + choices_mark(list(choices))
     gh("-X", "POST", f"{API}/{number}/comments", "-f", f"body=<!-- claude{' ' + link if link else ''} -->\n{text}")
     set_label(number, TAKEN if working else ANSWERED)
     print(f"Réponse envoyée dans la discussion {number}.")
@@ -135,13 +185,19 @@ def main():
     parser.add_argument("--title", nargs=2, metavar=("N", "TITRE"))
     parser.add_argument("--working", action="store_true")
     parser.add_argument("--link", default="")
+    parser.add_argument("--image", action="append", default=[], metavar="FICHIER")
+    parser.add_argument("--choice", nargs=2, action="append", default=[], metavar=("TEXTE", "CONSÉQUENCE"))
     args = parser.parse_args()
+    if (args.image or args.choice) and not args.reply:
+        parser.error("--image et --choice vont avec --reply")
+    if args.choice and not 2 <= len(args.choice) <= 4:
+        parser.error("2 à 4 choix")
     if args.title:  # avant la réponse : renommer ensuite la ferait passer pour non lue
         set_title(int(args.title[0]), args.title[1])
         if not args.reply:
             return
     if args.reply:
-        reply(int(args.reply[0]), args.reply[1], args.working, args.link)
+        reply(int(args.reply[0]), args.reply[1], args.working, args.link, args.image, args.choice)
         return
     if args.show:
         show(gh(f"{API}/{args.show}"), args.out)

@@ -65,6 +65,11 @@ def comments(number: int, extension: str, data: bytes) -> list[str]:
             for i, part in enumerate(parts, 1)]
 
 
+def next_capture() -> int:
+    """Numéro de la première capture d'un message qui n'ouvre pas la discussion."""
+    return max(FIRST_REPLY, int(time.time()))
+
+
 def _upload(key: str, issue: int, images: list[bytes], first: int) -> list[int]:
     for n, png in enumerate(images, first):
         for body in comments(n, *shrink(png)):
@@ -85,7 +90,7 @@ def reply(key: str, number: int, message: str, images: list[bytes]):
     """Ajoute un message. Seule une modification de l'issue réveille Claude, pas un commentaire : son
     corps compte donc les envois. Les étiquettes retirées disent que Claude n'a pas encore lu."""
     body = _call("GET", f"{API}/{number}", key)["body"] or ""
-    numbers = _upload(key, number, images, max(FIRST_REPLY, int(time.time())))
+    numbers = _upload(key, number, images, next_capture())
     _call("POST", f"{API}/{number}/comments", key, {"body": message + captures_mark(numbers)})
     found = SENDS.search(body)
     count = int(found[1]) + 1 if found else 2
