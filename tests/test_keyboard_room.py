@@ -1,0 +1,34 @@
+"""Place laissée au clavier : le champ de réponse doit toujours rester au-dessus."""
+from solfege.core.keyboard_room import PATIENCE, KeyboardRoom, hidden_by
+
+W, H = 1080, 2424  # Pixel 9a
+
+
+def test_either_measure_is_enough():
+    assert hidden_by(H, 900, H - 63) == 900
+    assert hidden_by(H, 0, H - 900) == 900
+    assert hidden_by(H, 0, H - 63) == hidden_by(H, 0, 0) == 0  # barre de navigation, ou rien
+
+
+def test_without_any_measure_the_room_is_estimated():
+    room = KeyboardRoom()
+    assert room.height(True, 0, W, H, 10) == 0
+    assert room.height(True, 0, W, H, 10 + 2 * PATIENCE) > H * 0.4
+    assert room.height(True, 0, H, W, 12) > W * 0.5  # en paysage
+    assert room.height(False, 0, W, H, 13) == 0
+    assert room.height(True, 0, W, H, 14) == 0  # nouvelle attente
+    assert "estimé" in str(room)
+
+
+def test_a_measure_is_trusted_from_then_on():
+    room = KeyboardRoom()
+    assert room.height(True, 900, W, H, 10) == 900
+    assert room.height(True, 0, W, H, 20) == 0  # clavier replié
+    assert str(room) == "900 px, mesuré"
+
+
+def test_a_plugged_keyboard_takes_no_room():
+    assert KeyboardRoom().height(True, 0, W, H, 10, True) == 0
+    room = KeyboardRoom()
+    room.height(True, 0, W, H, 10)
+    assert room.height(True, 0, W, H, 20, True) == 0

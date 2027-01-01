@@ -1,14 +1,23 @@
 """Clavier d'Android : correction et suggestions, et place qu'il prend à l'écran."""
 from __future__ import annotations
 
+import time
+
 from kivy.logger import Logger
 from kivy.utils import platform
+
+from ..core.keyboard_room import KeyboardRoom, hidden_by
 
 # android.text.InputType
 _KEYS_ONLY = 0  # TYPE_NULL, le choix de Kivy : touche par touche, sans suggestions
 _TEXT = 0x1  # TYPE_CLASS_TEXT
 _CAP_SENTENCES, _AUTO_CORRECT, _MULTI_LINE = 0x4000, 0x8000, 0x20000
 
+_EDGE_TO_EDGE = 35  # Android 15 : la fenêtre occupe tout l'écran
+_ADJUST_RESIZE = 0x10  # WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+_HARD_KEYBOARD_OPEN = 1  # Configuration.HARDKEYBOARDHIDDEN_NO
+
+room = KeyboardRoom()
 _SDL = []  # classes Java, lues une seule fois
 
 
@@ -81,25 +90,52 @@ def _restart_with(activity, sdl, kind, before):
         activity.changeKeyboard(_KEYS_ONLY)
 
 
-def covered(window_height: int) -> int:
+def prepare():
+    """Demande à Android de donner la hauteur du clavier. À partir d'Android 15 seulement : avant, il
+    réduirait toute la fenêtre."""
+    if platform != "android":
+        return
+    try:
+        from android.runnable import run_on_ui_thread  # type: ignore
+        from jnius import autoclass  # type: ignore
+
+        if autoclass("android.os.Build$VERSION").SDK_INT < _EDGE_TO_EDGE:
+            return
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        run_on_ui_thread(lambda: activity.getWindow().setSoftInputMode(_ADJUST_RESIZE))()
+    except Exception as exc:  # pragma: no cover - dépend de l'appareil
+        Logger.warning(f"Clavier: mode de la fenêtre non modifié ({exc})")
+
+
+def covered(writing: bool, width: int, height: int) -> int:
     """Pixels cachés par le clavier en bas de la fenêtre. Android ne déplace pas l'interface seul."""
     if platform != "android":
         return 0
+    hidden, nothing = _measure(height) if writing else (0, False)
+    return room.height(writing, hidden, width, height, time.monotonic(), nothing)
+
+
+def _measure(window_height):
+    """Hauteur donnée par Android (0 si inconnue), et si rien n'est à libérer : vrai clavier branché,
+    ou fenêtre déjà réduite."""
     try:
         from jnius import autoclass  # type: ignore
 
-        view = autoclass("org.kivy.android.PythonActivity").mActivity.getWindow().getDecorView()
-        if autoclass("android.os.Build$VERSION").SDK_INT >= 30:
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        view = activity.getWindow().getDecorView()
+        shrunk = 0
+        frame = autoclass("android.graphics.Rect")()
+        view.getWindowVisibleDisplayFrame(frame)
+        if autoclass("android.os.Build$VERSION").SDK_INT >= _EDGE_TO_EDGE:
             insets = view.getRootWindowInsets()
             kind = autoclass("android.view.WindowInsets$Type").ime()
-            if insets is None or not insets.isVisible(kind):
-                return 0
-            top = view.getHeight() - insets.getInsets(kind).bottom
-        else:
-            frame = autoclass("android.graphics.Rect")()
-            view.getWindowVisibleDisplayFrame(frame)
-            top = frame.bottom - frame.top
-        return max(0, window_height - top)  # 0 si la fenêtre s'est déjà réduite
+            bottom = insets.getInsets(kind).bottom if insets is not None else 0
+            shrunk = max(0, view.getHeight() - window_height)
+            hidden = hidden_by(window_height, bottom - shrunk, frame.bottom)
+        else:  # la fenêtre commence sous la barre d'état
+            hidden = hidden_by(window_height, 0, frame.bottom - frame.top)
+        config = activity.getResources().getConfiguration()
+        return hidden, shrunk > 0 or config.hardKeyboardHidden == _HARD_KEYBOARD_OPEN
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Clavier: hauteur illisible ({exc})")
-        return int(window_height * 0.42)
+        return 0, False
