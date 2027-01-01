@@ -18,8 +18,10 @@ class KeyboardRoom:
     """Hauteur à libérer pendant qu'on écrit : celle que donne Android, sinon une estimation."""
 
     def __init__(self):
-        self.measured = False  # une mesure a déjà réussi : un zéro veut dire « pas de clavier »
-        self.last = 0
+        self.measured = False
+        self.last = 0  # dernière hauteur connue
+        self.raw = ""  # ce qu'Android a répondu pendant la dernière saisie
+        self._wide = False  # elle a été mesurée en paysage
         self._since = None  # début de l'écriture
 
     def height(self, writing: bool, hidden: int, width: int, height: int, now: float,
@@ -30,13 +32,19 @@ class KeyboardRoom:
             return 0
         if self._since is None:
             self._since = now
+        wide = width > height
         if hidden > 0:
-            self.measured = True
-        elif not self.measured and not nothing and now - self._since >= PATIENCE:
-            hidden = int(height * (LANDSCAPE if width > height else PORTRAIT))
+            self.measured, self._wide = True, wide
+        elif nothing:
+            return 0
+        elif self.measured and self._wide == wide:  # tant qu'on écrit, le clavier est là : un zéro est une erreur
+            hidden = self.last
+        elif now - self._since >= PATIENCE:
+            hidden = int(height * (LANDSCAPE if wide else PORTRAIT))
         if hidden > 0:
             self.last = hidden
         return hidden
 
     def __str__(self):
-        return f"{self.last} px, {'mesuré' if self.measured else 'estimé'}" if self.last else "jamais vu"
+        text = f"{self.last} px, {'mesuré' if self.measured else 'estimé'}" if self.last else "jamais vu"
+        return f"{text} ({self.raw})" if self.raw else text

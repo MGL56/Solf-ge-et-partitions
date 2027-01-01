@@ -123,7 +123,7 @@ def _measure(window_height):
 
         activity = autoclass("org.kivy.android.PythonActivity").mActivity
         view = activity.getWindow().getDecorView()
-        shrunk = 0
+        shrunk = bottom = 0
         frame = autoclass("android.graphics.Rect")()
         view.getWindowVisibleDisplayFrame(frame)
         if autoclass("android.os.Build$VERSION").SDK_INT >= _EDGE_TO_EDGE:
@@ -134,8 +134,9 @@ def _measure(window_height):
             hidden = hidden_by(window_height, bottom - shrunk, frame.bottom)
         else:  # la fenêtre commence sous la barre d'état
             hidden = hidden_by(window_height, 0, frame.bottom - frame.top)
+        room.raw = f"ime {bottom}, visible {frame.top}-{frame.bottom}, fenêtre {window_height}/{view.getHeight()}"
         config = activity.getResources().getConfiguration()
-        return hidden, shrunk > 0 or config.hardKeyboardHidden == _HARD_KEYBOARD_OPEN
+        return hidden, shrunk > window_height * 0.15 or config.hardKeyboardHidden == _HARD_KEYBOARD_OPEN
     except Exception as exc:  # pragma: no cover - dépend de l'appareil
         Logger.warning(f"Clavier: hauteur illisible ({exc})")
         return 0, False

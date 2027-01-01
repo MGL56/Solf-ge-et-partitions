@@ -152,7 +152,7 @@ class FeedbackTool:
         Clock.schedule_once(self._shoot, 0)
 
     def _shoot(self, _dt):
-        """La capture va au message de la page ouverte, sinon au nouveau message, sous la liste."""
+        """La capture va au message de la page ouverte, sinon au nouveau message, au-dessus de la liste."""
         target, view, a = self.target, self.view, app()
         reply = view.reply if view is not None else None
         screen = a.sm.current
