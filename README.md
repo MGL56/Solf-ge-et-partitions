@@ -165,7 +165,7 @@ premières notes.
   ligne / interligne (statistiques et fin de séance).
 - **Progrès**, en deux onglets, sur 7, 30 ou 90 jours ou depuis le début :
   - *Solfège* : précision par jour et par type d'exercice, temps de réponse, leçons de théorie
-    acquises, maîtrise note par note affichée sur la portée, confusions.
+    acquises, maîtrise note par note sur les deux portées (sol et fa), confusions.
   - *Morceaux* : passages au tempo, part de notes justes (quand le piano est écouté), minutes
     par jour, passages à rejouer, avancement de chaque morceau.
   - Dans chaque onglet, l'historique des dernières séances se déplie en touchant sa ligne.
