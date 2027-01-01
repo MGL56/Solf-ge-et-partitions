@@ -36,7 +36,7 @@ from ...core import library as lib
 from ...core import pedal as damper
 from ...core.audio_sync import parse_mpos
 from ...core.exercise import COUNT, ExerciseConfig
-from ...core.i18n import N_, lower_first, tr, trn
+from ...core.i18n import lower_first, tr, trn
 from ...core.musicxml import ScoreError
 from ...core.notes import note_name
 from ...core.pieces import PassageClock
@@ -47,6 +47,7 @@ from ...core.score_edit import ScoreEditor
 from ...platform import files
 from ...platform.note_input import MIC
 from .. import theme
+from ..countdown import with_countdown
 from ..play_along import PlayAlong
 from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..score_view import ScoreScroll, ScoreView, glyph_texture
@@ -174,7 +175,6 @@ class PerLineControl(BoxLayout):
 class ScoreScreen(PlayAlong, Screen):
     COUNTDOWN = False
     FOLLOW_TOP = True
-    DONE = N_("Morceau terminé.")
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -215,7 +215,8 @@ class ScoreScreen(PlayAlong, Screen):
         self.view.bind(on_seek=self._on_seek, on_drop=self._on_drop, on_pick=self._on_pick,
                        page=lambda *_: self.per_line.show(self.view.per_line, self.view.usual_count))
         self.scroll = ScoreScroll(self.view, do_scroll_x=False, bar_width=dp(3))
-        root.add_widget(self.scroll)
+        area, self.countdown = with_countdown(self.scroll)
+        root.add_widget(area)
 
         self.message = Label(text="", color=theme.MUTED, font_size="14sp", size_hint_y=None,
                              height=0, halign="center", valign="middle")
@@ -265,8 +266,15 @@ class ScoreScreen(PlayAlong, Screen):
         self.compact_progress = SeekBar()
         self.compact_progress.bind(on_seek=self._on_seek_bar)
         self.compact.add_widget(self.compact_progress)
-        self.compact_time = self._time_label()
+        self.compact_time = self._time_label(dp(34))
         self.compact.add_widget(self.compact_time)
+        # Sans lui, on ne trouvait pas où changer le tempo : il déplie la barre.
+        self.compact_tempo = secondary("", lambda: self._set_collapsed(False), size_hint=(None, None),
+                                       width=dp(66), height=dp(32), font_size="13sp",
+                                       pos_hint={"center_y": 0.5})
+        self.tempo.bind(value=self._show_tempo)
+        self._show_tempo(None, self.tempo.value)
+        self.compact.add_widget(self.compact_tempo)
         self.compact.add_widget(self._fullscreen_button())
         expand = ChevronButton(up=True)
         expand.bind(on_release=lambda *_: self._set_collapsed(False))
@@ -279,6 +287,9 @@ class ScoreScreen(PlayAlong, Screen):
         root.add_widget(self.bar)
         self._layout_bar()
         self.add_widget(root)
+
+    def _show_tempo(self, _w, value):
+        self.compact_tempo.text = f"{int(value)} bpm"
 
     def tour_targets(self):
         if self.score is None:  # partition illisible
@@ -507,6 +518,20 @@ class ScoreScreen(PlayAlong, Screen):
     # ------------------------------------------------------------ ouverture
     def open(self, score_id: int):
         a = app()
+        self._reset()
+        self.row = a.library.get(score_id)
+        self.topbar.title = self.row["title"] if self.row else tr("Partition")
+        try:
+            # Déjà lue pour la carte de « Morceaux » ; sinon, l'erreur dit ce qui ne va pas.
+            score = (a.load_score(score_id) if self.row else None) or a.library.load(self.row)
+        except (ScoreError, OSError) as exc:
+            self.view.clear()
+            self._show_message(tr("Partition illisible : {exc}", exc=exc))
+            return
+        self._show_score(score)
+
+    def _reset(self):
+        """Quitte la partition précédente."""
         self._save_time()  # autre partition ouverte d'ici, comme une copie
         self._set_fullscreen(False)
         self._stop_edit()
@@ -515,24 +540,48 @@ class ScoreScreen(PlayAlong, Screen):
         self._replay = False
         self.show_stopped()
         self.view.set_marks({})
-        self.row = a.library.get(score_id)
-        self.topbar.title = self.row["title"] if self.row else tr("Partition")
-        self.score = None
-        self.timeline = None
-        try:
-            # Déjà lue pour la carte de « Morceaux » ; sinon, l'erreur dit ce qui ne va pas.
-            self.score = (a.load_score(score_id) if self.row else None) or a.library.load(self.row)
-        except (ScoreError, OSError) as exc:
-            self.view.clear()
-            self._show_message(tr("Partition illisible : {exc}", exc=exc))
-            return
-        self._set_pedal(damper.is_on(self.row["pedal"], self.score))
+        self.score = self.timeline = None
+
+    def _show_score(self, score):
+        self.score = score
+        self._set_pedal(self._pedal_on())
         self.view.per_line = self.row["per_line"] or 0
-        self.view.show(self.score)
-        self.clock = PassageClock(self.score, measure_order(self.score))
+        self.view.show(score)
+        self.clock = self._make_clock()
         self.scroll.scroll_y = 1
         self._follow_system = None
         self._start_sound()
+
+    # Redéfinis pour un passage.
+    def _pedal_on(self):
+        return damper.is_on(self.row["pedal"], self.score)
+
+    def _make_timeline(self, pedal):
+        return build_timeline(self.score, pedal)
+
+    def _make_clock(self):
+        return PassageClock(self.score, measure_order(self.score))
+
+    def _first_tempo(self):
+        return self.row.get("tempo") or round(self.timeline.base_tempo)
+
+    def _keep_tempo(self, value):
+        app().library.update(self.row["id"], tempo=value)
+        self.row["tempo"] = value
+
+    def _sound_version(self):
+        """Change avec la partition : le son déjà fabriqué n'est plus le bon."""
+        return app().library.version(self.row["id"])
+
+    def _count_time(self, playing):
+        """Le temps compte quand on joue au piano."""
+        if playing:
+            if not self.timer.elapsed(0):
+                self.started_at = datetime.now()
+            self.timer.start(time.monotonic())
+        else:
+            self.timer.pause(time.monotonic())
+        Window.allow_screensaver = not playing  # les mains sont sur le piano, pas sur l'écran
 
     def library_changed(self):
         """Appelé quand la bibliothèque change (audio MuseScore prêt, échec…)."""
@@ -607,9 +656,7 @@ class ScoreScreen(PlayAlong, Screen):
             self._layout_bar()
             self._show_message(tr("Aucune note reconnue dans cette partition."))
             return
-        base = self.timeline.base_tempo
-        tempo = self.row.get("tempo") or round(base)
-        self._set_tempo_silently(max(self.tempo.minimum, min(self.tempo.maximum, tempo)))
+        self._set_tempo_silently(max(self.tempo.minimum, min(self.tempo.maximum, self._first_tempo())))
         self._use_musescore()
 
     def _set_tempo_silently(self, value):
@@ -693,7 +740,7 @@ class ScoreScreen(PlayAlong, Screen):
 
     def _set_pedal(self, on):
         self.pedal = on
-        self.timeline = build_timeline(self.score, on)
+        self.timeline = self._make_timeline(on)
         self.pedal_button.bg = theme.ACCENT if on else theme.CARD
         self.pedal_button.fg = theme.ON_ACCENT if on else theme.INK
 
@@ -716,7 +763,7 @@ class ScoreScreen(PlayAlong, Screen):
     def _use_phone_sound(self, wanted):
         """Joue le son fabriqué sur l'appareil à ce tempo ; le fabrique s'il manque."""
         score_id, key = self.row["id"], ("phone", wanted, self.pedal)
-        version = app().library.version(score_id)
+        version = self._sound_version()
         if version is None:
             self._no_sound(tr("Partition introuvable."))
             return
@@ -742,9 +789,8 @@ class ScoreScreen(PlayAlong, Screen):
         self._apply_tempo()
 
     def _phone_ready(self, score_id, version, path):
-        a = app()
         if self.row is None or self.row["id"] != score_id or self.editor is not None \
-                or a.library.version(score_id) != version \
+                or self._sound_version() != version \
                 or self._server_versions():
             return  # autre partition, correction en cours, ou son MuseScore arrivé avant
         if path is None:
@@ -899,10 +945,7 @@ class ScoreScreen(PlayAlong, Screen):
         super()._start_bar()
         self._replay = True
         self.compact_run.icon = "stop"
-        if not self.timer.elapsed(0):
-            self.started_at = datetime.now()
-        self.timer.start(time.monotonic())
-        Window.allow_screensaver = False  # les mains sont sur le piano, pas sur l'écran
+        self._count_time(True)
         self._topbar_trigger()
 
     def stop_run(self):
@@ -911,8 +954,7 @@ class ScoreScreen(PlayAlong, Screen):
             return
         super().stop_run()
         self._show_info()
-        self.timer.pause(time.monotonic())
-        Window.allow_screensaver = True
+        self._count_time(False)
         self._follow_system = None
         self._topbar_trigger()
         if self._tempo_waits:
@@ -920,6 +962,7 @@ class ScoreScreen(PlayAlong, Screen):
             self._use_musescore()
 
     def show_stopped(self):
+        self.countdown.number = 0
         self.start_button.mode = "replay" if self._replay else "start"
         self.compact_run.icon = "piano"
 
@@ -956,8 +999,7 @@ class ScoreScreen(PlayAlong, Screen):
     def _on_tempo(self, _w, value):
         if getattr(self, "_tempo_lock", False) or self.timeline is None or not self.row:
             return
-        app().library.update(self.row["id"], tempo=int(value))
-        self.row["tempo"] = int(value)
+        self._keep_tempo(int(value))
         self._apply_tempo()
         # On attend que le réglage se stabilise avant de demander un rendu.
         if self._tempo_event is not None:
@@ -991,10 +1033,11 @@ class ScoreScreen(PlayAlong, Screen):
     def _run_seconds(self) -> float:
         """Place de la barre qui avance au piano."""
         starts, times = self.clock.starts, self.timeline.occurrence_start
-        i = max(0, bisect_right(starts, self._q) - 1)
+        q = max(self._q, self._start_q)  # compte à rebours : la barre attend
+        i = max(0, bisect_right(starts, q) - 1)
         q0, q1 = starts[i], (starts + [self.clock.total])[i + 1]
         t0, t1 = times[i], (times + [self.timeline.duration])[i + 1]
-        share = float((self._q - q0) / (q1 - q0)) if q1 > q0 else 0.0
+        share = float((q - q0) / (q1 - q0)) if q1 > q0 else 0.0
         return t0 + max(0.0, min(1.0, share)) * (t1 - t0)
 
     def _go(self, seconds):
@@ -1037,7 +1080,8 @@ class ScoreScreen(PlayAlong, Screen):
                 bar.value = position / duration if duration else 0
         if p is not None:
             now, total = p.clock(position)
-            self.time_label.text = self.compact_time.text = f"{fmt_clock(now)} / {fmt_clock(total)}"
+            self.compact_time.text = fmt_clock(now)
+            self.time_label.text = f"{fmt_clock(now)} / {fmt_clock(total)}"
         if self._run is not None:
             return
         playing = bool(p and p.playing)

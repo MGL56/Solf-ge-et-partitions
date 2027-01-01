@@ -1,9 +1,6 @@
 """Apprendre un morceau : grille de ses passages, réglages, travail d'un passage. La liste des
 morceaux est dans library.py."""
-import threading
-from datetime import date
 
-from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import BooleanProperty
@@ -13,23 +10,16 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
-from ...core import pedal as damper
 from ...core import practice
-from ...core.audio_sync import parse_mpos
-from ...core.i18n import N_, Table, lower_first, tr, trn
+from ...core.i18n import Table, lower_first, tr, trn
 from ...core.pieces import (
-    AT_TEMPO, BOTH, HAND_SHORT, HAND_TITLES, LEFT, RIGHT, START_RATIO, STATUS_TITLES,
-    Notebook, PassageClock, excerpt, hand_measures, listen_segments, next_status, progress, timeline_place, written_tempo,
+    BOTH, HAND_SHORT, HAND_TITLES, LEFT, RIGHT, Notebook, hand_measures, progress,
 )
-from ...core.playback import build_timeline
 from ...core.print_score import READY_TITLE, to_html
 from ...platform import printing
 from ...platform.note_input import MIC, MIDI, SCREEN
 from .. import theme
-from ..player import AudioTrackPlayer, phone_player, phone_renderer
-from ..play_along import PlayAlong
-from ..practice import PracticeScreen, modal
-from ..score_view import ScoreView
+from ..practice import modal
 from ..widgets import (
     Card, LevelBar, ModeIcon, PlainIcon, Segmented, Stepper, app, confirm, primary, secondary,
 )
@@ -484,217 +474,3 @@ class PieceSettingsScreen(ScrollScreen):
             app().go_back()
         confirm(tr("Ne plus apprendre ce morceau ?"), tr("L'avancement sera effacé. La partition reste dans la "
                    "bibliothèque."), [(tr("Retirer"), do, True, "delete"), (tr("Annuler"), None, False)])
-
-
-class PassageScreen(PlayAlong, PracticeScreen):
-    """Travail d'un passage : « Commencer » fait avancer une barre au tempo choisi, après un
-    compte à rebours ; « Écouter » joue seulement les mesures affichées.
-
-    Pendant que la barre avance, le piano est écouté (micro ou MIDI) : chaque note passe en vert
-    si elle est juste et en rythme, en rouge sinon."""
-
-    DONE = N_("Passage terminé : recommencez, ou touchez « J'ai terminé ».")
-
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        self.passage = None
-        self.player = None
-        self._listen = None  # suivi de l'écoute
-        self.info = label("", size="14sp", color=theme.MUTED)
-        self.view = ScoreView()
-        self.view.bind(loading=self._show_loading)
-        self.content.padding = (0, dp(4), 0, dp(12))
-        self.hands = label("", size="14sp", bold=True, color=theme.ACCENT)
-        box = BoxLayout(orientation="vertical", size_hint_y=None, padding=(dp(16), 0),
-                        spacing=dp(2))
-        box.bind(minimum_height=box.setter("height"))
-        box.add_widget(self.hands)
-        box.add_widget(self.info)
-        self.heading = box
-        self.content.add_widget(box)
-        self.content.add_widget(self.view)
-        self.listen_button = secondary(tr("Écouter"), self.toggle_listen, size_hint_x=0.75,
-                                       icon="sound")
-        self.tempo_row.add_widget(self.listen_button)
-
-    def open(self, passage_id, hand=BOTH, minutes=0, bpm=None, draft=None):
-        """Renvoie faux si le passage n'existe plus ou si la partition est illisible. ``bpm`` :
-        tempo conseillé par le parcours. ``draft`` : passage d'un morceau pas commencé, à la
-        place de ``passage_id`` ; le morceau ne commence qu'à l'enregistrement de la séance."""
-        a = app()
-        book = open_book()
-        p = draft or book.track(passage_id, hand)
-        score = a.load_score(p["score_id"]) if p else None
-        if score is None or p["first"] >= score.measure_count:
-            return False
-        self._release()
-        self.passage = p
-        self._played = [0, 0]
-        self.hands.text = HAND_TITLES[hand]
-        self.score = score
-        self.last = min(p["last"], score.measure_count - 1)
-        piece = book.piece(p["score_id"])
-        self.piece_title = piece["title"] if piece else a.library.get(p["score_id"])["title"]
-        self.target = piece["target_bpm"] if piece else written_tempo(score)
-        self.begin(passage_title(p, score), minutes)
-        self.view.show(excerpt(score, p["first"], self.last, hand))
-        self.clock = PassageClock(self.view.score)
-        self.tempo.value = bpm or p["bpm"] or max(20, round(self.target * START_RATIO))
-        self.view.set_marks({})
-        self.source = a.settings_get("piece_input", MIC)
-        self._show_info()
-        threading.Thread(target=a.prepare_sounds, args=([],), daemon=True).start()  # clics
-        return True
-
-    def on_leave(self, *_):
-        super().on_leave()
-        self._release()
-
-    def _show_info(self):
-        p = self.passage
-        last = " · " + tr("dernière fois : {n}", n=p["bpm"]) if p["bpm"] else ""
-        self._say(tr("Tempo visé : {n} bpm", n=self.target) + last)
-
-    def _say(self, text, color=None):
-        self.info.text, self.info.color = text, color or theme.MUTED
-
-    # -------------------------------------------------------------- écoute
-    def toggle_listen(self):
-        listening = self._listen is not None
-        self.stop_run()
-        if listening:
-            return
-        if self.player is None and not self._load_player():
-            return  # le son se prépare : l'écoute partira toute seule
-        self._segments = listen_segments(self.player.timeline, self.passage["first"], self.last)
-        if not self._segments:
-            return
-        self.listen_button.text, self.listen_button.icon = tr("Arrêter"), "stop"
-        self._say(tr("Écoute") + f" · {self.player.audio_tempo} bpm", theme.ACCENT)
-        self._follow_bounds = None
-        self.player.seek(self._segments[0][0])
-        self.player.play()
-        self._listen = Clock.schedule_interval(self._track, 0)
-
-    def _load_player(self):
-        """Prépare la version MuseScore la plus proche du tempo visé, ou à défaut le son de
-        l'appareil ; faux s'il faut d'abord le fabriquer."""
-        a = app()
-        row = a.library.get(self.passage["score_id"])
-        pedal = damper.is_on(row["pedal"], self.score)  # réglée sur l'écran « Écouter »
-        if self.passage["hand"] != BOTH:  # MuseScore joue toujours les deux mains
-            alone = excerpt(self.score, 0, self.score.measure_count - 1, self.passage["hand"])
-            return self._load_phone_player(build_timeline(alone, pedal), pedal)
-        timeline = build_timeline(self.score, pedal)
-        # MuseScore joue toujours la pédale écrite, et ne la devine jamais.
-        versions = (a.library.audio_versions(row) if pedal == damper.is_written(self.score)
-                    else {})
-        if not versions:
-            return self._load_phone_player(timeline, pedal)
-        # Clé 0 : version au tempo écrit.
-        chosen = min(versions, key=lambda k: abs((k or timeline.base_tempo) - self.target))
-        ogg, mpos = versions[chosen]
-        with open(mpos, "rb") as f:
-            events = parse_mpos(f.read())
-        player = AudioTrackPlayer(timeline, ogg, events, a.init_audio)
-        player.prepare()
-        if not player.ready:
-            player.release()
-            return False
-        player.audio_tempo = round(timeline.base_tempo * player.tempo_ratio)
-        self.player = player
-        return True
-
-    def _load_phone_player(self, timeline, pedal):
-        score_id, passage_id = self.passage["score_id"], self.passage["id"]
-        tempo = int(self.target)
-        version = app().library.version(score_id)
-        if version is None:
-            self._say(tr("Partition introuvable."), theme.WARN)
-            return False
-        if self.passage["hand"] != BOTH:  # son à part de celui des deux mains
-            version = (version[0], f"{version[1]}-{self.passage['hand']}")
-        path = phone_renderer().find(score_id, version, tempo, pedal)
-        if path is not None:
-            self.player = phone_player(timeline, path, tempo)
-            if self.player is None:
-                self._say(tr("Son illisible sur cet appareil."), theme.WARN)
-            return self.player is not None
-
-        def ready(done):
-            if app().sm.current != self.name or self.passage["id"] != passage_id \
-                    or self._run is not None or self._asking or self.player is not None:
-                return
-            if done is None:
-                self._say(tr("Le son n'a pas pu être fabriqué."), theme.WARN)
-            else:
-                self.toggle_listen()
-
-        self._say(tr("Le son se prépare…"), theme.ACCENT)
-        phone_renderer().request(score_id, version, tempo, timeline, ready, pedal)
-        return False
-
-    def _track(self, _dt):
-        """Suit le son avec la barre et l'arrête à la dernière note affichée."""
-        player = self.player
-        if not player.playing or player.position >= self._segments[0][1] - 0.02:
-            self._segments.pop(0)
-            if not self._segments or not player.playing:
-                self.stop_run()
-                return
-            player.seek(self._segments[0][0])  # saute une reprise
-            return
-        measure, onset = timeline_place(player.timeline, self.score, player.position)
-        index = measure - self.passage["first"]
-        if 0 <= index < len(self.clock.lengths):
-            self._bar(index, onset, player.timeline.sounding(player.position))
-
-    def _stop_listening(self):
-        if getattr(self, "_listen", None) is not None:
-            self._listen.cancel()
-            self._listen = None
-            self.listen_button.text, self.listen_button.icon = tr("Écouter"), "sound"
-        if getattr(self, "player", None) is not None:
-            self.player.pause()
-
-    def _release(self):
-        self._stop_listening()
-        if self.player is not None:
-            self.player.release()
-            self.player = None
-
-    def ask_finish(self):
-        self.stop_run()
-        p = self.passage
-        bpm = int(self.tempo.value)
-        view, card = modal(tr("Comment était-ce ?"))
-        rating = Segmented(options=list(practice.RATING_TITLES.items()), value=practice.GOOD,
-                           icons=RATING_ICONS, above=True)
-        review = label("", size="14sp", color=theme.MUTED, halign="center")
-
-        def show_review(_w, r):
-            today = date.today()
-            due = practice.due_date(today, practice.next_interval(p["interval_days"], r))
-            status = next_status(p["status"], bpm, self.target, r)
-            review.text = f"{STATUS_TITLES[status]} · {practice.due_text(due, today)}"
-            review.color = theme.GOOD if status == AT_TEMPO else theme.MUTED
-
-        rating.bind(value=show_review)
-        show_review(rating, rating.value)
-
-        def save():
-            view.dismiss()
-            notes, good = self._played
-            book = Notebook(app().storage)
-            book.record(book.adopt(p, self.score), p["hand"], bpm, rating.value, self.elapsed,
-                        notes=notes, good=good)
-            self.save(practice.PIECE, f"{self.piece_title} · {self.topbar.title} · "
-                                      f"{lower_first(HAND_TITLES[p['hand']])}")
-
-        card.add_widget(rating)
-        card.add_widget(review)
-        card.add_widget(label(tr("Tempo atteint : {bpm} bpm (visé : {target})", bpm=bpm, target=self.target), size="13sp",
-                              color=theme.MUTED, halign="center"))
-        card.add_widget(primary(tr("Enregistrer"), save, icon="save"))
-        card.add_widget(secondary(tr("Continuer à jouer"), view.dismiss, icon="play"))
-        view.open()
