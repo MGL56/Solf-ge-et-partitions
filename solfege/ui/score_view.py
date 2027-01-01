@@ -72,7 +72,7 @@ class ScoreView(Widget):
 
     loading = BooleanProperty(False)  # mise en page en cours (voir ``show``)
 
-    movable = BooleanProperty(False)  # la barre se déplace avec le doigt, par sa poignée ou son trait
+    movable = BooleanProperty(False)  # la barre se déplace avec le doigt
     dragging = BooleanProperty(False)  # elle est en train d'être déplacée
 
     # ``on_seek`` : instant touché ; ``on_drop`` : instant le plus proche de la barre lâchée
@@ -395,14 +395,13 @@ class ScoreView(Widget):
             system = self.page.systems[si]
             X, top = self._xy(x, system.staff_top - 2.0)
             _, bottom = self._xy(x, system.staff_bottom + 2.0)
+            half = 1.1 * s
+            if self.dragging:  # plus large : se voit de part et d'autre du doigt, sans cacher les notes
+                half = max(2 * s, dp(14))
             group.add(Color(*theme.with_alpha(theme.ACCENT, 0.13)))
-            group.add(Rectangle(pos=(X - 1.1 * s, bottom), size=(2.2 * s, top - bottom)))
+            group.add(Rectangle(pos=(X - half, bottom), size=(2 * half, top - bottom)))
             group.add(Color(*theme.with_alpha(theme.ACCENT, 0.6)))
             group.add(Rectangle(pos=(X - dp(1), bottom), size=(dp(2), top - bottom)))
-            if self.movable:  # poignée
-                r = dp(9) if self.dragging else dp(6)
-                group.add(Color(*theme.ACCENT))
-                group.add(Ellipse(pos=(X - r, top - r), size=(2 * r, 2 * r)))
         group.add(Color(*theme.ACCENT))
         for note_id in self._lit:
             for _si, g in self.page.heads.get(note_id, ()):
@@ -421,7 +420,7 @@ class ScoreView(Widget):
         system = self.page.systems[found[0]]
         x, top = self._xy(found[1], system.staff_top - 2.0)
         _, bottom = self._xy(found[1], system.staff_bottom + 2.0)
-        if abs(touch.x - x) > dp(22) or not bottom <= touch.y <= top + dp(18):
+        if abs(touch.x - x) > dp(22) or not bottom <= touch.y <= top + dp(8):
             return False
         self._held = (touch.pos, time.monotonic(), x - touch.x)
         self._from = self.to_window(*touch.pos)[1]
