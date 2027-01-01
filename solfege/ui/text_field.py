@@ -13,10 +13,11 @@ class TextField(TextInput):
         self._correcting = None  # None : clavier fermé, ou pas encore réglé
         self._match = Clock.create_trigger(self._match_keyboard)
         super().__init__(**kw)
-        self.bind(focus=self._on_focus, text=self._match, cursor=self._match,
+        self.bind(focus=self._restart_on_focus, text=self._match, cursor=self._match,
                   selection_text=self._match)
 
-    def _on_focus(self, _field, focused):
+    def _restart_on_focus(self, _field, focused):
+        # Ne pas l'appeler _on_focus : c'est la méthode de Kivy qui ouvre le clavier.
         self._correcting = None
         if focused:
             self._match()
