@@ -63,3 +63,27 @@ def test_only_new_answers_are_unread(tmp_path):
     assert found.unread == 1 and not found.pending
     found.mark_seen(2)
     assert Talks(str(tmp_path)).unread == 0
+
+
+def test_a_sent_message_shows_at_once_then_gives_way_to_the_real_one(tmp_path):
+    shot = tmp_path / "1.png"
+    shot.write_bytes(b"image")
+    found = Talks(str(tmp_path / "talks"))
+    found.add_sent(3, "Titre", "Bonjour\n\n<!-- détails -->\nEnvoyé depuis : 1", [str(shot)])
+    first = found.get(3)["messages"][0]
+    assert (first["text"], first["captures"], len(found.pictures(3, first))) == ("Bonjour", [1], 1)
+    found.update([])  # liste demandée avant la création
+    assert found.get(3)
+    found.update([issue()])
+    found.add_comments(3, [comment(1, remark_post.comments(1, "png", b"relue")[0])])
+    with open(found.pictures(3, first)[0], "rb") as f:
+        assert f.read() == b"relue"
+
+    found.add_sent(3, "", "Merci", [str(shot)])
+    assert len(found.pictures(3, found.get(3)["messages"][1])) == 1
+    found.add_comments(3, [comment(2, "<!-- claude -->\nMerci"), comment(3, "Merci")])
+    messages = Talks(str(tmp_path / "talks")).get(3)["messages"]
+    assert [(m["claude"], m["text"]) for m in messages] == [(False, "Bonjour"), (True, "Merci"), (False, "Merci")]
+    assert not list((tmp_path / "talks").glob("*local*"))
+    found.update([])
+    assert not found.items

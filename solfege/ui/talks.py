@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from kivy.clock import Clock
-from kivy.graphics import Color, RoundedRectangle
+from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
@@ -18,12 +18,13 @@ from ..platform import dev_mode, keyboard
 from . import theme
 from .screens.base import label
 from .text_field import TextField
-from .widgets import AppButton, Card, app, confirm, primary, secondary
+from .widgets import AppButton, Card, app, primary, secondary
 
 STATUS = Table({SENT: "Envoyé", WORKING: "Claude y travaille", REPLIED: "Claude a répondu",
                 DONE: "Terminé"})
 STATUS_COLORS = {SENT: ("GREY", "GREY_SOFT"), WORKING: ("BLUE", "BLUE_SOFT"),
                  REPLIED: ("OCHRE", "OCHRE_SOFT"), DONE: ("GOOD", "GOOD_SOFT")}
+NEW = 0  # à la place du numéro, tant que la discussion n'est pas créée
 SYNC = 10  # secondes entre deux lectures, discussions ouvertes
 
 
@@ -41,9 +42,18 @@ class Picture(ButtonBehavior, Image):
         self.on_remove = on_remove
         self._fit()
         self.bind(height=self._fit)
+        with self.canvas.after:  # sans bord, une page de discussion se confond avec le fond
+            Color(*theme.MUTED[:3], 0.5)
+            self._edge = Line(width=dp(0.7))
+        self.bind(pos=self._outline, size=self._outline)
+        self._outline()
 
     def _fit(self, *_):
         self.width = self.height * (self.image_ratio or 0.5)
+
+    def _outline(self, *_):
+        edge = dp(1)
+        self._edge.rectangle = self.x + edge, self.y + edge, self.width - 2 * edge, self.height - 2 * edge
 
     def on_release(self):
         view = ModalView(size_hint=(1, 1), background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.9))
@@ -163,9 +173,9 @@ class ReplyBar(BoxLayout):
         for widget in (camera, self.field, self.send):
             row.add_widget(widget)
         self.add_widget(row)
-        self._show_pictures()
+        self.show_pictures()
 
-    def _show_pictures(self):
+    def show_pictures(self):
         paths = self.draft.paths()
         self.strip.show(paths)
         if paths and self.strip.parent is None:
@@ -175,7 +185,7 @@ class ReplyBar(BoxLayout):
 
     def _remove(self, index):
         self.draft.remove(index)
-        self._show_pictures()
+        self.show_pictures()
 
     def keep(self):
         """Garde la réponse commencée."""
@@ -185,15 +195,12 @@ class ReplyBar(BoxLayout):
         else:
             self.draft.save()
 
-    def lock(self, locked):
+    def lock(self):
         """Pendant l'envoi, le message s'affiche au-dessus et le champ se vide."""
         self.field.focus = False
-        self.field.disabled = self.send.disabled = locked
-        self.field.text = "" if locked else self.draft.text
-        if locked:
-            self.remove_widget(self.strip)
-        else:
-            self._show_pictures()
+        self.field.disabled = self.send.disabled = True
+        self.field.text = ""
+        self.remove_widget(self.strip)
 
 
 class TalksView(ModalView):
@@ -201,11 +208,10 @@ class TalksView(ModalView):
         super().__init__(size_hint=(1, 1), background="", background_color=theme.PAPER,
                          overlay_color=(0, 0, 0, 0), auto_dismiss=False, **kw)
         self.tool = tool
-        self.number = None  # discussion affichée, sinon la liste
+        self.number = None  # discussion affichée (``NEW`` : en création), sinon la liste
         self.failure = None
         self._shown = None
         self.reply = None  # réponse en préparation, dans une discussion
-        self._pending = None  # réponse en cours d'envoi : (message, captures)
         root = BoxLayout(orientation="vertical", padding=app().root_box.padding)
         bar = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(4), 0, dp(12), 0), spacing=dp(4))
         back = AppButton(text="‹", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
@@ -240,8 +246,14 @@ class TalksView(ModalView):
         self._keyboard_clock.cancel()
         self._keep_reply()
 
+    @property
+    def _pending(self):
+        """Message de cette discussion en cours d'envoi."""
+        outgoing = self.tool.outgoing
+        return outgoing if outgoing and outgoing[0] == self.number else None
+
     def _keep_reply(self):
-        if self.reply is not None and self._pending is None:
+        if self.reply is not None and not self._pending:
             self.reply.keep()
 
     def _clear_keyboard(self, _dt):
@@ -275,9 +287,11 @@ class TalksView(ModalView):
         self.reply = self.link_button = None
         if number is None:
             self.footer.add_widget(primary(tr("Nouveau message"), self._write, icon="write"))
-        else:
+        elif number != NEW:
             self.reply = ReplyBar(self.tool, number, self._take_picture, self._send)
             self.footer.add_widget(self.reply)
+            if self._pending:
+                self.reply.lock()
         self.refresh()
         self.sync()
 
@@ -291,7 +305,7 @@ class TalksView(ModalView):
             elif self._window is not None:  # autre page ouverte pendant la lecture
                 self.sync()
 
-        self.tool.sync(number, done)
+        self.tool.sync(number or None, done)
 
     def refresh(self):
         """Redessine seulement si quelque chose a changé, pour ne pas bouger sous le doigt."""
@@ -338,29 +352,24 @@ class TalksView(ModalView):
         self.tool.target = number
 
     def _send(self):
-        bar, number = self.reply, self.number
+        bar = self.reply
         bar.keep()
         if bar.draft.empty or self.tool.sending:
             return
-        self._pending = {"claude": False, "text": bar.draft.text.strip(), "time": ""}, bar.draft.paths()
-        bar.lock(True)
+        bar.lock()
+        self.tool.send_reply(bar.draft)
         self._shown = None
         self.refresh()
 
-        def done(failure):
-            self._pending = None
-            if bar.parent is not None:
-                bar.lock(False)
-            if failure:
-                confirm(tr("Message non envoyé"), failure, [(tr("Fermer"), None, True)])
-            if self._window is not None:
-                self._shown = None
-                self.refresh()
-                self.sync()
-            else:
-                self.tool.sync(number)
-
-        self.tool.send_reply(bar.draft, done)
+    def sent(self, page, number, failure):
+        """Fin de l'envoi du message de ``page``. ``number`` : sa discussion, si elle existe."""
+        if self.number != page:
+            self.sync()
+        elif failure and page == NEW:
+            self.dismiss()
+        else:
+            self.reply = None  # déjà envoyée, ou gardée avant l'envoi
+            self.show(number)
 
     def _show_list(self, talks):
         self.title.text = tr("Discussions avec Claude")
@@ -372,14 +381,13 @@ class TalksView(ModalView):
         self.scroll.scroll_y = 1
 
     def _show_talk(self, talks, talk):
-        self.title.text = talk["title"] if talk else tr("Discussions avec Claude")
-        self._set_note(STATUS[talk["status"]] if talk else tr("Chargement…"))
-        if not talk:
-            return
-        for message in talk["messages"]:
+        pending = self._pending
+        self.title.text = talk["title"] if talk else pending[1] if pending else tr("Discussions avec Claude")
+        self._set_note(STATUS[talk["status"]] if talk else "" if pending else tr("Chargement…"))
+        for message in talk["messages"] if talk else []:
             self.content.add_widget(bubble(message, talks.pictures(self.number, message)))
-        if self._pending:
-            self.content.add_widget(bubble(*self._pending))
+        if pending:
+            self.content.add_widget(bubble(*pending[2:]))
         self._show_link(True)
 
     def _show_link(self, visible):
