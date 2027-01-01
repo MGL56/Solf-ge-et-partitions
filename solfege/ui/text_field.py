@@ -37,7 +37,14 @@ class TextField(TextInput):
             self._resume()  # une lettre tapée pendant le redémarrage manquerait au clavier
         elif tail != self._tail:
             self._tail = tail
-            keyboard.set_correction(before, self.multiline)
+            keyboard.set_correction(before)
+
+    def insert_text(self, substring, from_undo=False):
+        """La touche Entrée n'écrit rien dans la copie du clavier : on lui redonne le texte."""
+        super().insert_text(substring, from_undo)
+        if ENABLED and substring == "\n":
+            self._tail = _UNSET
+            self._match()
 
     def paste(self):
         """Le clavier ne voit pas ce texte-là : on le lui redonne."""

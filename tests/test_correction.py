@@ -3,7 +3,7 @@ import ast
 from importlib.util import find_spec
 from pathlib import Path
 
-from solfege.core.correction import split
+from solfege.core.correction import SUGGESTIONS, split
 
 
 def test_the_keyboard_gets_the_text_before_the_cursor():
@@ -22,6 +22,11 @@ def test_a_selection_is_never_corrected():
     assert split("bonjour", 7, True) is None
 
 
+def test_the_keyboard_never_replaces_a_word_by_itself():
+    auto_correct, multi_line = 0x8000, 0x20000  # android.text.InputType
+    assert not SUGGESTIONS & (auto_correct | multi_line)
+
+
 def _methods(path):
     tree = ast.parse(Path(path).read_text(encoding="utf-8"))
     return {f.name for c in tree.body if isinstance(c, ast.ClassDef)
@@ -36,4 +41,4 @@ def test_the_field_hides_no_kivy_method():
     theirs = _methods(kivy / "textinput.py") | _methods(kivy / "behaviors" / "focus.py")
     assert "_on_focus" in theirs
     ours = _methods(Path(__file__).parents[1] / "solfege" / "ui" / "text_field.py")
-    assert ours & theirs == {"__init__", "paste"}
+    assert ours & theirs == {"__init__", "insert_text", "paste"}
