@@ -23,6 +23,8 @@ from .omr_client import _ssl_context
 REPO = "MGL56/Solf-ge-et-partitions"
 MAIN = "main"
 APK_PAGE = f"https://github.com/{REPO}/actions/workflows/apk.yml"
+KEY_PAGE = "https://github.com/settings/personal-access-tokens/new"
+API = f"https://api.github.com/repos/{REPO}"
 CODE = ("main.py", "solfege/", "assets/")
 NATIVE = ("buildozer.spec", "p4a_hook.py", "android_src/", "recipes/")
 # Réglages de buildozer.spec sans effet sur ce que le code téléchargé peut utiliser.
@@ -33,6 +35,7 @@ OLD_IDS = dict.fromkeys(("c82c4fed0ee6ce27", "026e9dec417932e8", "bb6c00c4df5998
                         "b3dcfffd26622773")
 NATIVE_FILE = os.path.join("assets", "native.txt")  # écrit à la compilation de l'APK
 BUILD_FILE = os.path.join("assets", "build.json")  # idem : date, branche et commit de l'APK
+KEY_FILE = "github.key"
 
 
 class DevCodeError(Exception):
@@ -40,14 +43,20 @@ class DevCodeError(Exception):
 
 
 # -------------------------------------------------------------------- GitHub
-def _get(url: str, timeout: float = 60.0) -> bytes:
+def _get(url: str, timeout: float = 60.0, key: str = "") -> bytes:
+    """``key`` : clé d'accès GitHub, nécessaire quand le dépôt est privé."""
     req = request.Request(url, headers={"User-Agent": "lecture-de-notes"})
+    if key:  # pas transmise au serveur vers lequel GitHub renvoie pour une archive
+        req.add_unredirected_header("Authorization", f"Bearer {key}")
     try:
         with request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
             return resp.read()
     except error.HTTPError as exc:
+        if exc.code == 401:
+            raise DevCodeError(tr("GitHub refuse la clé d'accès : elle est fausse ou a expiré.")) from exc
         if exc.code == 404:
-            raise DevCodeError(tr("Branche introuvable sur GitHub (supprimée ?).")) from exc
+            raise DevCodeError(tr("Branche introuvable, ou clé d'accès GitHub absente ou sans accès à ce "
+                                  "dépôt.")) from exc
         if exc.code in (403, 429):
             raise DevCodeError(tr("GitHub limite les demandes : réessayez dans une heure.")) from exc
         raise DevCodeError(tr("Erreur de GitHub ({code}).", code=exc.code)) from exc
@@ -60,15 +69,14 @@ class Branch(NamedTuple):
     label: str  # « n° 50 · Trois couleurs », lisible
 
 
-def branches() -> list[Branch]:
+def branches(key: str = "") -> list[Branch]:
     """Branches du dépôt : ``main``, celles sans pull request, puis les numéros décroissants.
 
     Le numéro et le titre sont ceux de la dernière pull request de la branche."""
-    api = f"https://api.github.com/repos/{REPO}"
     try:
-        names = [b["name"] for b in json.loads(_get(f"{api}/branches?per_page=100", 20))]
+        names = [b["name"] for b in json.loads(_get(f"{API}/branches?per_page=100", 20, key))]
         pulls = {}
-        for pull in json.loads(_get(f"{api}/pulls?state=all&per_page=100", 20)):
+        for pull in json.loads(_get(f"{API}/pulls?state=all&per_page=100", 20, key)):
             head = pull["head"]
             if (head["repo"] or {}).get("full_name") != REPO:  # branche d'une copie du dépôt
                 continue
@@ -88,7 +96,9 @@ def _pull_label(pull: dict) -> str:
     return f"n° {pull['number']} · {title}{state}"
 
 
-def download(branch: str) -> bytes:
+def download(branch: str, key: str = "") -> bytes:
+    if key:
+        return _get(f"{API}/zipball/refs/heads/{parse.quote(branch)}", key=key)
     return _get(f"https://codeload.github.com/{REPO}/zip/refs/heads/{parse.quote(branch)}")
 
 
@@ -147,6 +157,14 @@ def unpack(archive: bytes) -> tuple[str, dict[str, bytes]]:
 
 
 # -------------------------------------------------------------- installation
+def _read(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 class DevCode:
     """Code téléchargé, dans ``<dossier privé>/dev_code``."""
 
@@ -171,11 +189,23 @@ class DevCode:
         os.replace(tmp, os.path.join(self.root, "state.json"))
 
     def _read_app(self, name: str) -> str:
-        try:
-            with open(os.path.join(self.app_dir, name), encoding="utf-8") as f:
-                return f.read().strip()
-        except OSError:
-            return ""
+        return _read(os.path.join(self.app_dir, name))
+
+    @property
+    def key(self) -> str:
+        """Clé d'accès GitHub. Dans son propre fichier, et non dans les réglages : elle ne part
+        ainsi dans aucune sauvegarde."""
+        return _read(os.path.join(self.root, KEY_FILE))
+
+    def set_key(self, key: str):
+        key = "".join(key.split())  # un collage peut ajouter des espaces ou un retour à la ligne
+        if not re.fullmatch(r"[A-Za-z0-9_]+", key):
+            raise DevCodeError(tr("Ce n'est pas une clé d'accès GitHub."))
+        os.makedirs(self.root, exist_ok=True)
+        path = os.path.join(self.root, KEY_FILE)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(key)
+        os.chmod(path, 0o600)
 
     def apk_build(self) -> dict:
         """``time``, ``branch`` et ``sha`` de l'APK installé, ``{}`` s'il est plus ancien."""

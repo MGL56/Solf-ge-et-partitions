@@ -3,7 +3,9 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import zipfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -139,8 +141,50 @@ def test_branches_are_named_and_sorted_by_pull_request_number(monkeypatch):
              pull(98, "d", "Copie supprimée", repo=None), pull(9, "b", "Récente"), pull(8, "b", "Ancienne"),
              pull(20, "c", "Abandon (tickets 1 et 2)", merged=None), pull(7, "supprimee", "Autre")]
     names = [{"name": n} for n in ("a", "b", "c", "d", "main")]
-    monkeypatch.setattr(dev_code, "_get", lambda url, timeout=0: json.dumps(
+    monkeypatch.setattr(dev_code, "_get", lambda url, timeout=0, key="": json.dumps(
         pulls if "/pulls?" in url else names).encode())
     assert dev_code.branches() == [
         ("main", "main"), ("d", "d"), ("a", "n° 100 · Trois couleurs"),
         ("c", "n° 20 · Abandon (fermée)"), ("b", "n° 9 · Récente (fusionnée)")]
+
+
+def test_key_is_kept_apart_from_the_code(dev):
+    assert dev.key == ""
+    dev.set_key(" github_pat_ab\n12 ")
+    dev.install("main", SHA, FILES)
+    select(dev)
+    dev.remove()
+    select(dev)
+    assert dev.key == "github_pat_ab12"
+    with pytest.raises(DevCodeError):
+        dev.set_key("https://github.com")
+    assert dev.key == "github_pat_ab12"
+
+
+def test_key_is_not_sent_past_github(monkeypatch):
+    sent = []
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self):
+            sent.append((self.path, self.headers.get("Authorization")))
+            if self.path.startswith("/api"):
+                self.send_response(302)
+                self.send_header("Location", "/archive")
+            else:
+                self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"zip" if self.path == "/archive" else b"")
+
+        def log_message(self, *_args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Redirect)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(dev_code, "API", f"http://127.0.0.1:{server.server_port}/api")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    try:
+        assert dev_code.download("a/b", "cle") == b"zip"
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert sent == [("/api/zipball/refs/heads/a/b", "Bearer cle"), ("/archive", None)]

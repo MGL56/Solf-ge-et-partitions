@@ -19,7 +19,8 @@ Téléphone ──▶ omr (FastAPI) ├─ read_pages.py : photos ou PDF → .mx
 Il faut un Mac M1 ou plus récent, avec macOS 14 ou plus récent. Dans l'application Terminal :
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MGL56/Solf-ge-et-partitions/main/omr_server/mac.sh | bash
+export CLE=github_pat_…   # clé d'accès GitHub, la même que pour le mode test de l'appli
+curl -fsSL -H "Authorization: Bearer $CLE" -H "Accept: application/vnd.github.raw" https://api.github.com/repos/MGL56/Solf-ge-et-partitions/contents/omr_server/mac.sh | bash
 ```
 
 La commande affiche l'adresse et le jeton à saisir dans l'appli. La même met le serveur à jour, avec le

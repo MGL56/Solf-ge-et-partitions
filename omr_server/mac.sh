@@ -1,10 +1,10 @@
 #!/bin/bash
 # Serveur de lecture des partitions sur un Mac (Apple Silicon), sans Docker.
 #
-#   Installer ou mettre à jour :
-#     curl -fsSL https://raw.githubusercontent.com/MGL56/Solf-ge-et-partitions/main/omr_server/mac.sh | bash
-#   Tout retirer :
-#     curl -fsSL https://raw.githubusercontent.com/MGL56/Solf-ge-et-partitions/main/omr_server/mac.sh | bash -s -- retirer
+#   Installer ou mettre à jour (clé d'accès GitHub, en lecture : le dépôt est privé) :
+#     export CLE=github_pat_…
+#     curl -fsSL -H "Authorization: Bearer $CLE" -H "Accept: application/vnd.github.raw" https://api.github.com/repos/MGL56/Solf-ge-et-partitions/contents/omr_server/mac.sh | bash
+#   Tout retirer : la même commande, terminée par « | bash -s -- retirer ».
 #
 # Tout est dans ~/.pianauta-serveur, sauf le fichier qui lance le serveur à l'ouverture de session
 # (~/Library/LaunchAgents). Aucun mot de passe administrateur, rien d'autre n'est modifié.
@@ -14,7 +14,8 @@ DIR="$HOME/.pianauta-serveur"
 LABEL=fr.pianauta.serveur
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 PORT=${PORT:-8000}
-SOURCE=${PIANAUTA_SOURCE:-https://codeload.github.com/MGL56/Solf-ge-et-partitions/tar.gz/refs/heads/main}
+SOURCE=${PIANAUTA_SOURCE:-https://api.github.com/repos/MGL56/Solf-ge-et-partitions/tarball/main}
+CLE=${CLE:-}  # jamais enregistrée
 # uv installe Python et les paquets dans $DIR. Version fixée, vérifiée par son empreinte.
 UV_URL=https://files.pythonhosted.org/packages/4f/b6/53273f03693939d28b735d44d37dadd578187efefab8f91e1b3fdfb5dbfe/uv-0.14.0-py3-none-macosx_11_0_arm64.whl
 UV_SHA=facb765f1064d5831935155ff350e181a691aeb57671edac3df03e4fc19c43ee
@@ -52,7 +53,11 @@ install() {
     trap 'rm -rf "$tmp"' EXIT
 
     echo "1/4  Téléchargement du serveur…"
-    curl -fsSL "$SOURCE" | tar -xz -C "$tmp"
+    # La clé passe par l'entrée de curl : elle n'apparaît pas dans la liste des programmes.
+    { [ -z "$CLE" ] || echo "header = \"Authorization: Bearer $CLE\""; } |
+        curl -fsSL -K - "$SOURCE" -o "$tmp/code.tar.gz" ||
+        stop "Code introuvable : vérifiez la clé d'accès GitHub (CLE)."
+    tar -xzf "$tmp/code.tar.gz" -C "$tmp"
     code=$(dirname "$(dirname "$(ls "$tmp"/*/omr_server/app.py)")")
     curl -fsSL "$UV_URL" -o "$tmp/uv.zip"
     [ "$(shasum -a 256 "$tmp/uv.zip" | cut -d' ' -f1)" = "$UV_SHA" ] || stop "Téléchargement abîmé : relancez."
