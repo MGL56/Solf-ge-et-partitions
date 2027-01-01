@@ -34,7 +34,7 @@ from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..practice import PracticeScreen, modal
 from ..score_view import ScoreView
 from ..widgets import (
-    Card, LevelBar, ModeIcon, Segmented, Stepper, app, confirm, primary, secondary,
+    Card, LevelBar, ModeIcon, PlainIcon, Segmented, Stepper, app, confirm, primary, secondary,
 )
 from .base import ScrollScreen, label, section
 
@@ -203,10 +203,7 @@ class PassageGrid(BoxLayout):
         self.bind(minimum_height=self.setter("height"))
         self.cells = {}
         whole = self._cell(WHOLE, on_choose, size_hint_y=None, height=dp(52))
-        # Le nom garde sa largeur, la barre prend le reste.
-        name = Label(text=tr("Tout le morceau"), font_size="15sp", color=theme.INK, size_hint_x=None)
-        name.bind(texture_size=lambda w, s: setattr(w, "width", s[0]))
-        whole.add_widget(name)
+        whole.add_widget(PlainIcon("score", pos_hint={"center_y": 0.5}))
         whole.add_widget(LevelBar(value=progress(tracks, target), pos_hint={"center_y": 0.5}))
         self.add_widget(whole)
         hands = list(by_hand(tracks))

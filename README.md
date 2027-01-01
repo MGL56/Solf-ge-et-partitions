@@ -101,7 +101,7 @@ premières notes.
 - **Morceaux** : une seule liste de cartes à déplier, les morceaux commencés en premier. Repliée, la
   carte montre le niveau de difficulté (petite jauge grise) et, seulement si le morceau est
   commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle
-  montre une ligne « Tout le morceau », puis chaque passage avec une case par main (gauche, droite,
+  montre une ligne pour tout le morceau (icône de partition), puis chaque passage avec une case par main (gauche, droite,
   ensemble). Toucher une case la choisit, sans rien lancer ; à l'ouverture, c'est l'étape conseillée
   qui est choisie. Le panneau du bas dit ce qui est choisi et propose de l'écouter, puis de le
   travailler (un passage) ou de le jouer (tout le morceau). Le menu « ••• » renomme, imprime et
