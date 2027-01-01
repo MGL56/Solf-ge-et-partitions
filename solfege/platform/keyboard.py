@@ -105,6 +105,22 @@ def prepare():
         Logger.warning(f"Clavier: mode de la fenêtre non modifié ({exc})")
 
 
+def stay_open(window):
+    """Kivy désactive le champ dès que SDL dit le clavier fermé : on le vérifie avant d'y croire."""
+    if platform != "android":
+        return
+    check = window._check_keyboard_shown
+
+    def checked(dt):
+        if window._sdl_keyboard is None:
+            return False
+        shown = window._win.is_keyboard_shown()
+        if room.closed(shown, 0 if shown else _measure(window.height)[0]):
+            return check(dt)
+
+    window._check_keyboard_shown = checked
+
+
 def covered(writing: bool, width: int, height: int) -> int:
     """Pixels cachés par le clavier en bas de la fenêtre. Android ne déplace pas l'interface seul."""
     if platform != "android":

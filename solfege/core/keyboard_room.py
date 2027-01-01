@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 PORTRAIT, LANDSCAPE = 0.42, 0.6  # part de l'écran prise par un clavier, un peu large
+MISSES = 3  # lectures de suite avant de croire le clavier fermé
 PATIENCE = 0.6  # secondes laissées au clavier pour apparaître
 
 
@@ -20,6 +21,8 @@ class KeyboardRoom:
     def __init__(self):
         self.measured = False
         self.last = 0  # dernière hauteur connue
+        self.blinks = 0  # fois où le clavier a semblé fermé alors qu'il était affiché
+        self._misses = 0
         self.raw = ""  # ce qu'Android a répondu pendant la dernière saisie
         self._wide = False  # elle a été mesurée en paysage
         self._since = None  # début de l'écriture
@@ -49,6 +52,18 @@ class KeyboardRoom:
             self.last = hidden
         return hidden
 
+    def closed(self, shown: bool, hidden: int) -> bool:
+        """Le clavier est-il vraiment fermé ? ``shown`` : réponse de SDL, fausse un instant quand le
+        correcteur redémarre le clavier. Y croire désactivait le champ : ce qu'on tapait était perdu."""
+        if shown or hidden > 0:
+            if not shown and not self._misses:
+                self.blinks += 1
+            self._misses = 0 if shown else 1
+            return False
+        self._misses += 1
+        return self._misses > MISSES
+
     def __str__(self):
         text = f"{self.last} px, {'mesuré' if self.measured else 'estimé'}" if self.last else "jamais vu"
-        return f"{text} ({self.raw})" if self.raw else text
+        notes = [note for note in (self.raw, self.blinks and f"{self.blinks} fausses fermetures") if note]
+        return f"{text} ({', '.join(notes)})" if notes else text
