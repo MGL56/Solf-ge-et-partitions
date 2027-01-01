@@ -49,12 +49,12 @@ class ScalesScreen(ScrollScreen):
         card.add_widget(section(tr("À suivre") if done else tr("Gamme du jour"), "scales"))
         if done:
             names = ", ".join(i.title(a.naming) for i in done)
-            card.add_widget(label(tr("Travaillé aujourd'hui : {names}", names=names), size="13sp", color=theme.GOOD))
+            card.add_widget(label(tr("Joué aujourd'hui : {names}", names=names), size="13sp", color=theme.GOOD))
         card.add_widget(label(item.title(a.naming), size="20sp", bold=True))
         state = states.get(item.key)
         card.add_widget(label(self._describe(item, state, today), size="13sp", color=theme.MUTED))
-        card.add_widget(primary(tr("Travailler"), lambda: a.open_scale(item.key), height=dp(50),
-                                icon="play"))
+        card.add_widget(primary(tr("Jouer"), lambda: a.open_scale(item.key), height=dp(50),
+                                icon="piano"))
         c.add_widget(card)
 
         c.add_widget(section(tr("Difficulté"), "stats"))
@@ -69,7 +69,7 @@ class ScalesScreen(ScrollScreen):
                 if i.kind == kind:
                     card.add_widget(self._row(i, states.get(i.key), today))
             c.add_widget(card)
-        c.add_widget(label(tr("{n} sur {total} déjà travaillés. Les gammes mineures sont "
+        c.add_widget(label(tr("{n} sur {total} déjà joués. Les gammes mineures sont "
                               "harmoniques. Les doigtés sont les plus courants : votre professeur "
                               "peut en préférer d'autres.", n=seen, total=len(ITEMS)), size="12sp", color=theme.MUTED))
 
@@ -83,7 +83,7 @@ class ScalesScreen(ScrollScreen):
         if state:
             parts += [f"{state['bpm']} bpm", practice.due_text(state["due"], today)]
         else:
-            parts.append(tr("jamais travaillé"))
+            parts.append(tr("jamais joué"))
         return " · ".join(parts)
 
     def _row(self, item, state, today):
@@ -96,7 +96,7 @@ class ScalesScreen(ScrollScreen):
         row.add_widget(texts)
         row.add_widget(secondary(tr("Jouer"), lambda: app().open_scale(item.key), size_hint_x=None,
                                  width=dp(98), height=dp(42), pos_hint={"center_y": 0.5},
-                                 icon="play"))
+                                 icon="piano"))
         return row
 
 

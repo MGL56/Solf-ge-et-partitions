@@ -370,7 +370,7 @@ class LibraryScreen(ScrollScreen):
         draft = t if t["id"] < 0 else None
         self._show(choice, name, info, choice == advised,
                    lambda: a.open_passage(*choice, listen=True, draft=draft),
-                   (tr("Travailler"), "play", lambda: a.open_passage(*choice, draft=draft)))
+                   (tr("Jouer"), "piano", lambda: a.open_passage(*choice, draft=draft)))
 
     def _menu(self, row, learning):
         """Ce qui concerne le morceau entier et sert moins souvent."""

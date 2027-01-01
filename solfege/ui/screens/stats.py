@@ -271,7 +271,7 @@ class StatsScreen(ScrollScreen):
 
         difficult = book.difficult()[:MAX_DIFFICULT]
         if difficult:
-            box.add_widget(section(tr("À retravailler"), "again"))
+            box.add_widget(section(tr("À rejouer"), "again"))
         titles = {p["score_id"]: p["title"] for p in pieces}
         for t in difficult:
             box.add_widget(self._difficult_row(t, titles[t["score_id"]]))
@@ -309,7 +309,7 @@ class StatsScreen(ScrollScreen):
         card.add_widget(head)
         card.add_widget(progress_bars(tracks, target))
         if not stats["sessions"]:
-            card.add_widget(label(tr("Pas travaillé sur la période.") if since else tr("Pas encore travaillé."),
+            card.add_widget(label(tr("Pas joué sur la période.") if since else tr("Pas encore joué."),
                                   size="13sp", color=theme.MUTED))
             return card
         last = date.fromisoformat(stats["last_day"])

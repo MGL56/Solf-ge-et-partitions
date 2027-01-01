@@ -40,7 +40,7 @@ MODE_TITLES = Table({
     TEMPO: "Survie",
     "rhythm": "Lecture rythmique",  # écran à part (screens/rhythm.py), hors de MODES
     "scale": "Gammes et arpèges",  # travail au piano (core/practice.py)
-    "piece": "Travail d'un morceau",
+    "piece": "Morceau joué",
     "theory": "Théorie",  # leçon de la séance du jour (core/theory.py)
 })
 MODE_DESCRIPTIONS = Table({

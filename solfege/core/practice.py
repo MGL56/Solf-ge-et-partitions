@@ -34,7 +34,7 @@ def due_date(today: date, interval: int) -> str:
 
 def due_text(due: Optional[str], today: date) -> str:
     if not due:
-        return tr("jamais travaillé")
+        return tr("jamais joué")
     days = (date.fromisoformat(due) - today).days
     if days < 0:
         return trn("à revoir depuis {n} jour", "à revoir depuis {n} jours", -days)

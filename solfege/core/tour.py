@@ -42,7 +42,7 @@ TOURS = {
              "Votre prochaine étape est toujours ici. Mon parcours la choisit selon votre niveau : "
              "si vous hésitez, commencez par là."),
         Step("today", "Votre journée",
-             "La barre se remplit avec le temps travaillé, et les pastilles montrent votre "
+             "La barre se remplit avec le temps passé, et les pastilles montrent votre "
              "semaine. En dessous, lancez la séance de solfège ou de piano : une coche apparaît une "
              "fois finie.", since=2),
         Step("suggestions", "Des idées pour maintenant",

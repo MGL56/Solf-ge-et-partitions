@@ -870,7 +870,7 @@ class PassageScreen(PracticeScreen):
         card.add_widget(label(tr("Tempo atteint : {bpm} bpm (visé : {target})", bpm=bpm, target=self.target), size="13sp",
                               color=theme.MUTED, halign="center"))
         card.add_widget(primary(tr("Enregistrer"), save, icon="save"))
-        card.add_widget(secondary(tr("Continuer à travailler"), view.dismiss, icon="play"))
+        card.add_widget(secondary(tr("Continuer à jouer"), view.dismiss, icon="play"))
         view.open()
 
 

@@ -103,12 +103,11 @@ premières notes.
   commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle
   montre une ligne pour tout le morceau (icône de partition), puis chaque passage avec une case par
   main (gauche, droite, ensemble). Toucher une case la choisit, sans rien lancer ; à l'ouverture,
-  c'est l'étape conseillée qui est choisie. En haut de la carte, un
-  bloc dit ce qui est choisi et permet de l'écouter, puis de le travailler (un passage) ou de le jouer
-  (tout le morceau) ; dans un long morceau, il reste visible en défilant. Le menu « ••• »
-  renomme, imprime et ouvre les réglages du morceau (tempo visé, découpage, ne plus l'apprendre).
+  c'est l'étape conseillée qui est choisie. En haut de la carte, un bloc dit ce qui est choisi et
+  permet de l'écouter ou de le jouer ; dans un long morceau, il reste visible en défilant. Le menu
+  « ••• » renomme, imprime et ouvre les réglages du morceau (tempo visé, découpage, ne plus l'apprendre).
   Un morceau pas encore commencé s'affiche de la même façon, découpé d'office par 4 mesures
-  (modifiable dans « ••• ») ; il passe « En cours » quand un premier passage est travaillé. Le
+  (modifiable dans « ••• ») ; il passe « En cours » quand un premier passage est joué. Le
   catalogue des morceaux fournis et « Ajouter » restent en bas de l'écran.
   L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
 - **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre (obligatoire), une ou deux
@@ -121,11 +120,11 @@ premières notes.
   reprendre), puis s'écoute, s'apprend et s'exporte comme les autres. Pas de triolets, de nuances,
   de paroles ni de seconde voix dans une main.
 - **Apprendre un morceau** : une partition est découpée en passages (modifiables),
-  travaillés en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,
+  joués en trois rubriques : main gauche, main droite, mains ensemble. Chacune garde,
   par passage, le tempo atteint et la prochaine révision ; une main seule n'affiche que sa
-  portée. L'appli propose le passage à travailler maintenant. « Commencer » lance un
+  portée. L'appli propose le passage à jouer maintenant. « Commencer » lance un
   compte à rebours (3, 2, 1, Go !), puis une barre avance sur l'extrait gravé au tempo choisi ; « Écouter » joue
-  seulement les mesures affichées, et une seule main si on en travaille une seule.
+  seulement les mesures affichées, et une seule main si on n'en joue qu'une.
   Pendant que la barre avance, le piano est écouté, au micro ou en MIDI (au choix avec
   l'engrenage de « Morceaux ») : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
   bilan à la fin. Au micro, les accords sont reconnus parmi les notes attendues, et le
@@ -168,7 +167,7 @@ premières notes.
   - *Solfège* : précision par jour et par type d'exercice, temps de réponse, leçons de théorie
     acquises, maîtrise note par note affichée sur la portée, confusions.
   - *Morceaux* : passages au tempo, part de notes justes (quand le piano est écouté), minutes
-    par jour, passages à retravailler, avancement de chaque morceau.
+    par jour, passages à rejouer, avancement de chaque morceau.
   - Dans chaque onglet, l'historique des dernières séances se déplie en touchant sa ligne.
 - **Planning** : jours de séance, heure, objectif en minutes, relance si la
   séance n'est pas faite, suivi de la semaine, série en cours et taux de respect du planning.
