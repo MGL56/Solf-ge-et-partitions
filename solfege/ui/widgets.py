@@ -23,6 +23,7 @@ from kivy.uix.widget import Widget
 from ..core.i18n import N_, Table, tr
 from ..platform import display
 from . import theme
+from .text_field import TextField
 
 Builder.load_string(
     """
@@ -1116,11 +1117,12 @@ class RequiredNote(Label):
 
 
 def ask_text(title, message, initial, on_ok, ok_label=None, cancel_label=None,
-             on_cancel=None, hint="", missing=None):
+             on_cancel=None, hint="", missing=None, correct=True):
     """Fenêtre de saisie d'un texte obligatoire (nom d'une partition…). ``on_ok(texte)`` reçoit
     le texte sans espaces superflus ; tant qu'il est vide, la fenêtre reste ouverte et affiche
     ``missing``. ``hint`` : exemple montré en filigrane.
-    ``on_cancel`` est appelé si l'on annule."""
+    ``on_cancel`` est appelé si l'on annule. ``correct`` : faux pour une clé, que le clavier ne doit
+    pas corriger."""
     ok_label = ok_label or tr("Valider")
     cancel_label = cancel_label or tr("Annuler")
     missing = missing or tr("Ce champ est obligatoire.")
@@ -1135,10 +1137,11 @@ def ask_text(title, message, initial, on_ok, ok_label=None, cancel_label=None,
         msg.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
                  texture_size=lambda w, s: setattr(w, "height", s[1]))
         card.add_widget(msg)
-    field = TextInput(text=initial, hint_text=hint, hint_text_color=theme.FAINT, multiline=False, write_tab=False, size_hint_y=None,
-                      height=dp(46), font_size="16sp", padding=(dp(10), dp(12)),
-                      background_color=theme.PAPER, foreground_color=theme.INK,
-                      cursor_color=theme.ACCENT)
+    field_class = TextField if correct else TextInput
+    field = field_class(text=initial, hint_text=hint, hint_text_color=theme.FAINT, multiline=False,
+                        write_tab=False, size_hint_y=None, height=dp(46), font_size="16sp",
+                        padding=(dp(10), dp(12)), background_color=theme.PAPER,
+                        foreground_color=theme.INK, cursor_color=theme.ACCENT)
     card.add_widget(field)
     note = RequiredNote(field, missing)
     card.add_widget(note)
@@ -1171,7 +1174,7 @@ def ask_text(title, message, initial, on_ok, ok_label=None, cancel_label=None,
     return view
 
 
-class NameField(TextInput):
+class NameField(TextField):
     """Nom modifiable sur place. Entrée ou un toucher ailleurs valide ; retour (Échap) annule.
     ``on_done`` reçoit une seule fois le nouveau nom, ou ``None`` s'il est vide ou inchangé."""
 

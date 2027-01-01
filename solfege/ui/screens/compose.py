@@ -16,7 +16,6 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
-from kivy.uix.textinput import TextInput
 
 from ...core import composer
 from ...core.composer import LEFT, RIGHT, Composer, Composition
@@ -30,6 +29,7 @@ from ...core.playback import build_timeline
 from .. import theme
 from ..keyboard import PianoKeyboard, PianoOverview
 from ..score_view import ScoreView
+from ..text_field import TextField
 from ..widgets import (
     NAME_HINT, RequiredNote, Segmented, Stepper, TopBar, app, confirm, fit_words,
     primary, required_star, secondary,
@@ -67,7 +67,7 @@ class ComposeSetupScreen(ScrollScreen):
         head.markup = True
         head.text += required_star()
         c.add_widget(head)
-        self.field = TextInput(text=comp.title, hint_text=tr(NAME_HINT),
+        self.field = TextField(text=comp.title, hint_text=tr(NAME_HINT),
                                hint_text_color=theme.FAINT, multiline=False, write_tab=False,
                                size_hint_y=None, height=dp(46), font_size="16sp",
                                padding=(dp(10), dp(12)), background_color=theme.CARD,
