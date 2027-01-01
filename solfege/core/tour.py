@@ -17,7 +17,7 @@ HOME = "home"
 # 2 : séances Solfège et Piano, Morceaux, écriture, impression, mode sombre
 # 3 : réglages communs aux exercices
 # 4 : partition en plein écran
-VERSION = 6
+VERSION = 7
 
 
 @translated("title", "text")
@@ -113,10 +113,9 @@ TOURS = {
         Step("per_line", "Mesures par ligne",
              "Moins de mesures par ligne : des notes plus grandes. Touchez le nombre pour revenir en "
              "automatique.", since=5),
-        Step("player", "Écouter",
-             "Ralentir le tempo aide à suivre. « Ped » fait résonner les notes, comme la pédale du "
-             "piano. Les quatre coins mettent la partition en plein écran, et les mêmes en font "
-             "sortir.", since=6),
+        Step("player", "Écouter ou jouer",
+             "« Écouter » : l'appli joue. « Commencer » : à vous, une barre avance et vos notes sont "
+             "vérifiées. Les quatre coins servent à passer en plein écran et à en sortir.", since=7),
         Step("edit", "Corriger une note",
              "Une photo peut être mal lue. Touchez le crayon, puis la note à changer."),
         Step("menu", "Aller plus loin",

@@ -103,8 +103,9 @@ premières notes.
   commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle
   montre une ligne pour tout le morceau (icône de partition), puis chaque passage avec une case par
   main (gauche, droite, ensemble). Toucher une case la choisit, sans rien lancer ; à l'ouverture,
-  c'est l'étape conseillée qui est choisie. En haut de la carte, un bloc dit ce qui est choisi et
-  permet de l'écouter ou de le jouer ; dans un long morceau, il reste visible en défilant. Le menu
+  c'est l'étape conseillée qui est choisie. En haut de la carte, un bloc dit ce qui est choisi ;
+  « Jouer » l'ouvre, et « Écouter » et « Commencer » sont alors côte à côte, sans que rien ne démarre
+  seul. Dans un long morceau, ce bloc reste visible en défilant. Le menu
   « ••• » renomme, imprime et ouvre les réglages du morceau (tempo visé, découpage, ne plus l'apprendre).
   Un morceau pas encore commencé s'affiche de la même façon, découpé d'office par 4 mesures
   (modifiable dans « ••• ») ; il passe « En cours » quand un premier passage est joué. Le
@@ -134,9 +135,10 @@ premières notes.
   soi-même « difficile », « réussi » ou « facile », ce qui fixe la date de révision. Le temps
   passé compte dans l'objectif du jour.
 - **Jouer un morceau** en entier, sans l'apprendre : ni passages ni avancement, le morceau reste
-  « pas commencé ». Même barre au tempo et même écoute du piano que pour un passage, mais sans
-  compte à rebours, reprises comprises ; la ligne jouée monte en haut de l'écran. Le temps passé
-  compte dans Progrès.
+  « pas commencé ». Le même écran fait écouter la partition (« Écouter ») et la fait jouer
+  (« Commencer ») : même barre au tempo et même écoute du piano que pour un passage, mais sans
+  compte à rebours, reprises comprises ; la ligne jouée monte en haut de l'écran. Le temps joué
+  compte dans Progrès ; il est enregistré en quittant la partition, à partir de 15 secondes.
 - **Intervalles, accords, groupes** (lecture) : deux notes superposées dont on nomme
   l'intervalle (de la seconde à l'octave), accords de trois notes (tierces superposées) à
   jouer au clavier dans n'importe quel ordre, ou groupes de notes en mouvement mélodique
@@ -321,6 +323,7 @@ tools/ticket.py, tickets/     suivi du développement : tickets et idées
 tools/vscode-tickets/         extension VS Code qui affiche les tickets
 solfege/ui/                   thème, portée, clavier, graphiques, écrans
   score_view.py, player.py    affichage d'une partition et lecteur audio
+  play_along.py               jouer avec la partition : barre au tempo, notes jugées
 android_src/                  ReminderReceiver.java (rappels), FileHelper.java (copie de fichiers),
                               ScanHelper.java (scanner de documents ML Kit), MidiInput.java et
                               MicInput.java (entrées), PitchDetector.java, ChordDetector.java et
