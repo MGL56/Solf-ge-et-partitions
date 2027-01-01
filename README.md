@@ -405,10 +405,11 @@ redémarre l'appli.
 ### Discuter avec Claude en testant
 
 **Réglages > Discuter avec Claude > Bouton pour écrire à Claude** affiche une pastille sur tous les
-écrans (elle se déplace en la faisant glisser). La toucher capture l'écran et ouvre un message : un
-texte, et autant de captures que voulu (les toucher les agrandit). « Mes discussions » montre les
-réponses de Claude et l'état de chaque discussion, et permet d'y répondre sans quitter la page ; la
-pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. La pastille
+écrans (elle se déplace en la faisant glisser). La toucher capture l'écran et ouvre les
+discussions, avec leur état. Le nouveau message s'écrit en bas de la liste, la capture déjà jointe
+(la toucher l'agrandit ou la retire ; l'appareil photo en ajoute d'autres). Sans texte, elle est
+oubliée en quittant la liste. Toucher une discussion montre les réponses de Claude et permet d'y
+répondre ; la pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. La pastille
 reste là pendant qu'on écrit à Claude : dans une discussion, la capture se joint à la réponse. Un
 message envoyé s'affiche aussitôt dans sa discussion. Absent de la version Play Store.
 

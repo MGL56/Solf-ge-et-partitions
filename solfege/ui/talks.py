@@ -1,4 +1,5 @@
-"""Discussions avec Claude, en plein écran par-dessus l'appli : la liste, puis les messages."""
+"""Discussions avec Claude, en plein écran par-dessus l'appli : la liste, avec un nouveau message en bas,
+puis les messages de chacune."""
 from datetime import datetime
 
 from kivy.clock import Clock
@@ -73,11 +74,11 @@ class Picture(ButtonBehavior, Image):
 
 
 class PictureStrip(ScrollView):
-    """Captures côte à côte, et une case pour en prendre une autre si ``on_add`` est donné."""
+    """Captures côte à côte."""
 
-    def __init__(self, height, on_add=None, on_remove=None, **kw):
+    def __init__(self, height, on_remove=None, **kw):
         super().__init__(size_hint_y=None, height=height, do_scroll_y=False, bar_width=dp(3), **kw)
-        self.on_add, self.on_remove = on_add, on_remove
+        self.on_remove = on_remove
         self.row = BoxLayout(size_hint_x=None, spacing=dp(8))
         self.row.bind(minimum_width=self.row.setter("width"))
         self.add_widget(self.row)
@@ -87,13 +88,6 @@ class PictureStrip(ScrollView):
         for index, path in enumerate(paths):
             remove = (lambda i=index: self.on_remove(i)) if self.on_remove else None
             self.row.add_widget(Picture(path, remove, height=self.height))
-        if self.on_add:
-            add = AppButton(text=f"[size=26sp]+[/size]\n{tr('Autre capture')}", markup=True, halign="center",
-                            font_size="13sp", bg=theme.CARD, fg=theme.MUTED, border_color=theme.BORDER)
-            add.size_hint = None, None  # après coup : le style des boutons impose sa hauteur
-            add.size = dp(104), self.height
-            add.bind(on_release=lambda *_: self.on_add())
-            self.row.add_widget(add)
 
 
 class Pill(Label):
@@ -148,12 +142,13 @@ def bubble(message, paths):
 
 
 class ReplyBar(BoxLayout):
-    """Réponse écrite sous les messages : captures jointes, appareil photo, texte, envoi."""
+    """Message écrit en bas de la page : captures jointes, appareil photo, texte, envoi."""
 
     def __init__(self, tool, number, on_camera, on_send, **kw):
         super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(8), **kw)
         self.bind(minimum_height=self.setter("height"))
-        self.draft = tool.reply_draft(number)
+        self.tool = tool
+        self.draft = tool.reply_draft(number) if number else tool.draft
         self.strip = PictureStrip(height=dp(84), on_remove=self._remove)
         row = BoxLayout(size_hint_y=None, spacing=dp(8))
         row.bind(minimum_height=row.setter("height"))
@@ -162,7 +157,8 @@ class ReplyBar(BoxLayout):
         for button in (camera, self.send):
             button.size_hint = None, None
             button.size = dp(48), dp(48)
-        self.field = TextField(text=self.draft.text, hint_text=tr("Répondre à Claude"),
+        hint = tr("Répondre à Claude") if number else tr("Nouveau message")
+        self.field = TextField(text=self.draft.text, hint_text=hint,
                                hint_text_color=theme.FAINT, size_hint_y=None, height=dp(48),
                                font_size="16sp", padding=(dp(12), dp(13)), background_normal="",
                                background_active="", background_disabled_normal="",
@@ -185,10 +181,11 @@ class ReplyBar(BoxLayout):
 
     def _remove(self, index):
         self.draft.remove(index)
+        self.tool.fresh = False
         self.show_pictures()
 
     def keep(self):
-        """Garde la réponse commencée."""
+        """Garde le message commencé."""
         self.draft.text = self.field.text
         if self.draft.empty:
             self.draft.clear()
@@ -212,7 +209,7 @@ class TalksView(ModalView):
         self.failure = None
         self._update_shown = "", False
         self._shown = None
-        self.reply = None  # réponse en préparation, dans une discussion
+        self.reply = None  # message en préparation : réponse, ou nouveau message sous la liste
         root = BoxLayout(orientation="vertical", padding=app().root_box.padding)
         bar = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(4), 0, dp(12), 0), spacing=dp(4))
         back = AppButton(text="‹", font_size="30sp", size_hint=(None, None), size=(dp(48), dp(48)),
@@ -256,12 +253,14 @@ class TalksView(ModalView):
 
     @property
     def _pending(self):
-        """Message de cette discussion en cours d'envoi."""
+        """Message de cette page en cours d'envoi. Sous la liste : la discussion en création."""
         outgoing = self.tool.outgoing
-        return outgoing if outgoing and outgoing[0] == self.number else None
+        return outgoing if outgoing and outgoing[0] == (self.number or NEW) else None
 
     def keep_reply(self):
         if self.reply is not None and not self._pending:
+            if self.number is None:
+                self.tool.settle(self.reply.field.text)
             self.reply.keep()
 
     def _show_update(self, *_):
@@ -307,9 +306,7 @@ class TalksView(ModalView):
         self.number, self._shown = number, None
         self.footer.clear_widgets()
         self.reply = self.link_button = None
-        if number is None:
-            self.footer.add_widget(primary(tr("Nouveau message"), self._write, icon="write"))
-        elif number != NEW:
+        if number != NEW:
             self.reply = ReplyBar(self.tool, number, self._take_picture, self._send)
             self.footer.add_widget(self.reply)
             if self._pending:
@@ -353,8 +350,8 @@ class TalksView(ModalView):
             self._set_note(self.failure)
 
     def _to_last(self, _dt):
-        """Dernier message, sauf si tout tient à l'écran."""
-        self.scroll.scroll_y = 0 if self.content.height > self.scroll.height else 1
+        """Dernier message, sauf si tout tient à l'écran. La liste, elle, commence par le plus récent."""
+        self.scroll.scroll_y = 0 if self.number is not None and self.content.height > self.scroll.height else 1
 
     def _set_note(self, text):
         """Ligne sous le titre, sans place perdue quand elle est vide."""
@@ -364,20 +361,21 @@ class TalksView(ModalView):
         elif not text and self.note.parent is not None:
             self.root_box.remove_widget(self.note)
 
-    def _write(self):
-        self.dismiss()
-        self.tool.compose()
-
     def _take_picture(self):
         """Laisse choisir l'écran : toucher la pastille le capture et ramène ici."""
         number = self.number
+        self.tool.fresh = False  # une autre capture est voulue : la première l'était aussi
         self.dismiss()
-        self.tool.target = number
+        self.tool.target = number or NEW
 
     def _send(self):
         bar = self.reply
+        self.tool.fresh = False
         bar.keep()
         if bar.draft.empty or self.tool.sending:
+            return
+        if self.number is None:
+            self.tool.send()
             return
         bar.lock()
         self.tool.send_reply(bar.draft)
@@ -386,13 +384,12 @@ class TalksView(ModalView):
 
     def sent(self, page, number, failure):
         """Fin de l'envoi du message de ``page``. ``number`` : sa discussion, si elle existe."""
-        if self.number != page:
+        if (self.number or NEW) != page:
             self.sync()
-        elif failure and page == NEW:
-            self.dismiss()
         else:
-            self.reply = None  # déjà envoyée, ou gardée avant l'envoi
-            self.show(number)
+            self.reply = None  # déjà envoyé, ou gardé avant l'envoi
+            # Échec d'un nouveau message : il revient sous la liste, prêt à repartir.
+            self.show(None if self.number is None or number is None else number)
 
     def _show_list(self, talks):
         self.title.text = tr("Discussions avec Claude")

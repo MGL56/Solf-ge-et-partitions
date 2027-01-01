@@ -1,5 +1,5 @@
-"""Bouton pour écrire à Claude, par-dessus tous les écrans : il capture l'écran, on ajoute un texte et
-d'autres captures, et la réponse s'affiche dans l'appli (``talks.py``). Réservé au mode test."""
+"""Bouton pour écrire à Claude, par-dessus tous les écrans : il capture l'écran et ouvre les discussions
+(``talks.py``), où la capture attend d'être envoyée. Réservé au mode test."""
 import os
 import threading
 import time
@@ -10,7 +10,6 @@ from kivy.core.window import Window
 from kivy.graphics import ClearBuffers, ClearColor, Color, Ellipse, Fbo, Rectangle
 from kivy.logger import Logger
 from kivy.metrics import dp, sp
-from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.widget import Widget
 
 from ..core import remark_post
@@ -19,11 +18,9 @@ from ..core.i18n import tr
 from ..core.talks import Talks
 from ..platform import dev_mode, github_key, share
 from . import theme
-from .practice import modal
 from .screens.base import section
-from .talks import NEW, PictureStrip, TalksView
-from .text_field import TextField
-from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, primary, secondary
+from .talks import NEW, TalksView
+from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, secondary
 
 SETTING = "feedback_button"
 PLACE = "feedback_place"  # [part de la largeur, part de la hauteur]
@@ -100,8 +97,8 @@ class FeedbackTool:
         self.talks = Talks(os.path.join(app().data_dir, "discussions"))
         self.button = None
         self.view = None  # discussions affichées
-        self.add_to_message = None  # fenêtre du nouveau message ouverte : y joint la capture
-        self.target = None  # discussion qui attend la prochaine capture
+        self.target = None  # discussion (ou NEW) qui attend la prochaine capture
+        self.fresh = False  # dernière capture du nouveau message : peut-être prise juste pour venir lire
         self.sending = False
         self.outgoing = None  # message en cours d'envoi : (discussion ou NEW, titre, message, captures)
         self._watch = None
@@ -155,20 +152,14 @@ class FeedbackTool:
         Clock.schedule_once(self._shoot, 0)
 
     def _shoot(self, _dt):
-        """La capture va au message en cours d'écriture, sinon elle commence un nouveau message."""
+        """La capture va au message de la page ouverte, sinon au nouveau message, sous la liste."""
         target, view, a = self.target, self.view, app()
         reply = view.reply if view is not None else None
         screen = a.sm.current
-        if reply is not None:  # dans une discussion
-            draft, screen = reply.draft, "discussion"
-        elif target is not None:
-            draft = self.reply_draft(target)
+        if reply is not None:
+            draft, screen = reply.draft, "discussion" if view.number else "liste des discussions"
         else:
-            draft = self.draft
-            if view is not None:
-                screen = "liste des discussions"
-            elif self.add_to_message:
-                screen = "écrire à Claude"
+            draft = self.reply_draft(target) if target else self.draft
         image = draft.new_image()
         try:
             take_picture(image)
@@ -179,89 +170,17 @@ class FeedbackTool:
             self._show()
         draft.add(image, screen, a._version())
         if reply is not None:
+            self.fresh = False
             reply.show_pictures()
-        elif target is not None:
-            self.open_talks(target)
-        elif self.add_to_message:
-            self.add_to_message()
         else:
-            if view is not None:
-                view.dismiss()
-            self.compose(fresh=True)
+            self.fresh = target is None
+            self.open_talks(target or None)
 
-    def compose(self, fresh=False):
-        """Fenêtre du nouveau message. ``fresh`` : la dernière capture vient d'être prise."""
-        self.target = None
-        draft = self.draft
-        view, card = modal(tr("Écrire à Claude"))
-        view.pos_hint = {"center_x": 0.5, "top": 0.97}  # le clavier d'Android prend le bas
-        view.auto_dismiss = False
-        field = TextField(text=draft.text, hint_text=tr("Une remarque, une question ou une idée"),
-                          hint_text_color=theme.FAINT, size_hint_y=None, height=dp(88),
-                          font_size="16sp", padding=(dp(10), dp(10)), background_normal="",
-                          background_active="", background_color=theme.PAPER,
-                          foreground_color=theme.INK, cursor_color=theme.ACCENT)
-
-        def keep():
-            draft.text = field.text
-            if draft.empty:
-                draft.clear()
-            else:
-                draft.save()
-
-        def close():
-            keep()
-            view.dismiss()
-
-        view.on_back = close
-
-        def remove(index):
-            draft.remove(index)
-            strip.show(draft.paths())
-
-        def send():
-            keep()
-            if not draft.empty:
-                view.dismiss()
-                self.send()
-
-        def erase():
-            draft.clear()
-            view.dismiss()
-
-        def talks():
-            nonlocal fresh
-            if fresh and not field.text.strip():  # capture faite seulement pour venir ici
-                draft.remove(len(draft.images) - 1)
-            fresh = False
-            close()
-            self.open_talks()
-
-        def added():
-            nonlocal fresh
-            fresh = False  # capture voulue, à garder même sans texte
-            strip.show(draft.paths())
-
-        def closed(*_):
-            self.add_to_message = None
-            self.redraw()
-
-        strip = PictureStrip(height=dp(130), on_add=close, on_remove=remove)
-        strip.show(draft.paths())
-        card.add_widget(strip)
-        card.add_widget(field)
-        card.add_widget(primary(tr("Envoyer"), send, icon="send"))
-        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
-        row.add_widget(secondary(tr("Garder"), close, icon="save", size_hint_y=1, height=dp(48)))
-        row.add_widget(secondary(tr("Effacer"), erase, icon="delete", size_hint_y=1, height=dp(48)))
-        card.add_widget(row)
-        if github_key.read():
-            unread = self.talks.unread
-            card.add_widget(secondary(tr("Mes discussions") + (f" ({unread})" if unread else ""), talks,
-                                      icon="list"))
-        view.bind(on_dismiss=closed)
-        self.add_to_message = added
-        view.open()
+    def settle(self, text):
+        """Le nouveau message est quitté : sans texte, la capture faite en venant n'est pas gardée."""
+        if self.fresh and not text.strip():
+            self.draft.remove(len(self.draft.images) - 1)
+        self.fresh = False
 
     # --------------------------------------------------------- discussions
     def open_talks(self, number=None):
@@ -313,6 +232,8 @@ class FeedbackTool:
     # --------------------------------------------------------------- envoi
     def send(self):
         """Dépose le message sur GitHub si l'appli a une clé, sinon le partage."""
+        if self.view is not None:  # après un échec, le message a pu être modifié
+            self.view.keep_reply()
         key = github_key.read()
         if key and not self.draft.empty:
             self._post(key)
@@ -332,7 +253,9 @@ class FeedbackTool:
         page = NEW if talk is None else talk
         self.outgoing = page, title, {"claude": False, "text": draft.text.strip(), "time": ""}, paths
         self._set_sending(True)
-        if talk is None:
+        if talk is None and self.view is not None:
+            self.view.show(NEW)
+        elif talk is None:
             self.open_talks(NEW)
 
         def finish(failure, number):
@@ -394,6 +317,9 @@ class FeedbackTool:
         shared = share.send_to_claude(images, draft.message(app()._version()))
         if shared is not None:
             draft.clear(shared)
+            if self.view is not None and self.view.number is None:
+                self.view.reply = None  # parti : rien à garder
+                self.view.dismiss()
         self.redraw()
         return shared is not None
 
@@ -441,7 +367,7 @@ def write_on(path, text):
 
 
 class FeedbackCard(Card):
-    """Réglages : affiche le bouton, et rouvre le message gardé et les discussions."""
+    """Réglages : affiche le bouton, et ouvre les discussions."""
 
     def __init__(self, tool, **kw):
         super().__init__(**kw)
@@ -451,10 +377,7 @@ class FeedbackCard(Card):
                         icon="idea", active=bool(app().settings_get(SETTING, False)))
         row.bind(active=self._switch)
         self.add_widget(row)
-        if not tool.draft.empty:
-            self.add_widget(secondary(tr("Reprendre le message gardé"), tool.compose, icon="write"))
-        if github_key.read():
-            self.add_widget(secondary(tr("Mes discussions"), tool.open_talks, icon="list"))
+        self.add_widget(secondary(tr("Mes discussions"), tool.open_talks, icon="list"))
         self.key_button = secondary(self._key_label(), self._edit_key, icon="connect")
         self.add_widget(self.key_button)
 
