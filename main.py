@@ -78,7 +78,7 @@ from solfege.ui.screens.stats import StatsScreen  # noqa: E402
 from solfege.ui.screens.support import SupportScreen  # noqa: E402
 from solfege.ui.screens.theory import LessonScreen, QuizScreen, TheoryScreen  # noqa: E402
 from solfege.ui.tour import TourGuide  # noqa: E402
-from solfege.ui.widgets import confirm  # noqa: E402
+from solfege.ui.widgets import back_in_window, confirm  # noqa: E402
 
 # Écrans où l'icône « tourner l'écran » garde l'orientation choisie.
 ROTATED_SCREENS = {"setup", "exercise", "results", "rhythm", "scale_play", "passage"}
@@ -421,6 +421,8 @@ class PianoNotesApp(App):
     def _on_keyboard(self, _window, key, *_):
         if key == 27:  # bouton retour Android / Échap
             if self.tours.back():
+                return True
+            if back_in_window():
                 return True
             if self.sm.current in ("home", "language"):
                 return False  # quitte l'application

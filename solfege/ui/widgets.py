@@ -1044,6 +1044,20 @@ class StatTile(Card):
             self.caption.text = label
 
 
+def back_in_window() -> bool:
+    """Bouton retour quand une fenêtre est ouverte : la ferme si elle a un choix sans effet
+    (``on_back``). Vrai dans tous les cas, sinon Android mettrait l'appli en arrière-plan."""
+    from kivy.core.window import Window
+
+    view = next((w for w in Window.children if isinstance(w, ModalView)), None)
+    if view is None:
+        return False
+    on_back = getattr(view, "on_back", None)
+    if on_back:
+        on_back()
+    return True
+
+
 def confirm(title, message, actions):
     """Fenêtre modale simple. ``actions`` = [(libellé, callback, principal?), …], avec si besoin
     une icône (clé de ``MODE_ICONS``) en quatrième."""
@@ -1058,6 +1072,8 @@ def confirm(title, message, actions):
         msg.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
                  texture_size=lambda w, s: setattr(w, "height", s[1]))
         card.add_widget(msg)
+    if any(cb is None for _label, cb, *_rest in actions):
+        view.on_back = view.dismiss
     for label, cb, main, *icon in actions:
         maker = primary if main else secondary
 
@@ -1162,6 +1178,7 @@ def ask_text(title, message, initial, on_ok, ok_label=None, cancel_label=None,
     card.add_widget(primary(ok_label, ok, icon="check"))
     if cancel_label:
         card.add_widget(secondary(cancel_label, cancel))
+        view.on_back = cancel
     view.add_widget(card)
     card.bind(minimum_height=lambda w, h: setattr(view, "height", h))
     view.open()
