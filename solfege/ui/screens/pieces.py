@@ -519,6 +519,7 @@ class PassageScreen(PracticeScreen):
         self._asking = False  # permission du micro demandée
         self.info = label("", size="14sp", color=theme.MUTED)
         self.view = ScoreView()
+        self.view.bind(loading=self._show_loading)
         self.content.padding = (0, dp(4), 0, dp(12))
         self.hands = label("", size="14sp", bold=True, color=theme.ACCENT)
         box = BoxLayout(orientation="vertical", size_hint_y=None, padding=(dp(16), 0),
@@ -554,7 +555,7 @@ class PassageScreen(PracticeScreen):
         self.piece_title = piece["title"] if piece else a.library.get(p["score_id"])["title"]
         self.target = piece["target_bpm"] if piece else written_tempo(score)
         self.begin(passage_title(p, score), minutes)
-        self.view.score = excerpt(score, p["first"], self.last, hand)
+        self.view.show(excerpt(score, p["first"], self.last, hand))
         self.clock = PassageClock(self.view.score)
         self.tempo.value = bpm or p["bpm"] or max(20, round(self.target * START_RATIO))
         self.view.set_marks({})
@@ -566,6 +567,12 @@ class PassageScreen(PracticeScreen):
     def on_leave(self, *_):
         super().on_leave()
         self._release()
+
+    def _show_loading(self, _view, loading):
+        """« Commencer » attend la partition."""
+        self.start_button.disabled_color = self.start_button.color
+        self.start_button.disabled = loading
+        self.start_button.opacity = 0.4 if loading else 1
 
     def _show_info(self):
         p = self.passage
@@ -904,7 +911,7 @@ class PieceScreen(PassageScreen):
         self.written = written_tempo(score)
         self.begin(row["title"])
         self.view.per_line = row["per_line"] or 0
-        self.view.score = score
+        self.view.show(score)
         self.clock = PassageClock(score, measure_order(score))
         self.tempo.value = row["tempo"] or self.written
         self.view.set_marks({})

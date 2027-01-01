@@ -1,4 +1,5 @@
 """Point d'entrée : application de lecture de notes au piano (Kivy)."""
+import gc
 import os
 import sys
 import threading
@@ -235,9 +236,18 @@ class PianoNotesApp(App):
         for delay in (0, 0.5, 1.5):
             Clock.schedule_once(self._apply_insets, delay)
         Clock.schedule_once(self._confirm_dev_code, 1)
+        Clock.schedule_once(self._tune_memory, 2)
         Clock.schedule_once(self._offer_crash_report, 1)
         # Après les marges et un éventuel rapport d'erreur.
         Clock.schedule_once(lambda *_: self.tours.start_when_ready(), 1.6)
+
+    @staticmethod
+    def _tune_memory(_dt):
+        """Le ramasse-miettes de Python fige l'écran en parcourant une partition et tout ce qui a
+        été chargé au démarrage : ce dernier est mis de côté, et il passe moins souvent."""
+        gc.collect()
+        gc.freeze()
+        gc.set_threshold(10000, 10, 10)
 
     # ------------------------------------------------------------ plantages
     def _crash_context(self) -> str:

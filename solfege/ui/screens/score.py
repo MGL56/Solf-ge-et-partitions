@@ -486,17 +486,16 @@ class ScoreScreen(Screen):
         self.topbar.title = self.row["title"] if self.row else tr("Partition")
         self.score = None
         self.timeline = None
-        self.view.score = None
-        self.view.page = None
-        self.view.height = 0
         try:
-            self.score = a.library.load(self.row)
+            # Déjà lue pour la carte de « Morceaux » ; sinon, l'erreur dit ce qui ne va pas.
+            self.score = (a.load_score(score_id) if self.row else None) or a.library.load(self.row)
         except (ScoreError, OSError) as exc:
+            self.view.clear()
             self._show_message(tr("Partition illisible : {exc}", exc=exc))
             return
         self._set_pedal(damper.is_on(self.row["pedal"], self.score))
         self.view.per_line = self.row["per_line"] or 0
-        self.view.score = self.score
+        self.view.show(self.score)
         self.scroll.scroll_y = 1
         self._follow_system = None
         self._start_sound()
