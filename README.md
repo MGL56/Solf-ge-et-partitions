@@ -103,8 +103,9 @@ premières notes.
   commencé, une ligne « En cours » avec sa barre d'avancement et les révisions à faire. Dépliée, elle
   montre une ligne pour tout le morceau (icône de partition), puis chaque passage avec une case par
   main (gauche, droite, ensemble). Toucher une case la choisit, sans rien lancer ; à l'ouverture,
-  c'est l'étape conseillée qui est choisie. Juste sous la ligne choisie, deux boutons permettent de
-  l'écouter, puis de la travailler (un passage) ou de la jouer (tout le morceau). Le menu « ••• »
+  c'est l'étape conseillée qui est choisie. En haut de la carte, un
+  bloc dit ce qui est choisi et permet de l'écouter, puis de le travailler (un passage) ou de le jouer
+  (tout le morceau) ; dans un long morceau, il reste visible en défilant. Le menu « ••• »
   renomme, imprime et ouvre les réglages du morceau (tempo visé, découpage, ne plus l'apprendre).
   Un morceau pas encore commencé s'affiche de la même façon, découpé d'office par 4 mesures
   (modifiable dans « ••• ») ; il passe « En cours » quand un premier passage est travaillé. Le
