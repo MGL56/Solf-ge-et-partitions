@@ -166,6 +166,27 @@ def test_notebook(tmp_path):
         assert storage.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
 
+def test_draft_passages(tmp_path):
+    """Un morceau pas commencé montre ses passages, et ne commence qu'à la première séance."""
+    storage = Storage(str(tmp_path / "a.db"))
+    lib = Library(storage, str(tmp_path / "scores"))
+    sid = lib.import_musicxml(EXAMPLE)
+    score = lib.load(lib.get(sid))
+    book = pieces.Notebook(storage)
+    draft = pieces.draft_tracks(sid, score)
+    assert draft and all(t["id"] < 0 and t["status"] == pieces.NEW for t in draft)
+    assert book.pieces() == [] and book.passages() == []
+    last = draft[-1]
+    for _ in range(2):  # une deuxième séance ne recommence pas le morceau
+        pid = book.adopt(last, score)
+        book.record(pid, last["hand"], 60, practice.GOOD, 30, TODAY)
+    tracks = book.tracks(sid)
+    spot = ("first", "last", "hand", "silent")
+    assert [[t[k] for k in spot] for t in tracks] == [[t[k] for k in spot] for t in draft]
+    assert [t["first"] for t in tracks if t["status"]] == [last["first"]]
+    assert book.adopt(tracks[0], score) == tracks[0]["id"]
+
+
 def test_piece_stats(tmp_path):
     storage = Storage(str(tmp_path / "a.db"))
     sid = Library(storage, str(tmp_path / "scores")).import_musicxml(EXAMPLE)

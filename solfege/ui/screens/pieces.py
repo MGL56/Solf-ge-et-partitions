@@ -135,7 +135,8 @@ class HandLabel(BoxLayout):
         dot.canvas.clear()
         with dot.canvas:
             Color(*self.color)
-            Ellipse(pos=(dot.x, dot.center_y - dp(4)), size=(dp(8), dp(8)))
+            # Pas ``center_y`` : il peut encore valoir l'ancienne position quand ``pos`` change.
+            Ellipse(pos=(dot.x, dot.y + dot.height / 2 - dp(4)), size=(dp(8), dp(8)))
 
 
 def hands_legend():
@@ -201,8 +202,9 @@ class PassageGrid(BoxLayout):
     def __init__(self, tracks, target, score, on_choose, **kw):
         super().__init__(orientation="vertical", size_hint_y=None, **kw)
         self.bind(minimum_height=self.setter("height"))
-        self.cells = {}
-        whole = self._cell(WHOLE, on_choose, size_hint_y=None, height=dp(52))
+        self.cells, self.lines = {}, {}  # case et ligne de chaque choix
+        self.choice = self.panel = None
+        whole = self.lines[WHOLE] = self._cell(WHOLE, on_choose, size_hint_y=None, height=dp(52))
         whole.add_widget(PlainIcon("score", pos_hint={"center_y": 0.5}))
         whole.add_widget(LevelBar(value=progress(tracks, target), pos_hint={"center_y": 0.5}))
         self.add_widget(whole)
@@ -233,6 +235,7 @@ class PassageGrid(BoxLayout):
                     line.add_widget(Widget())
                     continue
                 cell = self._cell((t["id"], hand), on_choose)
+                self.lines[t["id"], hand] = line
                 cell.add_widget(LevelBar(value=progress([t], target), pos_hint={"center_y": 0.5},
                                          color=theme.named(HAND_COLORS[hand])))
                 line.add_widget(cell)
@@ -242,7 +245,12 @@ class PassageGrid(BoxLayout):
         self.cells[key] = PassageCell(lambda: on_choose(key), **kw)
         return self.cells[key]
 
-    def show(self, choice):
+    def show(self, choice, panel):
+        """Marque la case choisie et place ``panel`` juste sous sa ligne."""
+        if self.panel:
+            self.remove_widget(self.panel)
+        self.choice, self.panel = choice, panel
+        self.add_widget(panel, index=self.children.index(self.lines[choice]))
         for key, cell in self.cells.items():
             cell.chosen = key == choice
 
@@ -255,9 +263,7 @@ def ask_split(score_id, on_done):
         return
 
     def create(size):
-        book = Notebook(app().storage)
-        book.create(score_id, score.measure_count, size, written_tempo(score))
-        book.set_hands(score_id, hand_measures(score))
+        Notebook(app().storage).start(score_id, score, size)
         on_done()
 
     confirm(tr("Découper en passages"), tr("Ce morceau compte {measures}. "
@@ -322,15 +328,6 @@ def choose(title, choices):
     view.open()
 
 
-def learn(score_id):
-    """Montre les passages du morceau, après l'avoir découpé la première fois."""
-    a = app()
-    if Notebook(a.storage).piece(score_id):
-        a.open_library(score_id)
-    else:
-        ask_split(score_id, lambda: a.open_library(score_id))
-
-
 def play_piece(score_id):
     """Joue tout le morceau au piano, sans passages ni suivi d'apprentissage."""
     if not app().open_piece(score_id):
@@ -370,7 +367,7 @@ def choose_use(title, find, composed=None):
         ("piano", tr("Jouer"), tr("Tout le morceau, au piano, sans l'apprendre"),
          lambda: then(play_piece)),
         ("lesson", tr("Apprendre"), tr("Passage par passage, une main puis l'autre"),
-         lambda: then(learn)),
+         lambda: then(app().open_library)),
     ]
     if composed is not None:
         choices.append(("write", tr("Continuer à écrire"), tr("Ajouter ou corriger des notes"),
@@ -542,12 +539,13 @@ class PassageScreen(PracticeScreen):
                                        icon="sound")
         self.tempo_row.add_widget(self.listen_button)
 
-    def open(self, passage_id, hand=BOTH, minutes=0, bpm=None):
+    def open(self, passage_id, hand=BOTH, minutes=0, bpm=None, draft=None):
         """Renvoie faux si le passage n'existe plus ou si la partition est illisible. ``bpm`` :
-        tempo conseillé par le parcours."""
+        tempo conseillé par le parcours. ``draft`` : passage d'un morceau pas commencé, à la
+        place de ``passage_id`` ; le morceau ne commence qu'à l'enregistrement de la séance."""
         a = app()
         book = open_book()
-        p = book.track(passage_id, hand)
+        p = draft or book.track(passage_id, hand)
         score = a.load_score(p["score_id"]) if p else None
         if score is None or p["first"] >= score.measure_count:
             return False
@@ -558,7 +556,8 @@ class PassageScreen(PracticeScreen):
         self.score = score
         self.last = min(p["last"], score.measure_count - 1)
         piece = book.piece(p["score_id"])
-        self.piece_title, self.target = piece["title"], piece["target_bpm"]
+        self.piece_title = piece["title"] if piece else a.library.get(p["score_id"])["title"]
+        self.target = piece["target_bpm"] if piece else written_tempo(score)
         self.begin(passage_title(p, score), minutes)
         self.view.score = excerpt(score, p["first"], self.last, hand)
         self.clock = PassageClock(self.view.score)
@@ -865,8 +864,9 @@ class PassageScreen(PracticeScreen):
         def save():
             view.dismiss()
             notes, good = self._played
-            Notebook(app().storage).record(p["id"], p["hand"], bpm, rating.value, self.elapsed,
-                                           notes=notes, good=good)
+            book = Notebook(app().storage)
+            book.record(book.adopt(p, self.score), p["hand"], bpm, rating.value, self.elapsed,
+                        notes=notes, good=good)
             self.save(practice.PIECE, f"{self.piece_title} · {self.topbar.title} · "
                                       f"{lower_first(HAND_TITLES[p['hand']])}")
 
