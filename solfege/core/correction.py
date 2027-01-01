@@ -8,6 +8,10 @@ sinon il modifierait le mauvais mot.
 """
 from __future__ import annotations
 
+# Coupée : le clavier remplaçait des mots entiers pendant la frappe. Kivy ouvre alors son clavier
+# habituel, touche par touche, qui ne change rien. À remettre après un essai sur un téléphone.
+ENABLED = False
+
 
 def split(text: str, cursor: int, selected: bool) -> tuple[str, str] | None:
     """Texte à donner au clavier, et suite à surveiller. ``None`` : pas de correction, car une

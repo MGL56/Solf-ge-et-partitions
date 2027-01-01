@@ -2,7 +2,7 @@
 from kivy.clock import Clock
 from kivy.uix.textinput import TextInput
 
-from ..core.correction import split
+from ..core.correction import ENABLED, split
 from ..platform import keyboard
 
 _UNSET = object()  # clavier fermé, ou qui ne connaît plus le texte
@@ -17,8 +17,9 @@ class TextField(TextInput):
         self._match = Clock.create_trigger(self._match_keyboard)
         self._resume = Clock.create_trigger(lambda _dt: self._match_keyboard(paused=True), _PAUSE)
         super().__init__(**kw)
-        self.bind(focus=self._restart_on_focus, text=self._match, cursor=self._match,
-                  selection_text=self._match)
+        if ENABLED:
+            self.bind(focus=self._restart_on_focus, text=self._match, cursor=self._match,
+                      selection_text=self._match)
 
     def _restart_on_focus(self, _field, focused):
         # Ne pas l'appeler _on_focus : c'est la méthode de Kivy qui ouvre le clavier.
@@ -41,5 +42,6 @@ class TextField(TextInput):
     def paste(self):
         """Le clavier ne voit pas ce texte-là : on le lui redonne."""
         super().paste()
-        self._tail = _UNSET
-        self._match()
+        if ENABLED:
+            self._tail = _UNSET
+            self._match()
