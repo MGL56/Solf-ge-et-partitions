@@ -303,6 +303,7 @@ solfege/core/                 logique sans interface, testée
   dev_code.py                 mode test : téléchargement du code d'une branche GitHub
   keyboard_room.py            place à laisser au clavier du téléphone, mesurée ou estimée
   feedback.py                 message en préparation pour Claude : texte et captures
+  outbox.py                   messages à Claude en cours d'envoi, l'un après l'autre
   remark_post.py              messages à Claude dans un dépôt GitHub privé
   talks.py                    discussions avec Claude relues de ce dépôt : messages, captures, état
 solfege/platform/reminders.py pont pyjnius vers le receiver Android
@@ -415,7 +416,9 @@ message ouvre cette réserve, pour joindre des captures ou les supprimer ; son n
 reste. Une capture envoyée quitte la réserve, une capture retirée du message y retourne. Toucher une discussion montre les réponses de Claude et permet d'y
 répondre ; la pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. La pastille
 reste là pendant qu'on écrit à Claude, pour capturer aussi les discussions. Un
-message envoyé s'affiche aussitôt dans sa discussion. Absent de la version Play Store.
+message envoyé s'affiche aussitôt dans sa discussion, avec ses captures en grand. On peut écrire la
+suite sans attendre : les messages partent l'un après l'autre, et reviennent dans la barre si l'envoi
+échoue. Absent de la version Play Store.
 
 - **Avec une clé GitHub** (même rubrique > Ajouter une clé GitHub) : une issue par discussion dans le
   dépôt privé `MGL56/Pianauta-remarques`, un commentaire par message. Chaque envoi lance une tâche du

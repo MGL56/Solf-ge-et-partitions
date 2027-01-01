@@ -55,8 +55,11 @@ class Draft:
 
     def new_image(self) -> str:
         """Chemin de la capture à écrire avant ``add``."""
+        return self._free_image([])
+
+    def _free_image(self, others: list[dict]) -> str:
         os.makedirs(self.folder, exist_ok=True)
-        number = max((int(i["image"].split(".")[0]) for i in self.images), default=0) + 1
+        number = max((int(i["image"].split(".")[0]) for i in self.images + others), default=0) + 1
         return os.path.join(self.folder, f"{number}.png")
 
     def add(self, image: str, screen: str, version: str):
@@ -77,6 +80,40 @@ class Draft:
         other.images.append({**item, "image": os.path.basename(image)})
         other.save()
         self.save()
+
+    def detach(self, folder: str) -> "Draft":
+        """Passe tout le message dans ``folder``, pour l'envoyer. Celui-ci est vide, prêt pour la suite."""
+        if os.path.isdir(self.folder):
+            os.makedirs(os.path.dirname(folder), exist_ok=True)
+            os.replace(self.folder, folder)
+        gone = Draft(folder, self.talk)
+        gone.text, gone.images, gone.mark, gone.shared = self.text, self.images, self.mark, []
+        if not gone.mark:
+            gone.save()
+        self.clear()
+        return gone
+
+    def absorb(self, other: "Draft"):
+        """Reprend un message qui n'est pas parti, devant ce qui a été écrit depuis."""
+        mine, self.images = self.images, []
+        for item in other.images:
+            image = self._free_image(mine)
+            os.replace(other.path(item), image)
+            self.images.append({**item, "image": os.path.basename(image)})
+        self.images += mine
+        self.text = "\n\n".join(t for t in (other.text.strip(), self.text.strip()) if t)
+        if not self.empty:
+            self.save()
+        other.clear()
+
+    def rename(self, folder: str, talk: int):
+        """La discussion de cette réponse a maintenant son vrai numéro."""
+        if os.path.isdir(self.folder):
+            shutil.rmtree(folder, ignore_errors=True)
+            os.replace(self.folder, folder)
+        self.folder, self._talk, self.talk = folder, talk, talk
+        if not self.empty:
+            self.save()
 
     def clear(self, shared: Optional[list[str]] = None):
         """Efface le message. ``shared`` : copies de la galerie à retenir, pour les effacer plus tard."""
