@@ -86,10 +86,12 @@ class AudioTrackPlayer(EventDispatcher):
             return
         self.speed = speed
 
-    def clock(self):
+    def clock(self, position=None):
+        """Temps d'écoute (écoulé, total) à ``position``, par défaut celle de la lecture."""
         if not self.sync:
             return 0.0, 0.0
-        return (self.sync.to_audio(self.position) / self.speed,
+        position = self.position if position is None else position
+        return (self.sync.to_audio(position) / self.speed,
                 self.sync.audio_points[-1] / self.speed)
 
     def play(self):

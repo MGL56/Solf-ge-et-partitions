@@ -9,14 +9,16 @@ suivante, pour ne pas couper le son.
 « Commencer » fait jouer au piano tout le morceau, reprises comprises (``PlayAlong``). Rien n'est
 noté dans un carnet : seul le temps joué compte, et il est enregistré en quittant la partition.
 
-Toucher une note place la lecture à cet endroit. En mode correction, cela la choisit
-pour changer sa hauteur ou son altération, ou la supprimer.
+La barre se déplace avec le doigt, ou en touchant une note, à l'arrêt comme pendant la lecture :
+« Écouter » et « Commencer » partent de là. En mode correction, toucher une note la
+choisit pour changer sa hauteur ou son altération, ou la supprimer.
 """
 from __future__ import annotations
 
 import os
 import threading
 import time
+from bisect import bisect_right
 from datetime import datetime
 
 from kivy.animation import Animation
@@ -29,7 +31,6 @@ from kivy.properties import StringProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
-from kivy.uix.scrollview import ScrollView
 
 from ...core import library as lib
 from ...core import pedal as damper
@@ -48,7 +49,7 @@ from ...platform.note_input import MIC
 from .. import theme
 from ..play_along import PlayAlong
 from ..player import AudioTrackPlayer, phone_player, phone_renderer
-from ..score_view import ScoreView, glyph_texture
+from ..score_view import ScoreScroll, ScoreView, glyph_texture
 from ..widgets import (
     AppButton, ChevronButton, FullscreenButton, PencilButton, RunButton, SeekBar, Segmented, Stepper,
     TopBar, app, confirm, primary, secondary,
@@ -181,6 +182,7 @@ class ScoreScreen(PlayAlong, Screen):
         self.score = None
         self.timeline = None
         self.player = None
+        self._place = 0.0  # place de la barre (s de la chronologie) tant qu'il n'y a pas de son
         self._follow_system = None
         self._ui_event = None
         self._tempo_event = None
@@ -208,12 +210,11 @@ class ScoreScreen(PlayAlong, Screen):
         # Léger délai : changer de version audio coupe la lecture un instant.
         self._topbar_trigger = Clock.create_trigger(self._update_topbar, 0.2)
 
-        self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
-        self.view = self.content = ScoreView()
+        self.view = self.content = ScoreView(movable=True)
         self.view.bind(loading=self._show_loading)
-        self.view.bind(on_seek=self._on_seek, on_pick=self._on_pick,
+        self.view.bind(on_seek=self._on_seek, on_drop=self._on_drop, on_pick=self._on_pick,
                        page=lambda *_: self.per_line.show(self.view.per_line, self.view.usual_count))
-        self.scroll.add_widget(self.view)
+        self.scroll = ScoreScroll(self.view, do_scroll_x=False, bar_width=dp(3))
         root.add_widget(self.scroll)
 
         self.message = Label(text="", color=theme.MUTED, font_size="14sp", size_hint_y=None,
@@ -510,6 +511,7 @@ class ScoreScreen(PlayAlong, Screen):
         self._set_fullscreen(False)
         self._stop_edit()
         self._release()
+        self._place = self._start_q = 0.0
         self._replay = False
         self.show_stopped()
         self.view.set_marks({})
@@ -589,6 +591,7 @@ class ScoreScreen(PlayAlong, Screen):
     def _release(self):
         self._swap_on_pause = False
         if self.player is not None:
+            self._place = self.player.position
             self.player.release()
             self.player = None
             self._topbar_trigger()
@@ -616,7 +619,7 @@ class ScoreScreen(PlayAlong, Screen):
 
     def _swap_player(self, player):
         """Remplace le lecteur en gardant la position (et la lecture en cours)."""
-        position = self.player.position if self.player else 0.0
+        position = self.position
         was_playing = bool(self.player and self.player.playing)
         self._release()
         self.player = player
@@ -760,8 +763,6 @@ class ScoreScreen(PlayAlong, Screen):
         """Pas d'audio jouable : « Écouter » attend, mais on peut jouer."""
         self._release()
         self._show_controls(False, button=False)
-        self.view.set_playhead(None, None, ())
-        self.progress.value = self.compact_progress.value = 0
         self.time_label.text = self.compact_time.text = ""
         self._show_message(message)
 
@@ -870,11 +871,8 @@ class ScoreScreen(PlayAlong, Screen):
 
     def _restart(self):
         self.stop_run()
-        if self.player:
-            self.player.seek(0)
-            self.scroll.scroll_y = 1
-            self._follow_system = None
-            self._update_ui()
+        self._go(0.0)
+        self.scroll.scroll_y = 1
 
     def _on_playing(self, player, playing):
         self.compact_play.icon = "pause" if playing else "play"
@@ -891,6 +889,7 @@ class ScoreScreen(PlayAlong, Screen):
             if self.score is None or self.view.loading:
                 return
             self._stop_listening()
+            self._start_q = self._q_at(self.position)
             self.source = app().settings_get("piece_input", MIC)
             threading.Thread(target=app().prepare_sounds, args=([],), daemon=True).start()  # clics
             self._show_message("")
@@ -976,37 +975,80 @@ class ScoreScreen(PlayAlong, Screen):
         else:
             self._tempo_waits = True
 
-    def _on_seek(self, _view, measure, onset):
-        if not self.player or self._run is not None:
+    # ------------------------------------------------------- place de la barre
+    @property
+    def position(self) -> float:
+        """Place de la barre, en secondes de la chronologie."""
+        return self.player.position if self.player else self._place
+
+    def _q_at(self, seconds) -> float:
+        """La même place en noires, pour jouer au piano ; à la fin du morceau, le début."""
+        current = self.timeline.slice_at(seconds)
+        if current is None or seconds <= 1e-6 or seconds >= self.timeline.duration - 1e-3:
+            return 0.0
+        return float(self.clock.starts[current.occurrence] + current.onset)
+
+    def _run_seconds(self) -> float:
+        """Place de la barre qui avance au piano."""
+        starts, times = self.clock.starts, self.timeline.occurrence_start
+        i = max(0, bisect_right(starts, self._q) - 1)
+        q0, q1 = starts[i], (starts + [self.clock.total])[i + 1]
+        t0, t1 = times[i], (times + [self.timeline.duration])[i + 1]
+        share = float((self._q - q0) / (q1 - q0)) if q1 > q0 else 0.0
+        return t0 + max(0.0, min(1.0, share)) * (t1 - t0)
+
+    def _go(self, seconds):
+        """Place la barre : la lecture en cours continue de là, la prochaine en partira."""
+        if self.timeline is None or self.editor is not None:
             return
-        self.player.seek(self.timeline.time_of(measure, onset))
+        self._place = seconds
+        if self.player:
+            self.player.seek(seconds)
+        self._start_q = self._q_at(seconds)
+        self._follow_system = None
+        if self._run is not None:
+            self._move_run()
         self._update_ui()
 
-    def _on_seek_bar(self, _bar, value):
-        if not self.player or self._run is not None:
+    def _on_seek(self, _view, measure, onset):
+        if self.timeline is not None:
+            self._go(self.timeline.time_of(measure, onset))
+
+    def _on_drop(self, _view, measure, onset):
+        if self.timeline is None:
             return
-        self.player.seek(value * self.timeline.duration)
-        self._follow_system = None
-        self._update_ui()
+        now = self._run_seconds() if self._run is not None else self.position
+        place = self.timeline.nearest(measure, onset, now)
+        self._go(place.time if place else self.timeline.time_of(measure, onset))
+
+    def _on_seek_bar(self, _bar, value):
+        if self.timeline is None:
+            return
+        self._go(value * self.timeline.duration)
         self._follow()
 
     def _update_ui(self):
-        p = self.player
-        if p is None or self.timeline is None or self._run is not None:
+        if self.timeline is None or self.view.dragging or self._bar_mode in ("edit", "none"):
             return
-        duration = self.timeline.duration
+        p, duration = self.player, self.timeline.duration
+        position = self.position if self._run is None else self._run_seconds()
         for bar in (self.progress, self.compact_progress):
             if not bar.dragging:
-                bar.value = p.position / duration if duration else 0
-        now, total = p.clock()
-        self.time_label.text = self.compact_time.text = f"{fmt_clock(now)} / {fmt_clock(total)}"
-        current = self.timeline.slice_at(p.position)
-        at_start = p.position <= 1e-6 and not p.playing
-        if current is None or at_start:
+                bar.value = position / duration if duration else 0
+        if p is not None:
+            now, total = p.clock(position)
+            self.time_label.text = self.compact_time.text = f"{fmt_clock(now)} / {fmt_clock(total)}"
+        if self._run is not None:
+            return
+        playing = bool(p and p.playing)
+        current = self.timeline.slice_at(position)
+        if current is None:
             self.view.set_playhead(None, None, ())
             return
-        self.view.set_playhead(current.measure, current.onset, self.timeline.sounding(p.position))
-        if p.playing:
+        at_start = position <= 1e-6 and not playing
+        self.view.set_playhead(current.measure, current.onset,
+                               () if at_start else self.timeline.sounding(position))
+        if playing:
             self._follow()
 
     def _follow(self):

@@ -129,6 +129,12 @@ class Timeline:
                 return self.occurrence_start[occ]
         return 0.0
 
+    def nearest(self, measure: int, onset: Fraction, t: float) -> Optional[Slice]:
+        """Passage à la position ``onset`` de ``measure`` le plus proche de l'instant ``t`` : dans
+        une reprise, on reste dans le tour en cours."""
+        return min((s for s in self.slices if s.measure == measure and s.onset == onset),
+                   key=lambda s: abs(s.time - t), default=None)
+
 
 class _TempoMap:
     """Convertit une position (noires depuis le début) en secondes."""

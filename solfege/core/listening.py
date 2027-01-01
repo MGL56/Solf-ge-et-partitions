@@ -36,9 +36,12 @@ class ExpectedNote:
 
 
 class PlayJudge:
-    def __init__(self, score: Score, starts: list, order: Optional[list[int]] = None):
+    def __init__(self, score: Score, starts: list, order: Optional[list[int]] = None,
+                 first: float = 0.0):
         """``starts`` : position du début de chaque mesure jouée ; ``order`` : ces mesures, si des
-        reprises changent l'ordre écrit (voir ``PassageClock``)."""
+        reprises changent l'ordre écrit (voir ``PassageClock``). ``first`` : position d'où l'on
+        part ; rien n'est attendu avant."""
+        self._first = first
         self.notes: list[ExpectedNote] = []
         self.optional: list[tuple[float, int]] = []  # ornements, notes tenues depuis avant
         self.offsets: list[float] = []  # écarts (s) des notes reconnues, retard non déduit
@@ -71,6 +74,9 @@ class PlayJudge:
             note.ids.append(n.id)
             if n.tie_start:
                 tied[tie] = note
+        before = bisect_left([n.q for n in self.notes], first - 1e-6)
+        self.optional += [(n.q, n.midi) for n in self.notes[:before]]
+        del self.notes[:before]
         self._at = [n.q for n in self.notes]
 
     def hear(self, q: float, midi: int, bpm: float, delay: float = 0.0):
@@ -83,7 +89,7 @@ class PlayJudge:
                 if n.result is None and n.midi == midi and abs(n.q - q) <= window]
         if not free:
             known = [(n.q, n.midi) for n in self.notes if n.result is None] + self.optional
-            if q >= -window and not any(m == midi and abs(at - q) <= window for at, m in known):
+            if q >= self._first - window and not any(m == midi and abs(at - q) <= window for at, m in known):
                 self.extra += 1
             return
         note = min(free, key=lambda n: abs(n.q - q))

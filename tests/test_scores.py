@@ -717,3 +717,13 @@ def test_stretch_speed_change_and_seek():
     s.speed = 2.0  # pris en compte dès le segment suivant
     data, begin, speed = s.read()
     assert speed == 2.0 and s.position == begin + 2 * (len(data) // 4)
+
+
+def test_moved_bar_stays_in_the_same_repeat(score):
+    """Dans une reprise, la barre déplacée reste dans le tour en cours."""
+    timeline = playback.build_timeline(score)
+    times = [s.time for s in timeline.slices if (s.measure, s.onset) == (0, 0)]
+    assert len(times) == 2
+    for t in times:
+        assert timeline.nearest(0, Fraction(0), t + 0.5).time == t
+    assert timeline.nearest(0, Fraction(1, 7), 0.0) is None

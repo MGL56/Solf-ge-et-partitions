@@ -126,3 +126,20 @@ def test_whole_piece_with_repeats(tmp_path):
     j.hear(8, 62, 60)
     assert j.marks() == {first: False, second: True}
     assert results(j) == [GOOD, MISSED, GOOD]
+
+
+def test_start_from_where_the_bar_was_moved():
+    """Barre déplacée : rien n'est attendu avant elle, et une note d'avant n'est pas en trop."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    score = load(os.path.join(root, "tests", "fixtures", "sample_piano.musicxml"))
+    clock = pieces.PassageClock(score)
+    first = float(clock.starts[1])
+    whole = PlayJudge(score, clock.starts)
+    j = PlayJudge(score, clock.starts, clock.order, first)
+    assert [n.q for n in j.notes] == [n.q for n in whole.notes if n.q >= first]
+    assert 0 < len(j.notes) < len(whole.notes)
+    before = [n for n in whole.notes if n.q < first][-1]
+    j.hear(before.q, before.midi, 90)
+    assert j.extra == 0
+    j.advance(first, 90)
+    assert j.count(MISSED) == 0
