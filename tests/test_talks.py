@@ -134,3 +134,18 @@ def test_only_the_last_question_waits_for_a_choice(tmp_path):
     found.update([issue(state="closed")])
     assert not found.can_choose(3, last)
     assert read_message("<!-- claude -->\nA <!-- choix [1] -->", "")["choices"] == []
+
+
+def test_a_sent_file_keeps_its_name_once_read_again(tmp_path):
+    source = tmp_path / "2.pdf"
+    source.write_bytes(b"%PDF")
+    found = Talks(str(tmp_path / "talks"))
+    found.update([issue()])
+    found.add_sent(3, "", "Voilà", [str(source)], ["Sonate.pdf"])
+    (path, name), = found.attached(3, found.get(3)["messages"][1])
+    assert name == "Sonate.pdf" and path.endswith(".pdf")
+    found.add_comments(3, [comment(1, remark_post.comments(1_700_000_000, "pdf", b"%PDF")[0]),
+                           comment(2, "Voilà" + talks.captures_mark([1_700_000_000], ["Sonate.pdf"]))])
+    message, = found.get(3)["messages"][1:]
+    (path, name), = Talks(found.folder).attached(3, message)
+    assert name == "Sonate.pdf" and path.endswith("3-1700000000.pdf") and not found.pictures(3, message)

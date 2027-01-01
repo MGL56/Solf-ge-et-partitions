@@ -95,7 +95,7 @@ def show(issue, out):
         print(f"\n--- {who} · {message['time']}" + (f" · fil {message['link']}" if message["link"] else ""))
         print(body.strip())
         numbers = message["captures"]
-        for n in sorted(n for n in shots if n < 1_000_000) if numbers is None else numbers:
+        for rank, n in enumerate(sorted(n for n in shots if n < 1_000_000) if numbers is None else numbers):
             if n not in shots:
                 print(f"capture {n} : incomplète")
                 continue
@@ -103,7 +103,8 @@ def show(issue, out):
             path = os.path.join(folder, f"{n}.{extension}")
             with open(path, "wb") as f:
                 f.write(data)
-            print("capture :", path)
+            name = "".join(message["names"][rank:rank + 1])
+            print(f"fichier « {name} » :" if name else "capture :", path)
     print()
 
 

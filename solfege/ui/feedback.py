@@ -1,6 +1,7 @@
 """Bouton pour écrire à Claude, par-dessus tous les écrans : un appui ouvre les discussions (``talks.py``),
 un appui long ajoute l'écran à la réserve de captures (``captures.py``). Réservé au mode test."""
 import os
+import shutil
 import threading
 import time
 
@@ -12,12 +13,12 @@ from kivy.logger import Logger
 from kivy.metrics import dp, sp
 from kivy.uix.widget import Widget
 
-from ..core import remark_post
+from ..core import attachment, remark_post
 from ..core.feedback import Draft
 from ..core.i18n import tr
 from ..core.outbox import Outbox
 from ..core.talks import Talks, chosen_mark
-from ..platform import dev_mode, github_key, share
+from ..platform import dev_mode, files, github_key, share
 from . import theme
 from .captures import CapturesView, Notice, draw_badge
 from .screens.base import section
@@ -178,24 +179,73 @@ class FeedbackTool:
             self.picker.refresh()
 
     def store_changed(self):
-        """Le nombre de captures en réserve est affiché sur l'appareil photo du message."""
+        """Le nombre de captures en réserve est affiché sur le « + » du message."""
         if self.view is not None and self.view.reply is not None:
             self.view.reply.show_count()
 
     def pick(self, bar):
-        """Ouvre la réserve pour joindre des captures au message de ``bar``."""
+        """Choisit des captures, des photos ou des fichiers à joindre au message de ``bar``."""
         if self.picker is not None:
             return
 
+        def current():
+            """La barre a pu être remplacée pendant le choix."""
+            return self.view.reply if self.view is not None and self.view.reply is not None else bar
+
         def join(indexes):
             for moved, index in enumerate(indexes):  # chaque départ décale les suivantes
-                self.store.move(index - moved, bar.draft)
-            bar.show_pictures()
+                self.store.move(index - moved, current().draft)
+            current().show_pictures()
+
+        def pick(kind):
+            files.pick_attachments(kind, folder, picked)
+
+        def picked(paths, names, message):
+            if not paths:
+                if message:
+                    Notice.show(message)
+                return
+            Notice.show(tr("Un instant…"))
+            threading.Thread(target=prepare, args=(paths, names), daemon=True).start()
+
+        def prepare(paths, names):
+            """Hors du fil principal : réduire une photo prend du temps."""
+            found, refused = [], 0
+            for path, name in zip(paths, names):
+                try:
+                    if os.path.getsize(path) > attachment.HUGE:
+                        raise OSError("trop lourd")
+                    found.append((*attachment.prepare(path, name or "", files.decode_photo), name))
+                except Exception as exc:
+                    Logger.warning(f"Pièce jointe refusée ({exc})")
+                    refused += 1
+            shutil.rmtree(folder, ignore_errors=True)
+            Clock.schedule_once(lambda *_: attach(found, refused), 0)
+            files.release_thread()
+
+        def attach(found, refused):
+            draft = current().draft
+            Notice.clear()
+            try:
+                for ext, data, name in found:
+                    if draft.size + len(data) > attachment.LIMIT:
+                        refused += 1
+                    else:
+                        draft.attach(ext, data, name)
+            except OSError as exc:
+                Logger.warning(f"Pièce jointe non gardée ({exc})")
+                refused += 1
+            current().show_pictures()
+            if refused:
+                Notice.show(tr("Trop lourd ou illisible : 3 Mo au plus par message."))
+            elif self.picker is not None:
+                self.picker.finish()
 
         def closed(*_):
             self.picker = None
 
-        self.picker = CapturesView(self.store, join, self.store_changed)
+        folder = os.path.join(app().data_dir, "a-joindre")
+        self.picker = CapturesView(self.store, join, self.store_changed, pick)
         self.picker.bind(on_dismiss=closed)
         self.picker.open()
 
@@ -298,11 +348,11 @@ class FeedbackTool:
 
     def _send_next(self, key):
         parcel = self.outbox.parcels[0]
-        paths, talk = parcel.draft.paths(), parcel.page if parcel.page > 0 else None
+        attached, talk = parcel.draft.attached(), parcel.page if parcel.page > 0 else None
 
         def finish(failure, number):
             if failure is None:
-                self._sent(parcel, number, paths)
+                self._sent(parcel, number, attached)
                 if self.sending:
                     self._send_next(key)
             else:
@@ -311,10 +361,7 @@ class FeedbackTool:
         def run():
             failure, number = None, talk
             try:
-                images = []
-                for path in paths:
-                    with open(path, "rb") as f:
-                        images.append(f.read())
+                images = remark_post.read(parcel.draft)
                 if number is None:
                     number = remark_post.post(key, parcel.title, parcel.body, images)
                 else:
@@ -328,10 +375,11 @@ class FeedbackTool:
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _sent(self, parcel, number, paths):
+    def _sent(self, parcel, number, attached):
         page = parcel.page
         try:
-            self.talks.add_sent(number, parcel.title, parcel.body, paths)
+            self.talks.add_sent(number, parcel.title, parcel.body, [path for path, _name in attached],
+                                [name for _path, name in attached])
         except OSError as exc:  # il sera relu sur GitHub
             Logger.warning(f"Discussions : message envoyé, mais pas gardé ({exc})")
         self.outbox.sent(number)
@@ -368,9 +416,13 @@ class FeedbackTool:
         draft = self.draft
         if draft.empty:
             return False
+        if any(name for _path, name in draft.attached()):
+            confirm(tr("Message non envoyé"), tr("Un fichier ne part qu'avec une clé GitHub."),
+                    [(tr("Fermer"), None, True)])
+            return True  # déjà expliqué, et rien n'est perdu
         for n, item in enumerate(draft.images, 1):  # le texte reste avec l'image, où qu'elle arrive
             if not item.get("titled"):
-                write_on(draft.path(item), f"{n}. {item['screen']}"
+                write_on(draft.path(item), f"{n}. {item['name'] or item['screen']}"
                          + (f" : {draft.text.strip()}" if n == 1 and draft.text.strip() else ""))
                 item["titled"] = True
         images = [(path, f"remarque-{n}.png") for n, path in enumerate(draft.paths(), 1)]
