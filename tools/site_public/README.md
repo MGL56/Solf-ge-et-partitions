@@ -2,9 +2,9 @@
 
 Pianauta est une application Android pour apprendre à lire les notes et à jouer du piano.
 
-- [Présentation](https://mgl56.github.io/pianauta/)
-- [Démo dans le navigateur](https://mgl56.github.io/pianauta/demo/)
-- [Politique de confidentialité / Privacy policy](https://mgl56.github.io/pianauta/confidentialite/)
+- [Présentation](https://mgl56.github.io/Pianauta/)
+- [Démo dans le navigateur](https://mgl56.github.io/Pianauta/demo/)
+- [Politique de confidentialité / Privacy policy](https://mgl56.github.io/Pianauta/confidentialite/)
 
 Ce dépôt contient le site de l'application et le code source de homr. Le code de Pianauta n'y est pas.
 

@@ -5,7 +5,7 @@ hors ligne : toutes les données (séances, statistiques, planning, partitions) 
 sur le téléphone. Les photos et les PDF de partitions y sont lus aussi, une fois le lecteur de
 notes téléchargé au premier scan (156 Mo). Un serveur de conversion reste possible, en option (voir [omr_server/README.md](omr_server/README.md)).
 
-**👉 [Voir la présentation de l'application](https://mgl56.github.io/pianauta/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/pianauta/demo/)**
+**👉 [Voir la présentation de l'application](https://mgl56.github.io/Pianauta/) · [Essayer la démo dans le navigateur](https://mgl56.github.io/Pianauta/demo/)**
 
 <p align="center">
   <img src="docs/presentation/ecran1.png" width="30%" alt="Accueil : Mon parcours, objectifs et séance du jour, notes à renforcer et rubriques">

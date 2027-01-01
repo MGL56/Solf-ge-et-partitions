@@ -1,7 +1,7 @@
 """Prépare le contenu du dépôt public de Pianauta : le site et le code de homr.
 
-    python3 tools/publish_site.py ../pianauta            # met à jour le clone du dépôt public
-    python3 tools/publish_site.py ../pianauta --check    # dit seulement ce qui changerait
+    python3 tools/publish_site.py ../Pianauta            # met à jour le clone du dépôt public
+    python3 tools/publish_site.py ../Pianauta --check    # dit seulement ce qui changerait
 
 Tout se modifie ici, jamais dans le dépôt public : ses fichiers sont remplacés à chaque fois.
 Seuls ``docs/`` et ``solfege/vendor/homr/`` en sortent. Rien n'est committé ni envoyé.

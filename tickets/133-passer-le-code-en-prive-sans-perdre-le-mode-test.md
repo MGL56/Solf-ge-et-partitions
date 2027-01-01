@@ -26,7 +26,7 @@ Le dépôt du code va passer en privé. Ce qui le lisait sans compte doit contin
 
 Code prêt, à fusionner quand la page de confidentialité est en ligne à sa nouvelle adresse.
 
-- **Fait** : clé d'accès dans la carte Mode test, commande du Mac avec la même clé, APK gardés 5 jours (Play Store : 14), liens vers mgl56.github.io/pianauta
+- **Fait** : clé d'accès dans la carte Mode test, commande du Mac avec la même clé, APK gardés 5 jours (Play Store : 14), liens vers mgl56.github.io/Pianauta
 - **Tests** : 712 réussis
 - **Reste** : compiler et installer un APK, y coller la clé, puis passer le dépôt en privé
 - **À savoir** : sans cet APK, « Revenir au code de l'APK » ramènerait à une version sans clé
