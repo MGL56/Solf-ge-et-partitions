@@ -5,8 +5,8 @@ from fractions import Fraction as F
 
 import pytest
 
-from solfege.core import musicxml
-from solfege.core.catalogue import LEVELS, Catalogue
+from solfege.core import i18n, musicxml
+from solfege.core.catalogue import KINDS, LEVELS, Catalogue
 from solfege.core.engrave import Engraver
 from solfege.core.library import READY, Library
 from solfege.core.playback import build_timeline
@@ -21,11 +21,43 @@ CATALOGUE = Catalogue(os.path.join(ROOT, "assets", "catalogue"))
 
 def test_catalogue_is_complete():
     ids = [p["id"] for p in CATALOGUE.pieces]
-    assert len(ids) == len(set(ids)) == 29
+    assert len(ids) == len(set(ids)) >= 150
     assert all(pieces for _level, pieces in CATALOGUE.by_level())
     assert {p["level"] for p in CATALOGUE.pieces} == set(LEVELS)
+    assert sum(len(pieces) for _kind, pieces in CATALOGUE.by_kind()) == len(ids)
+    assert all(pieces for _kind, pieces in CATALOGUE.by_kind())
+    assert {p["kind"] for p in CATALOGUE.pieces} == set(KINDS)
     files = {n[:-4] for n in os.listdir(CATALOGUE.folder) if n.endswith(".mxl")}
     assert files == set(ids)
+
+
+def found(text):
+    return {p["id"] for p in CATALOGUE.search(text)}
+
+
+def test_search_ignores_accents_case_and_word_order():
+    assert found("lettre elise") == found("  ÉLISE, Lettre ") == {"beethoven-lettre-a-elise"}
+    assert {p["composer"] for p in CATALOGUE.search("chopin")} == {"Frédéric Chopin (1810-1849)"}
+    assert found("valse chopin") == found("valse") & found("chopin") != set()
+
+
+def test_search_by_kind_easiest_first():
+    assert found("noël") >= {p["id"] for p in CATALOGUE.pieces if p["kind"] == "noel"}
+    levels = [p["level"] for p in CATALOGUE.search("bach")]
+    assert levels == sorted(levels) and len(levels) > 20
+
+
+def test_search_without_result():
+    assert found("") == found(" ? ") == found("zzz") == set()
+
+
+def test_search_in_another_language():
+    i18n.set_language("de")
+    try:
+        assert "beethoven-lettre-a-elise" in found("fur elise") & found("lettre élise")
+        assert "douce-nuit" in found("stille nacht")
+    finally:
+        i18n.set_language("fr")
 
 
 @pytest.mark.parametrize("piece", CATALOGUE.pieces, ids=lambda p: p["id"])

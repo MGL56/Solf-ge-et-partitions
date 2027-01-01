@@ -1,0 +1,166 @@
+# Morceaux ajoutés au catalogue, lus par build_catalogue.py. Une ligne par morceau :
+# niveau|type|identifiant|titre|compositeur|noires par minute|fichier Mutopia (vide : air de ce dossier)
+1|chanson|sur-le-pont-d-avignon|Sur le pont d'Avignon|Air traditionnel|84|
+1|chanson|london-bridge|London Bridge|Air traditionnel|100|
+1|chanson|mary-had-a-little-lamb|Mary Had a Little Lamb|Air traditionnel|104|
+1|chanson|row-row-row-your-boat|Row, Row, Row Your Boat|Air traditionnel|96|
+1|chanson|old-macdonald|Old MacDonald Had a Farm|Air traditionnel|112|
+1|chanson|when-the-saints|When the Saints Go Marching In|Air traditionnel|132|
+1|chanson|oh-susanna|Oh! Susanna|Stephen Foster (1826-1864)|120|
+1|chanson|yankee-doodle|Yankee Doodle|Air traditionnel|120|
+1|chanson|clementine|Oh My Darling, Clementine|Air traditionnel|104|
+1|chanson|amazing-grace|Amazing Grace|Air traditionnel|84|
+1|chanson|ce-n-est-qu-un-au-revoir|Ce n'est qu'un au revoir|Air traditionnel|92|
+1|chanson|god-save-the-king|God Save the King|Air traditionnel|88|
+2|chanson|greensleeves|Greensleeves|Air traditionnel|108|
+2|chanson|korobeiniki|Korobeïniki, air russe|Air traditionnel|126|
+2|chanson|brahms-berceuse|Berceuse, op. 49 n° 4|Johannes Brahms (1833-1897)|76|
+1|chanson|dvorak-nouveau-monde|Symphonie du Nouveau Monde : thème du Largo|Antonín Dvořák (1841-1904)|60|
+2|chanson|offenbach-cancan|Galop infernal (French cancan)|Jacques Offenbach (1819-1880)|120|
+1|chanson|pachelbel-canon|Canon en ré majeur : thème|Johann Pachelbel (1653-1706)|72|
+1|noel|jingle-bells|Vive le vent (Jingle Bells)|James Pierpont (1822-1893)|120|
+1|noel|douce-nuit|Douce nuit, sainte nuit|Franz Xaver Gruber (1787-1863)|84|
+1|noel|mon-beau-sapin|Mon beau sapin|Air traditionnel|92|
+2|noel|les-anges-dans-nos-campagnes|Les Anges dans nos campagnes|Air traditionnel|104|
+1|noel|we-wish-you-a-merry-christmas|We Wish You a Merry Christmas|Air traditionnel|132|
+2|noel|deck-the-halls|Deck the Halls|Air traditionnel|132|
+2|noel|joy-to-the-world|Joy to the World|Lowell Mason (1792-1872)|88|
+2|danse|bach-menuet-anh-113|Menuet en fa majeur, BWV Anh. 113|Anonyme (XVIIIe siècle)|100|BachJS/BWVAnh113/anna-magdalena-03/anna-magdalena-03.ly
+2|danse|bach-menuet-anh-116|Menuet en sol majeur, BWV Anh. 116|Anonyme (XVIIIe siècle)|108|BachJS/BWVAnh116/anna-magdalena-07/anna-magdalena-07.ly
+2|danse|bach-menuet-anh-118|Menuet en si bémol majeur, BWV Anh. 118|Anonyme (XVIIIe siècle)|108|BachJS/BWVAnh118/BWV-118/BWV-118.ly
+2|danse|bach-polonaise-anh-119|Polonaise en sol mineur, BWV Anh. 119|Anonyme (XVIIIe siècle)|76|BachJS/BWVAnh119/BWV-119/BWV-119.ly
+2|danse|bach-menuet-anh-121|Menuet en do mineur, BWV Anh. 121|Anonyme (XVIIIe siècle)|96|BachJS/BWVAnh121/BWV-121/BWV-121.ly
+2|danse|bach-polonaise-anh-128|Polonaise en ré mineur, BWV Anh. 128|Anonyme (XVIIIe siècle)|76|BachJS/BWVAnh128/BWV-128/BWV-128.ly
+3|danse|bach-polonaise-anh-117a|Polonaise en fa majeur, BWV Anh. 117a|Anonyme (XVIIIe siècle)|76|BachJS/BWV117a/BWV-117a/BWV-117a.ly
+2|piece|bach-aria-bwv-515|Aria en ré mineur, BWV 515|Anonyme (XVIIIe siècle)|72|BachJS/BWV515/anna-magdalena-20a/anna-magdalena-20a.ly
+2|piece|bach-choral-bwv-269|Choral « Aus meines Herzens Grunde », BWV 269|Johann Sebastian Bach (1685-1750)|92|BachJS/BWV269/bwv_269/bwv_269.ly
+2|etude|bach-applicatio|Applicatio, BWV 994|Johann Sebastian Bach (1685-1750)|72|BachJS/BWV994/bach-applicatio/bach-applicatio.ly
+3|piece|bach-choral-bwv-691|Choral « Wer nur den lieben Gott lässt walten », BWV 691|Johann Sebastian Bach (1685-1750)|50|BachJS/BWVAnh691/BWV-691/BWV-691.ly
+3|prelude|bach-petit-prelude-bwv-928|Petit prélude en fa majeur, BWV 928|Johann Sebastian Bach (1685-1750)|76|BachJS/BWV928/bach-praeludium-10/bach-praeludium-10.ly
+2|sonate|haendel-sonatine-hwv-585|Sonatine en si bémol majeur, HWV 585|Georg Friedrich Haendel (1685-1759)|88|HandelGF/HWV585/sonatina-in-b-flat-major/sonatina-in-b-flat-major.ly
+2|piece|haendel-impertinence|Impertinence|Georg Friedrich Haendel (1685-1759)|96|HandelGF/Aylesford/06-impertinence/06-impertinence.ly
+3|danse|haendel-gavotte|Gavotte|Georg Friedrich Haendel (1685-1759)|96|HandelGF/Aylesford/03-gavotte/03-gavotte.ly
+3|piece|haendel-entree|Entrée|Georg Friedrich Haendel (1685-1759)|76|HandelGF/Aylesford/02-entree/02-entree.ly
+3|danse|haendel-menuet|Menuet|Georg Friedrich Haendel (1685-1759)|104|HandelGF/Aylesford/12-menuet/12-menuet.ly
+3|piece|haendel-air|Air|Georg Friedrich Haendel (1685-1759)|72|HandelGF/Aylesford/13-air/13-air.ly
+3|danse|haendel-passepied|Passepied|Georg Friedrich Haendel (1685-1759)|144|HandelGF/Aylesford/18-passepied/18-passepied.ly
+3|danse|pleyel-menuet|Menuet en do majeur|Ignace Pleyel (1757-1831)|108|PleyelIJ/pleyel-menuett/pleyel-menuett.ly
+3|danse|muller-sicilienne|Sicilienne|August Eberhard Müller (1767-1817)|60|MuellerAE/muller-siciliano/muller-siciliano.ly
+3|danse|bach-bourree-suite-anglaise-1|Bourrée, Suite anglaise n° 1, BWV 806|Johann Sebastian Bach (1685-1750)|132|BachJS/BWV806/bach-english-suite-1-bourree-1/bach-english-suite-1-bourree-1.ly
+3|danse|bach-bourree-suite-anglaise-2|Bourrée, Suite anglaise n° 2, BWV 807|Johann Sebastian Bach (1685-1750)|144|BachJS/BWV807/bach-english-suite-2-bourree-1/bach-english-suite-2-bourree-1.ly
+3|danse|bach-allemande-suite-francaise-5|Allemande, Suite française n° 5, BWV 816|Johann Sebastian Bach (1685-1750)|72|BachJS/BWV816/french-suite-5/french-suite-5-lys/french-suite-5-allemande.ly
+3|danse|bach-courante-suite-francaise-5|Courante, Suite française n° 5, BWV 816|Johann Sebastian Bach (1685-1750)|108|BachJS/BWV816/french-suite-5/french-suite-5-lys/french-suite-5-courante.ly
+3|danse|bach-sarabande-suite-francaise-5|Sarabande, Suite française n° 5, BWV 816|Johann Sebastian Bach (1685-1750)|58|BachJS/BWV816/french-suite-5/french-suite-5-lys/french-suite-5-sarabande.ly
+3|danse|bach-gavotte-suite-francaise-5|Gavotte, Suite française n° 5, BWV 816|Johann Sebastian Bach (1685-1750)|138|BachJS/BWV816/french-suite-5/french-suite-5-lys/french-suite-5-gavotte.ly
+4|danse|bach-gigue-suite-francaise-5|Gigue, Suite française n° 5, BWV 816|Johann Sebastian Bach (1685-1750)|120|BachJS/BWV816/french-suite-5/french-suite-5-lys/french-suite-5-gigue.ly
+4|danse|brahms-valse-15|Valse en la bémol majeur, op. 39 n° 15|Johannes Brahms (1833-1897)|108|BrahmsJ/O39/waltz-op39-15/waltz-op39-15.ly
+4|danse|brahms-valse-10|Valse en sol majeur, op. 39 n° 10|Johannes Brahms (1833-1897)|126|BrahmsJ/O39/waltz-op39-10/waltz-op39-10.ly
+4|danse|chopin-valse-minute|Valse « Minute », op. 64 n° 1|Frédéric Chopin (1810-1849)|200|ChopinFF/O64/chopin_valse_op64_no1/chopin_valse_op64_no1-lys/chopin_valse_op64_no1.ly
+4|danse|beethoven-menuet-woo-82|Menuet en mi bémol majeur, WoO 82|Ludwig van Beethoven (1770-1827)|108|BeethovenLv/WoO82/menuett_WoO82/menuett_WoO82.ly
+3|danse|haydn-menuet-hob-xvi-27|Menuet, Sonate Hob. XVI:27|Joseph Haydn (1732-1809)|112|HaydnFJ/HOB-XVI-27/hob-xvi-27-ii-menuet-trio/hob-xvi-27-ii-menuet-trio.ly
+3|danse|haydn-menuet-hob-xvi-28|Menuet, Sonate Hob. XVI:28|Joseph Haydn (1732-1809)|108|HaydnFJ/HOB-XVI-28/hob-xvi-28-ii-menuetto/hob-xvi-28-ii-menuetto.ly
+2|etude|burgmuller-petite-reunion|La Petite Réunion, op. 100 n° 4|Friedrich Burgmüller (1806-1874)|100|BurgmullerJFF/O100/25EF-04/25EF-04.ly
+2|etude|burgmuller-progres|Progrès, op. 100 n° 6|Friedrich Burgmüller (1806-1874)|100|BurgmullerJFF/O100/25EF-06/25EF-06.ly
+3|etude|burgmuller-courant-limpide|Le Courant limpide, op. 100 n° 7|Friedrich Burgmüller (1806-1874)|100|BurgmullerJFF/O100/25EF-07/25EF-07.ly
+3|etude|burgmuller-gracieuse|La Gracieuse, op. 100 n° 8|Friedrich Burgmüller (1806-1874)|88|BurgmullerJFF/O100/25EF-08/25EF-08.ly
+3|etude|burgmuller-chasse|La Chasse, op. 100 n° 9|Friedrich Burgmüller (1806-1874)|132|BurgmullerJFF/O100/25EF-09/25EF-09.ly
+2|etude|burgmuller-tendre-fleur|Tendre fleur, op. 100 n° 10|Friedrich Burgmüller (1806-1874)|96|BurgmullerJFF/O100/25EF-10/25EF-10.ly
+3|etude|burgmuller-bergeronnette|La Bergeronnette, op. 100 n° 11|Friedrich Burgmüller (1806-1874)|92|BurgmullerJFF/O100/25EF-11/25EF-11.ly
+3|etude|burgmuller-adieu|L'Adieu, op. 100 n° 12|Friedrich Burgmüller (1806-1874)|116|BurgmullerJFF/O100/25EF-12/25EF-12.ly
+2|etude|burgmuller-consolation|Consolation, op. 100 n° 13|Friedrich Burgmüller (1806-1874)|104|BurgmullerJFF/O100/25EF-13/25EF-13.ly
+3|etude|burgmuller-styrienne|La Styrienne, op. 100 n° 14|Friedrich Burgmüller (1806-1874)|132|BurgmullerJFF/O100/25EF-14/25EF-14.ly
+3|etude|burgmuller-douce-plainte|Douce plainte, op. 100 n° 16|Friedrich Burgmüller (1806-1874)|88|BurgmullerJFF/O100/25EF-16/25EF-16.ly
+3|etude|burgmuller-babillarde|La Babillarde, op. 100 n° 17|Friedrich Burgmüller (1806-1874)|116|BurgmullerJFF/O100/25EF-17/25EF-17.ly
+3|etude|burgmuller-inquietude|Inquiétude, op. 100 n° 18|Friedrich Burgmüller (1806-1874)|108|BurgmullerJFF/O100/25EF-18/25EF-18.ly
+3|etude|czerny-etude-melodique-1|Étude mélodique en do majeur, op. 840 n° 1|Carl Czerny (1791-1857)|120|CzernyC/O840/op840-1/op840-1-lys/czerny-op840-1.ly
+4|etude|czerny-etude-melodique-3|Étude mélodique en do mineur, op. 840 n° 3|Carl Czerny (1791-1857)|100|CzernyC/O840/op840-3/op840-3-lys/czerny-op840-3.ly
+4|etude|czerny-etude-melodique-7|Étude mélodique en sol majeur, op. 840 n° 7|Carl Czerny (1791-1857)|100|CzernyC/O840/op840-7/op840-7-lys/czerny-op840-7.ly
+4|etude|chopin-etude-touches-noires|Étude « sur les touches noires », op. 10 n° 5|Frédéric Chopin (1810-1849)|88|ChopinFF/O10/chp-10-05/chp-10-05-lys/chp-10-05-a4.ly
+4|etude|chopin-etude-op-10-9|Étude en fa mineur, op. 10 n° 9|Frédéric Chopin (1810-1849)|108|ChopinFF/O10/chopin-op-10-09-wfi/chopin-op-10-09-wfi.ly
+4|prelude|bach-invention-2|Invention n° 2 en do mineur, BWV 773|Johann Sebastian Bach (1685-1750)|66|BachJS/BWV773/bach-invention-02/bach-invention-02.ly
+3|prelude|bach-invention-3|Invention n° 3 en ré majeur, BWV 774|Johann Sebastian Bach (1685-1750)|66|BachJS/BWV774/bach-invention-03/bach-invention-03.ly
+4|prelude|bach-invention-5|Invention n° 5 en mi bémol majeur, BWV 776|Johann Sebastian Bach (1685-1750)|72|BachJS/BWV776/bach-invention-05/bach-invention-05.ly
+3|prelude|bach-invention-7|Invention n° 7 en mi mineur, BWV 778|Johann Sebastian Bach (1685-1750)|66|BachJS/BWV778/bach-invention-07/bach-invention-07.ly
+3|prelude|bach-invention-8|Invention n° 8 en fa majeur, BWV 779|Johann Sebastian Bach (1685-1750)|96|BachJS/BWV779/bach-invention-08/bach-invention-08.ly
+3|prelude|bach-invention-10|Invention n° 10 en sol majeur, BWV 781|Johann Sebastian Bach (1685-1750)|108|BachJS/BWV781/bach-invention-10/bach-invention-10.ly
+4|prelude|bach-invention-11|Invention n° 11 en sol mineur, BWV 782|Johann Sebastian Bach (1685-1750)|60|BachJS/BWV782/bach-invention-11/bach-invention-11.ly
+3|prelude|bach-invention-13|Invention n° 13 en la mineur, BWV 784|Johann Sebastian Bach (1685-1750)|76|BachJS/BWV784/bach-invention-13/bach-invention-13.ly
+3|prelude|bach-invention-14|Invention n° 14 en si bémol majeur, BWV 785|Johann Sebastian Bach (1685-1750)|63|BachJS/BWV785/bach-invention-14/bach-invention-14.ly
+3|prelude|bach-invention-15|Invention n° 15 en si mineur, BWV 786|Johann Sebastian Bach (1685-1750)|76|BachJS/BWV786/bach-invention-15/bach-invention-15.ly
+3|prelude|bach-sinfonia-1|Sinfonia n° 1 en do majeur, BWV 787|Johann Sebastian Bach (1685-1750)|66|BachJS/BWV787/bwv787/bwv787.ly
+4|prelude|bach-sinfonia-11|Sinfonia n° 11 en sol mineur, BWV 797|Johann Sebastian Bach (1685-1750)|84|BachJS/BWV797/bwv797/bwv797.ly
+4|prelude|bach-fugue-do-majeur|Fugue en do majeur, BWV 846|Johann Sebastian Bach (1685-1750)|60|BachJS/BWV846/wtk1-fugue1/wtk1-fugue1.ly
+4|prelude|bach-prelude-do-mineur|Prélude en do mineur, BWV 847|Johann Sebastian Bach (1685-1750)|96|BachJS/BWV847/bwv847a/bwv847a.ly
+4|prelude|bach-prelude-re-majeur|Prélude en ré majeur, BWV 850|Johann Sebastian Bach (1685-1750)|108|BachJS/BWV850/bwv850a/bwv850a-lys/bwv850a.ly
+4|prelude|bach-prelude-re-mineur|Prélude en ré mineur, BWV 851|Johann Sebastian Bach (1685-1750)|76|BachJS/BWV851/bwv851a/bwv851a.ly
+3|prelude|bach-prelude-mi-majeur|Prélude en mi majeur, BWV 854|Johann Sebastian Bach (1685-1750)|72|BachJS/BWV854/BWV854_Praeludium_IX_rh/BWV854_Praeludium_IX_rh.ly
+4|prelude|bach-prelude-mi-mineur|Prélude en mi mineur, BWV 855|Johann Sebastian Bach (1685-1750)|63|BachJS/BWV855/bwv855a/bwv855a.ly
+4|prelude|chopin-prelude-6|Prélude en si mineur, op. 28 n° 6|Frédéric Chopin (1810-1849)|60|ChopinFF/O28/Chop-28-6/Chop-28-6-lys/chopin_prelude_op28_no6.ly
+4|prelude|chopin-prelude-goutte-d-eau|Prélude « La Goutte d'eau », op. 28 n° 15|Frédéric Chopin (1810-1849)|66|ChopinFF/O28/Chop-28-15/Chop-28-15-lys/chopin_prelude_op28_no15.ly
+4|prelude|chopin-prelude-20|Prélude en do mineur, op. 28 n° 20|Frédéric Chopin (1810-1849)|46|ChopinFF/O28/Chop-28-20/Chop-28-20.ly
+4|prelude|beethoven-prelude-woo-55|Prélude en fa mineur, WoO 55|Ludwig van Beethoven (1770-1827)|66|BeethovenLv/WoO55/prelude_WoO55/prelude_WoO55.ly
+4|sonate|beethoven-sonate-19-1|Sonate n° 19, op. 49 n° 1 : Andante|Ludwig van Beethoven (1770-1827)|58|BeethovenLv/O49/LVB_Sonate_49no1_1/LVB_Sonate_49no1_1.ly
+3|sonate|beethoven-sonate-19-2|Sonate n° 19, op. 49 n° 1 : Rondo|Ludwig van Beethoven (1770-1827)|132|BeethovenLv/O49/LVB_Sonate_49no1_2/LVB_Sonate_49no1_2.ly
+3|sonate|beethoven-sonate-20-1|Sonate n° 20, op. 49 n° 2 : Allegro|Ludwig van Beethoven (1770-1827)|132|BeethovenLv/O49/LVB_Sonate_49no2_1/LVB_Sonate_49no2_1.ly
+3|sonate|beethoven-sonate-20-2|Sonate n° 20, op. 49 n° 2 : Menuet|Ludwig van Beethoven (1770-1827)|108|BeethovenLv/O49/LVB_Sonate_49no2_2/LVB_Sonate_49no2_2.ly
+4|sonate|beethoven-pathetique-1|Sonate « Pathétique », op. 13 : Grave, Allegro|Ludwig van Beethoven (1770-1827)|144|BeethovenLv/O13/pathetique-1/pathetique-1.ly
+4|sonate|beethoven-pathetique-3|Sonate « Pathétique », op. 13 : Rondo|Ludwig van Beethoven (1770-1827)|160|BeethovenLv/O13/pathetique-3/pathetique-3.ly
+4|sonate|beethoven-sonate-1|Sonate n° 1, op. 2 n° 1 : Allegro|Ludwig van Beethoven (1770-1827)|184|BeethovenLv/O2/LVB_Sonate_02no1_1/LVB_Sonate_02no1_1.ly
+3|sonate|beethoven-sonate-25-2|Sonate n° 25, op. 79 : Andante|Ludwig van Beethoven (1770-1827)|56|BeethovenLv/O79/LVB_Sonate_79_2/LVB_Sonate_79_2.ly
+4|sonate|beethoven-sonate-25-3|Sonate n° 25, op. 79 : Vivace|Ludwig van Beethoven (1770-1827)|120|BeethovenLv/O79/LVB_Sonate_79_3/LVB_Sonate_79_3.ly
+3|sonate|kuhlau-sonatine-1|Sonatine, op. 20 n° 1 : Allegro|Friedrich Kuhlau (1786-1832)|126|KuhlauF/O20/sonatine-1-allegro/sonatine-1-allegro.ly
+3|sonate|kuhlau-sonatine-2|Sonatine, op. 20 n° 1 : Andante|Friedrich Kuhlau (1786-1832)|56|KuhlauF/O20/sonatine-1-andante/sonatine-1-andante.ly
+4|sonate|kuhlau-sonatine-3|Sonatine, op. 20 n° 1 : Rondo|Friedrich Kuhlau (1786-1832)|120|KuhlauF/O20/sonatine-1-rondo/sonatine-1-rondo.ly
+3|sonate|scarlatti-sonate-do-majeur|Sonate en do majeur|Domenico Scarlatti (1685-1757)|100|ScarlattiD/ds_sonate_c/ds_sonate_c.ly
+4|sonate|scarlatti-sonate-k-11|Sonate en do mineur, K. 11|Domenico Scarlatti (1685-1757)|84|ScarlattiD/K11/sonatensatz/sonatensatz.ly
+3|sonate|mozart-sonate-k-331-theme|Sonate K. 331 : thème|Wolfgang Amadeus Mozart (1756-1791)|60|MozartWA/KV331/KV331_1_1_tema/KV331_1_1_tema.ly
+4|sonate|mozart-marche-turque|Marche turque, Sonate K. 331|Wolfgang Amadeus Mozart (1756-1791)|120|MozartWA/KV331/KV331_3_RondoAllaTurca/KV331_3_RondoAllaTurca-lys/KV331_3_RondoAllaTurca.ly
+4|sonate|mozart-sonate-k-457-adagio|Sonate K. 457 : Adagio|Wolfgang Amadeus Mozart (1756-1791)|40|MozartWA/KV457/sonata2/sonata2.ly
+4|sonate|haydn-sonate-hob-xvi-27-1|Sonate Hob. XVI:27 : Allegro con brio|Joseph Haydn (1732-1809)|112|HaydnFJ/HOB-XVI-27/hob-xvi-27-i-allegro-con-brio/hob-xvi-27-i-allegro-con-brio.ly
+4|sonate|haydn-sonate-hob-xvi-27-3|Sonate Hob. XVI:27 : Presto|Joseph Haydn (1732-1809)|144|HaydnFJ/HOB-XVI-27/hob-xvi-27-iii-presto/hob-xvi-27-iii-presto.ly
+3|piece|satie-gymnopedie-2|Gymnopédie n° 2|Erik Satie (1866-1925)|68|SatieE/gymnopedie_2/gymnopedie_2.ly
+3|piece|satie-gymnopedie-3|Gymnopédie n° 3|Erik Satie (1866-1925)|66|SatieE/gymnopedie_3/gymnopedie_3.ly
+2|piece|tchaikovski-chanson-russe|Chanson russe, op. 39 n° 11|Piotr Ilitch Tchaïkovski (1840-1893)|100|TchaikovskyPI/O39/11RussianSong/11RussianSong.ly
+4|piece|tchaikovski-aout|Août : la Moisson, op. 37a n° 8|Piotr Ilitch Tchaïkovski (1840-1893)|132|TchaikovskyPI/O37/Tschaikowsky-op37.8/Tschaikowsky-op37.8.ly
+4|piece|tchaikovski-fevrier|Février : Carnaval, op. 37a n° 2|Piotr Ilitch Tchaïkovski (1840-1893)|120|TchaikovskyPI/O37/Tschaikowsky-op37.2/Tschaikowsky-op37.2.ly
+3|piece|rameau-tambourin|Tambourin|Jean-Philippe Rameau (1683-1764)|132|RameauJP/tambourin/tambourin.ly
+3|piece|rameau-sauvages|Les Sauvages|Jean-Philippe Rameau (1683-1764)|120|RameauJP/sauvages/sauvages.ly
+3|piece|rameau-tendres-plaintes|Les Tendres Plaintes|Jean-Philippe Rameau (1683-1764)|84|RameauJP/plaintes/plaintes.ly
+4|piece|grieg-mort-d-ase|La Mort d'Åse, op. 46 n° 2|Edvard Grieg (1843-1907)|50|GriegE/O46/02-lamortdase/02-lamortdase.ly
+4|piece|grieg-marche-des-trolls|Marche des trolls, op. 54 n° 3|Edvard Grieg (1843-1907)|144|GriegE/O54/Troldtog/Troldtog.ly
+4|piece|grieg-troldhaugen|Jour de noces à Troldhaugen, op. 65 n° 6|Edvard Grieg (1843-1907)|126|GriegE/O65/troldhaugen/troldhaugen.ly
+4|piece|debussy-arabesque-1|Arabesque n° 1|Claude Debussy (1862-1918)|92|DebussyC/L66/debussy_Arabesque_1/debussy_Arabesque_1.ly
+4|piece|mendelssohn-romance-op-102-3|Romance sans paroles, op. 102 n° 3|Felix Mendelssohn (1809-1847)|144|Mendelssohn-BartholdyF/O102/SongWW_opus102no3/SongWW_opus102no3.ly
+4|piece|mendelssohn-romance-op-53-5|Romance sans paroles, op. 53 n° 5|Felix Mendelssohn (1809-1847)|120|Mendelssohn-BartholdyF/O53/SongWW_opus53no5/SongWW_opus53no5.ly
+4|piece|mendelssohn-scherzo|Scherzo en mi mineur, op. 16 n° 2|Felix Mendelssohn (1809-1847)|120|Mendelssohn-BartholdyF/O16/mendelssohn-scherzo-eminor/mendelssohn-scherzo-eminor.ly
+4|piece|schubert-moment-musical-3|Moment musical n° 3, D. 780|Franz Schubert (1797-1828)|92|SchubertF/D780/MomentsNo3/MomentsNo3.ly
+4|piece|schubert-impromptu-90-1|Impromptu en do mineur, op. 90 n° 1|Franz Schubert (1797-1828)|96|SchubertF/D899/SchubertF-D899-1-Impromptu/SchubertF-D899-1-Impromptu.ly
+4|piece|schubert-impromptu-90-3|Impromptu en sol bémol majeur, op. 90 n° 3|Franz Schubert (1797-1828)|152|SchubertF/D899/SchubertF-D899-3-Impromptu/SchubertF-D899-3-Impromptu.ly
+4|piece|schubert-impromptu-90-4|Impromptu en la bémol majeur, op. 90 n° 4|Franz Schubert (1797-1828)|132|SchubertF/D899/SchubertF-D899-4-Impromptu/SchubertF-D899-4-Impromptu.ly
+4|piece|schubert-impromptu-142-2|Impromptu en la bémol majeur, op. 142 n° 2|Franz Schubert (1797-1828)|100|SchubertF/D935/SchubertF-D935-2-Impromptu/SchubertF-D935-2-Impromptu.ly
+4|piece|brahms-intermezzo|Intermezzo en la majeur, op. 118 n° 2|Johannes Brahms (1833-1897)|66|BrahmsJ/O118/intermezzo/intermezzo.ly
+4|piece|mozart-marche-funebre|Marche funèbre, K. 453a|Wolfgang Amadeus Mozart (1756-1791)|50|MozartWA/KV453a/k453a/k453a-lys/k453a.ly
+4|danse|mozart-gigue|Gigue en sol majeur, K. 574|Wolfgang Amadeus Mozart (1756-1791)|160|MozartWA/KV574/k574/k574.ly
+3|piece|pejacevic-gondole|Chant de gondole, op. 4|Dora Pejačević (1885-1923)|76|PejacsevichD/O4/Gondellied/Gondellied.ly
+4|piece|schumann-bonheur-parfait|Bonheur parfait, op. 15 n° 5|Robert Schumann (1810-1856)|66|SchumannR/O15/SchumannOp15No05/SchumannOp15No05.ly
+4|ragtime|joplin-maple-leaf-rag|Maple Leaf Rag|Scott Joplin (1868-1917)|88|JoplinS/maple/maple.ly
+4|ragtime|joplin-easy-winners|The Easy Winners|Scott Joplin (1868-1917)|80|JoplinS/winners/winners.ly
+4|ragtime|joplin-search-light-rag|Search-Light Rag|Scott Joplin (1868-1917)|80|JoplinS/search/search.ly
+4|ragtime|joplin-elite-syncopations|Elite Syncopations|Scott Joplin (1868-1917)|80|JoplinS/EliteSyncopations/EliteSyncopations.ly
+4|ragtime|joplin-something-doing|Something Doing|Scott Joplin (1868-1917) et Scott Hayden (1882-1915)|80|JoplinS/SomethingDoing/SomethingDoing.ly
+4|ragtime|joplin-strenuous-life|The Strenuous Life|Scott Joplin (1868-1917)|80|JoplinS/TheStrenuousLife/TheStrenuousLife.ly
+4|ragtime|joplin-eugenia|Eugenia|Scott Joplin (1868-1917)|72|JoplinS/eugenia/eugenia.ly
+4|ragtime|joplin-original-rags|Original Rags|Scott Joplin (1868-1917)|84|JoplinS/original/original.ly
+4|ragtime|joplin-sugar-cane|Sugar Cane|Scott Joplin (1868-1917)|80|JoplinS/sugar-cane/sugar-cane.ly
+4|ragtime|joplin-sun-flower-slow-drag|Sun Flower Slow Drag|Scott Joplin (1868-1917) et Scott Hayden (1882-1915)|72|JoplinS/sun-flower-slow-drag/sun-flower-slow-drag.ly
+4|ragtime|joplin-magnetic-rag|Magnetic Rag|Scott Joplin (1868-1917)|80|JoplinS/magnetic/magnetic.ly
+4|ragtime|joplin-solace|Solace|Scott Joplin (1868-1917)|60|JoplinS/solace/solace-lys/joplin_solace.ly
+4|ragtime|turpin-harlem-rag|Harlem Rag|Tom Turpin (1871-1922)|84|TurpinT/turpinhar/turpinhar.ly
+4|ragtime|turpin-st-louis-rag|St. Louis Rag|Tom Turpin (1871-1922)|84|TurpinT/turpin/turpin.ly
+4|scene|sousa-liberty-bell|The Liberty Bell|John Philip Sousa (1854-1932)|180|SousaJP/TheLibertyBell/TheLibertyBell.ly
+4|scene|sousa-stars-and-stripes|The Stars and Stripes Forever|John Philip Sousa (1854-1932)|120|SousaJP/TheStarsAndStripesForever/TheStarsAndStripesForever.ly
+4|scene|sousa-king-cotton|King Cotton|John Philip Sousa (1854-1932)|180|SousaJP/KingCotton/KingCotton.ly
+4|scene|sousa-el-capitan|El Capitan|John Philip Sousa (1854-1932)|180|SousaJP/ElCapitanMarch/ElCapitanMarch.ly
+4|scene|verdi-traviata-prelude|La Traviata : prélude|Giuseppe Verdi (1813-1901)|66|VerdiG/Traviata_Preludio/Traviata_Preludio.ly
+4|scene|strauss-tonnerre-et-eclairs|Sous le tonnerre et les éclairs, op. 324|Johann Strauss fils (1825-1899)|152|StraussJJ/O324/blitz/blitz.ly
+4|scene|minkus-bayadere|La Bayadère, acte II|Ludwig Minkus (1826-1917)|80|MinkusLA/bayadere-acteII/bayadere-acteII.ly

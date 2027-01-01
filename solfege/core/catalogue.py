@@ -1,6 +1,6 @@
 """Morceaux libres de droits livrés avec l'appli (``assets/catalogue/``).
 
-``catalogue.json`` décrit chaque morceau : niveau, titre, compositeur, tempo, provenance.
+``catalogue.json`` décrit chaque morceau : niveau, type, titre, compositeur, tempo, provenance.
 Ouvrir un morceau en met une copie dans la bibliothèque : il se travaille, se corrige et
 se supprime ensuite comme une partition importée. Sa colonne ``origin`` permet de ne pas le
 mélanger avec les partitions de l'utilisateur. Le dossier est produit par
@@ -10,11 +10,24 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import unicodedata
 
-from .i18n import Table
+from .i18n import Table, tr
 from .library import PIECE
 
 LEVELS = Table({1: "Premiers pas", 2: "Débutant, à deux mains", 3: "Intermédiaire", 4: "Avancé"})
+KINDS = Table({
+    "chanson": "Chansons et airs connus",
+    "noel": "Noël",
+    "piece": "Pièces pour piano",
+    "danse": "Danses et valses",
+    "etude": "Études",
+    "prelude": "Préludes, inventions et fugues",
+    "sonate": "Sonates et sonatines",
+    "ragtime": "Ragtimes",
+    "scene": "Opéra, ballet et marches",
+})
 OPENED = "catalogue_scores"  # ancien réglage : morceau → partition, avant ``origin``
 SORTED = "origins_set"  # réglage : ``sort_existing`` est passé
 
@@ -30,6 +43,20 @@ class Catalogue:
 
     def by_level(self) -> list[tuple[int, list[dict]]]:
         return [(level, [p for p in self.pieces if p["level"] == level]) for level in LEVELS]
+
+    def by_kind(self) -> list[tuple[str, list[dict]]]:
+        """Du plus facile au plus difficile dans chaque type."""
+        return [(kind, sorted((p for p in self.pieces if p["kind"] == kind),
+                              key=lambda p: p["level"])) for kind in KINDS]
+
+    def search(self, text: str) -> list[dict]:
+        """Morceaux dont le titre, le compositeur ou le type contient tous les mots de ``text``,
+        sans tenir compte des accents ni des majuscules, du plus facile au plus difficile."""
+        words = _plain(text).split()
+        if not words:
+            return []
+        return sorted((p for p in self.pieces if all(w in _searched(p) for w in words)),
+                      key=lambda p: p["level"])
 
     def path(self, piece: dict) -> str:
         return os.path.join(self.folder, piece["id"] + ".mxl")
@@ -60,6 +87,18 @@ class Catalogue:
             if row and _same_file(library, row, self.path(piece)):
                 library.update(row["id"], origin=PIECE + piece["id"])
         storage.set(SORTED, True)
+
+
+def _plain(text: str) -> str:
+    """Minuscules sans accents, la ponctuation remplacée par des espaces."""
+    text = unicodedata.normalize("NFKD", text.casefold().replace("œ", "oe").replace("æ", "ae"))
+    return re.sub(r"[\W_]+", " ", "".join(c for c in text if not unicodedata.combining(c)))
+
+
+def _searched(piece: dict) -> str:
+    """Le titre se trouve aussi sous son nom français quand l'appli est dans une autre langue."""
+    return _plain(" ".join((piece["title"], tr(piece["title"]), piece["composer"],
+                            tr(piece["composer"]), KINDS[piece["kind"]])))
 
 
 def _same_file(library, row: dict, source: str) -> bool:

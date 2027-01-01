@@ -219,8 +219,10 @@ premières notes.
   en noir sur blanc, même en mode sombre, par la fenêtre d'impression d'Android (imprimantes
   Wi-Fi ou « Enregistrer en PDF »). Sur ordinateur, dans le navigateur.
 
-- **Catalogue** (en bas de « Morceaux ») : 29 morceaux libres de droits, livrés
-  avec l'appli et classés en 4 niveaux, de « Frère Jacques » à « Clair de lune ». Ils
+- **Catalogue** (en bas de « Morceaux ») : 193 morceaux libres de droits, livrés
+  avec l'appli, de « Frère Jacques » à « Clair de lune ». Ils sont rangés par type (chansons,
+  Noël, danses, études, préludes, sonates, ragtimes…) ou par niveau, de 1 à 4. Le champ en haut
+  de l'écran cherche dans le titre, le compositeur et le type, sans tenir compte des accents. Ils
   ne se mélangent pas avec les partitions importées. Un morceau du catalogue que l'on apprend
   s'affiche dans « Morceaux », comme une copie faite par l'utilisateur. L'écran « Sources et droits » donne l'origine de
   chacun. Les nuances, les ornements et les doigtés ne sont pas affichés.
@@ -287,7 +289,7 @@ solfege/core/                 logique sans interface, testée
   stretch.py                  étirement du son sans changer sa hauteur (ordinateur)
   engrave.py                  gravure d'une partition pour l'écran (liste d'affichage)
   library.py                  bibliothèque de partitions et suivi des conversions
-  catalogue.py                morceaux libres livrés avec l'appli, classés par niveau
+  catalogue.py                morceaux libres livrés avec l'appli : types, niveaux, recherche
   difficulty.py               niveau d'une partition, estimé d'après ses notes (critères et poids)
   rotation.py                 retour à la rotation automatique après un appui sur « tourner l'écran »
   page_stack.py               photos réunies en une seule partition, avant la lecture
@@ -511,11 +513,12 @@ Police Bravura © Steinberg Media Technologies GmbH, SIL Open Font License 1.1
 Authors, même licence (`assets/fonts/SourceSerif4-OFL.txt`), réduite aux caractères latins. Sons
 de piano faits avec la banque MuseScore_General © S. Christian Collins, licence MIT.
 
-Catalogue de morceaux (`assets/catalogue/`) : 24 pièces du projet
+Catalogue de morceaux (`assets/catalogue/`) : 163 pièces du projet
 [Mutopia](https://www.mutopiaproject.org/), dont les fichiers sont dans le domaine public (CC0),
 converties en MusicXML par `tools/ly2xml.py` ; `catalogue.json` donne pour chacune la page
-d'origine, l'édition et la personne qui l'a recopiée. Les 5 airs du niveau 1 sont arrangés pour
-l'appli.
+d'origine, l'édition et la personne qui l'a recopiée. Les 30 autres, des airs connus et des chants de
+Noël, sont arrangés pour l'appli (`tools/catalogue/*.ly`). La liste des morceaux est dans
+`tools/build_catalogue.py` et `tools/catalogue/repertoire.txt`.
 
 Lecture des photos : [homr](https://github.com/liebharc/homr), licence AGPL-3.0 avec une permission
 pour les applis (`solfege/vendor/homr/LICENSE.txt` et `LICENSE_EXCEPTION.txt`). Ses modèles,
