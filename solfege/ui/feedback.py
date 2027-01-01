@@ -10,7 +10,6 @@ from kivy.graphics import ClearBuffers, ClearColor, Color, Ellipse, Fbo, Rectang
 from kivy.logger import Logger
 from kivy.metrics import dp, sp
 from kivy.uix.image import Image
-from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
 from ..core import remark_post
@@ -20,6 +19,7 @@ from ..platform import dev_mode, github_key, share
 from . import theme
 from .practice import modal
 from .screens.base import label, section
+from .text_field import TextField
 from .widgets import Card, SwitchRow, app, ask_text, confirm, draw_mode_icon, primary, secondary
 
 SETTING = "feedback_button"
@@ -149,7 +149,7 @@ class FeedbackTool:
         view.pos_hint = {"center_x": 0.5, "top": 0.97}  # le clavier d'Android prend le bas
         view.auto_dismiss = False
         card.add_widget(Image(source=image, nocache=True, size_hint_y=None, height=dp(150)))
-        field = TextInput(hint_text=tr("Ce qui ne va pas, ou ce que vous voudriez"),
+        field = TextField(hint_text=tr("Ce qui ne va pas, ou ce que vous voudriez"),
                           hint_text_color=theme.FAINT, size_hint_y=None, height=dp(88),
                           font_size="16sp", padding=(dp(10), dp(10)), background_normal="",
                           background_active="", background_color=theme.PAPER,
@@ -330,7 +330,7 @@ class FeedbackCard(Card):
 
         def enter():
             ask_text(tr("Clé GitHub"), tr("Collez ici la clé créée sur GitHub."), "", save,
-                     ok_label=tr("Enregistrer"), hint="github_pat_…")
+                     ok_label=tr("Enregistrer"), hint="github_pat_…", correct=False)
 
         confirm(tr("Clé GitHub"),
                 tr("Elle envoie les remarques sans quitter l'appli. Sur GitHub, choisissez « Only select "
