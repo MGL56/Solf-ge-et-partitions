@@ -7,13 +7,14 @@ from kivy.uix.gridlayout import GridLayout
 from ...core.exercise import (
     CHORDS, CONTENT_TITLES, EAR, INTERVAL_SHORT, INTERVALS, MODE_TITLES, NOTES, TASK_TITLES, TEMPO,
 )
-from ...core import course, levels
+from ...core import course, levels, trend
 from ...core.i18n import N_, Table, labelled, lower_first, tr, trn
 from ...core.journey import FAST, SHAKY, STEADY
 from ...core.mastery import diagnose, note_mastery
 from ...core.path import answers_task, level_notes, level_progress, track_for
 from ...core.notes import position_range, staff_position
 from .. import theme
+from ..charts import Sparkline
 from ..staff import StaffItem, StaffView
 from ..widgets import Card, LevelBar, StatTile, app, primary, secondary
 from .base import ScrollScreen, fmt_duration, label, section
@@ -125,28 +126,42 @@ class ResultsScreen(ScrollScreen):
         grid = GridLayout(cols=2, spacing=dp(10), size_hint_y=None)
         grid.bind(minimum_height=grid.setter("height"))
         avg = summary.avg_response_ms
+        past = trend.comparable(app().storage.sessions_of(summary.mode), summary)
+        # Chiffre, légende, icône, puis sa courbe : valeur pour une séance, et sens du progrès.
+        score = (lambda s: s["score"], trend.UP)
+        errors = (lambda s: s["errors"], trend.DOWN)
+        right = (lambda s: s["correct"] / s["answered"], trend.UP)
+        response = (lambda s: s["avg_response_ms"], trend.DOWN)
+        speed = (lambda s: s["correct"] / s["duration_s"] if s["duration_s"] else None, trend.UP)
+        duration = (lambda s: s["duration_s"], 0)
+        tempo = (lambda s: s["config"].get("bpm"), 0)
         tiles = [
-            (str(summary.score), tr("notes trouvées"), "check"),
-            (str(summary.errors), tr("erreurs"), "error"),
-            (f"{summary.notes_per_min:.1f}", tr("notes justes / min"), "speed"),
-            (f"{avg / 1000:.2f} s" if avg else "–", tr("temps de réponse moyen"), "timed"),
-            (fmt_duration(summary.duration_s), tr("durée"), "clock"),
+            (str(summary.score), tr("notes trouvées"), "check", score),
+            (str(summary.errors), tr("erreurs"), "error", errors),
+            (f"{summary.notes_per_min:.1f}", tr("notes justes / min"), "speed", speed),
+            (f"{avg / 1000:.2f} s" if avg else "–", tr("temps de réponse moyen"), "timed", response),
+            (fmt_duration(summary.duration_s), tr("durée"), "clock", duration),
         ]
         if rhythm:
             tiles = [
-                (f"{summary.correct}/{summary.answered}", tr("notes frappées en rythme"), "check"),
-                (str(summary.errors), tr("erreurs (oubliées ou en trop)"), "error"),
-                (f"{avg:.0f} ms" if avg else "–", tr("écart moyen avec le temps"), "timed"),
-                (fmt_duration(summary.duration_s), tr("durée"), "clock"),
-                (f"{summary.config['bpm']} bpm", "tempo", "speed"),
+                (f"{summary.correct}/{summary.answered}", tr("notes frappées en rythme"), "check", right),
+                (str(summary.errors), tr("erreurs (oubliées ou en trop)"), "error", errors),
+                (f"{avg:.0f} ms" if avg else "–", tr("écart moyen avec le temps"), "timed", response),
+                (fmt_duration(summary.duration_s), tr("durée"), "clock", duration),
+                (f"{summary.config['bpm']} bpm", "tempo", "speed", tempo),
             ]
         elif summary.mode == TEMPO:
-            tiles.append((f"{summary.config['bpm']} bpm", tr("tempo de départ"), "speed"))
+            tiles.append((f"{summary.config['bpm']} bpm", tr("tempo de départ"), "speed", tempo))
         else:
-            tiles.append((f"{summary.correct}/{summary.answered}", tr("justes du premier coup"), "count"))
-        for value, caption, icon in tiles:
-            grid.add_widget(StatTile(value, caption, icon))
+            tiles.append((f"{summary.correct}/{summary.answered}", tr("justes du premier coup"), "count",
+                          right))
+        for value, caption, icon, (measure, better) in tiles:
+            curve = Sparkline([measure(s) for s in past], better) if len(past) > 1 else None
+            grid.add_widget(StatTile(value, caption, icon, curve))
         c.add_widget(grid)
+        if len(past) > 1:
+            c.add_widget(label(tr("Courbes : vos {n} derniers exercices du même type", n=len(past)),
+                               size="12sp", color=theme.MUTED, halign="center"))
 
         # Notes à revoir : les plus ratées de la séance, sur une portée (avec leurs autres
         # notes pour les intervalles et les accords).

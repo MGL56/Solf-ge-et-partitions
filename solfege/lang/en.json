@@ -2155,5 +2155,6 @@
  "Trop lourd ou illisible : 3 Mo au plus par message.": "Too large or unreadable: 3 MB at most per message.",
  "Un fichier ne part qu'avec une clé GitHub.": "A file can only be sent with a GitHub key.",
  "Fichier joint": "Attached file",
- "La retirer de ce téléphone": "Remove it from this phone"
+ "La retirer de ce téléphone": "Remove it from this phone",
+ "Courbes : vos {n} derniers exercices du même type": "Curves: your last {n} exercises of the same type"
 }

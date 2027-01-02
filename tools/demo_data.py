@@ -145,8 +145,11 @@ def show(app, screen, arg):
         return lambda: library._toggle(app.library.split_scores()[0][0]["id"] if arg == "new"
                                        else app.demo_scores[0])
     elif screen == "results":
-        config = ex.ExerciseConfig(page_size=8, duration_s=120)
-        summary = _play(config, random.Random(4), 0.85, 45)
+        config = ex.ExerciseConfig(mode=ex.COUNT, page_size=8, note_count=45)
+        rng, now = random.Random(4), datetime.now()
+        for back in range(7, -1, -1):  # les exercices d'avant donnent les courbes
+            summary = _play(config, rng, 0.85 - 0.03 * back + rng.uniform(-0.05, 0.05), 60)
+            app.storage.save_session(summary, now - timedelta(days=back))
         app.sm.get_screen("results").open(summary)
         app.sm.current = "results"
     elif screen == "stats":
