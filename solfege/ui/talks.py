@@ -346,7 +346,7 @@ class ChoiceRow(ButtonBehavior, Card):
     """Choix proposé par Claude : son nom, puis ce qui se passe si on le touche."""
 
     def __init__(self, text, effect, on_choose=None, chosen=False, first=False, **kw):
-        look = theme.GOOD_SOFT if chosen else theme.ACCENT_SOFT if on_choose and first else theme.CARD
+        look = theme.GOOD_SOFT if chosen else theme.ACCENT_SOFT if on_choose and first else theme.PAPER
         super().__init__(bg=look, spacing=dp(2), padding=(dp(12), dp(10)), **kw)
         open_ = on_choose is not None
         color = theme.GOOD if chosen else theme.ACCENT if open_ else theme.MUTED
@@ -362,18 +362,41 @@ class ChoiceRow(ButtonBehavior, Card):
 
 
 class Bubble(BoxLayout):
-    """Fond d'un message envoyé : coins ronds, sauf celui du côté de son auteur."""
+    """Fond d'un message : coins ronds, sauf celui du côté de son auteur. Blanc et cerné pour Claude."""
 
-    def __init__(self, **kw):
+    def __init__(self, claude=False, **kw):
         super().__init__(orientation="vertical", size_hint=(None, None), spacing=dp(2), **kw)
         self.bind(minimum_height=self.setter("height"))
         with self.canvas.before:
-            Color(*theme.ACCENT_SOFT)
-            self._back = RoundedRectangle(radius=[dp(20), dp(20), dp(6), dp(20)])
+            radius = [dp(20), dp(20), dp(20), dp(6)] if claude else [dp(20), dp(20), dp(6), dp(20)]
+            Color(*(theme.BORDER if claude else theme.ACCENT_SOFT))
+            self._edge = RoundedRectangle(radius=radius)
+            Color(*(theme.CARD if claude else theme.ACCENT_SOFT))
+            self._back = RoundedRectangle(radius=radius)
         self.bind(pos=self._place, size=self._place)
 
     def _place(self, *_):
-        self._back.pos, self._back.size = self.pos, self.size
+        edge = dp(0.5)
+        self._edge.pos, self._edge.size = self.pos, self.size
+        self._back.pos = self.x + edge, self.y + edge
+        self._back.size = self.width - 2 * edge, self.height - 2 * edge
+
+
+def _fit(line, card, lines, limit):
+    """Largeur de la bulle : celle de son texte, sans dépasser ``limit`` de la ligne. ``lines`` : textes
+    à faire tenir ; vide, la bulle prend toute la place permise."""
+    def fit(*_):
+        room = line.width * limit
+        if lines:
+            widest = max(CoreLabel(text=part, font_size=look.font_size, font_name=look.font_name)
+                         .get_extents(part)[0] for look in lines for part in look.text.splitlines() or [""])
+            room = min(room, widest + card.padding[0] + card.padding[2] + dp(2))
+        card.width = room
+
+    line.bind(width=fit)
+    card.bind(height=line.setter("height"))
+    line.add_widget(card)
+    return line
 
 
 def _own_bubble(message, attached, sent):
@@ -399,38 +422,28 @@ def _own_bubble(message, attached, sent):
     time = label(state, size="11sp", color=theme.MUTED, halign="right", padding=inner)
     card.add_widget(time)
 
-    def fit(*_):
-        room = line.width * 0.84
-        if not attached:
-            widest = max(CoreLabel(text=part, font_size=text.font_size).get_extents(part)[0]
-                         for part in message["text"].splitlines() or [""]) if text else 0
-            stamp = CoreLabel(text=state, font_size=time.font_size).get_extents(state)[0]
-            room = min(room, max(widest, stamp) + 2 * edge + dp(2))
-        card.width = room
-
-    line.bind(width=fit)
-    card.bind(height=line.setter("height"))
-    line.add_widget(card)
-    return line
+    return _fit(line, card, [] if attached else [w for w in (text, time) if w], 0.84)
 
 
 def _claude_message(message, attached, chosen, on_choose):
-    """Message de Claude, sans bulle et sur toute la largeur, comme dans son appli."""
-    box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8),
-                    padding=(dp(4), dp(4), dp(12), dp(4)))
-    box.bind(minimum_height=box.setter("height"))
+    """Message de Claude, à gauche, dans une police proche de celle de son appli."""
+    line = AnchorLayout(anchor_x="left", size_hint_y=None)
+    card = Bubble(claude=True, padding=(dp(14), dp(11), dp(14), dp(8)))
+    card.spacing = dp(6)
     if attached:
         strip = PictureStrip(dp(260))  # une maquette doit se voir en entier, sans l'ouvrir
         strip.show(attached)
-        box.add_widget(strip)
-    if message["text"]:
-        # Police proche de celle de son appli ; elle paraît plus petite.
-        box.add_widget(label(message["text"], size="17sp", font_name=theme.READING, line_height=1.1))
-    for index, (text, effect) in enumerate(message.get("choices") or []):
+        card.add_widget(strip)
+    text = label(message["text"], size="16sp", font_name=theme.READING, line_height=1.05) if message["text"] else None
+    if text:
+        card.add_widget(text)
+    choices = message.get("choices") or []
+    for index, (name, effect) in enumerate(choices):
         choose = (lambda i=index: on_choose(i)) if on_choose else None
-        box.add_widget(ChoiceRow(text, effect, choose, index == chosen, index == 0))
-    box.add_widget(label("Claude · " + hour(message["time"]), size="11sp", color=theme.MUTED))
-    return box
+        card.add_widget(ChoiceRow(name, effect, choose, index == chosen, index == 0))
+    time = label("Claude · " + hour(message["time"]), size="11sp", color=theme.MUTED)
+    card.add_widget(time)
+    return _fit(line, card, [] if attached or choices else [w for w in (text, time) if w], 0.9)
 
 
 def bubble(message, attached, chosen=None, on_choose=None, sent=False):
