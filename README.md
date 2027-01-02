@@ -110,7 +110,7 @@ premières notes.
   Un morceau pas encore commencé s'affiche de la même façon, découpé d'office par 4 mesures
   (modifiable dans « ••• ») ; il passe « En cours » quand un premier passage est joué. Le
   catalogue des morceaux fournis et « Ajouter » restent en bas de l'écran.
-  L'engrenage règle l'écoute du piano et la lecture des photos et des PDF.
+  L'engrenage règle l'écoute du piano, le métronome et la lecture des photos et des PDF.
 - **Écrire une partition** (« Ajouter », puis « Écrire une partition ») : titre (obligatoire), une ou deux
   portées, mesure, tonalité et tempo, puis les notes au clavier, avec leur durée (de la ronde à
   la double croche, pointée ou non). Un piano miniature montre l'octave affichée et permet d'en
@@ -127,10 +127,11 @@ premières notes.
   compte à rebours (3, 2, 1, Go !), puis une barre avance sur l'extrait gravé au tempo choisi ; « Écouter » joue
   seulement les mesures affichées, et une seule main si on n'en joue qu'une. C'est le même lecteur
   que pour un morceau entier : barre à déplacer, tempo, pédale, mesures par ligne, plein écran.
-  Pendant que la barre avance, le piano est écouté, au micro ou en MIDI (au choix avec
-  l'engrenage de « Morceaux ») : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
+  Pendant que la barre avance, le piano est écouté, au micro ou en MIDI (au choix avec le
+  bouton métronome du lecteur, ou l'engrenage de « Morceaux ») : chaque note passe en vert si elle est juste et en rythme, en rouge sinon, avec un
   bilan à la fin. Au micro, les accords sont reconnus parmi les notes attendues, et le
-  métronome se tait après le compte à rebours. Une fois le passage joué, le bouton devient une
+  métronome se tait après le compte à rebours. « Sans écoute », la barre avance sans rien juger.
+  Le métronome bat les temps de la mesure, la blanche, la noire ou la croche, ou se coupe. Une fois le passage joué, le bouton devient une
   flèche en boucle pour le rejouer.
   Les gammes ne sont pas écoutées. À la fin, on indique
   soi-même « difficile », « réussi » ou « facile », ce qui fixe la date de révision. Le temps
