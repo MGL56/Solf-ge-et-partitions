@@ -850,10 +850,14 @@ class TalksView(ModalView):
         self.title.text = tr("Discussions avec Claude")
         self._set_note("" if talks.items else tr("Vos messages et les réponses de Claude seront ici."))
         self.content.spacing, self.content.padding = 0, (dp(4), 0, dp(4), dp(12))
-        for talk in talks.items:
-            row = TalkRow(talk, talks.is_unread(talk), talk is talks.items[-1])
-            row.bind(on_release=lambda _w, n=talk["number"]: self.show(n))
-            self.content.add_widget(row)
+        for done, group in talks.groups:
+            self.content.add_widget(one_line(f"{tr('Terminées') if done else tr('En cours')} · {len(group)}", "14sp",
+                                             theme.MUTED, bold=True, size_hint_y=None, height=dp(40),
+                                             padding=(dp(12), 0)))
+            for talk in group:
+                row = TalkRow(talk, talks.is_unread(talk), talk is group[-1])
+                row.bind(on_release=lambda _w, n=talk["number"]: self.show(n))
+                self.content.add_widget(row)
         self.scroll.scroll_y = 1
 
     def _show_talk(self, talks, talk):
