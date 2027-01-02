@@ -8,6 +8,8 @@
                                            # répond dans l'appli ; --working : le travail continue
         --image ecran.png                  # avec --reply, autant de fois que d'images : maquette, résultat
         --choice "Fusionner" "conséquence" # avec --reply, 2 à 4 fois, le choix recommandé en premier
+    python3 tools/remarques.py --open "Titre" "texte"
+                                           # ouvre une discussion, avec les mêmes options que --reply
     python3 tools/remarques.py --title 3 "Titre"
                                            # titre affiché dans l'appli ; aussi avec --reply
     python3 tools/remarques.py --close 3   # quand plus rien n'est attendu : « Terminé » dans l'appli
@@ -25,8 +27,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from solfege.core import remark_post  # noqa: E402
-from solfege.core.talks import (ANSWERED, SENDING, TAKEN, TRIAL, captures_mark, choices_mark, images,  # noqa: E402
-                                read_message, title)
+from solfege.core.talks import (ANSWERED, CLAUDE, SENDING, TAKEN, TRIAL, captures_mark, choices_mark,  # noqa: E402
+                                images, read_message, title)
 
 OWNER = "MGL56"
 REPO = f"repos/{OWNER}/Pianauta-remarques"
@@ -112,10 +114,24 @@ def set_label(number, name):
     gh("-X", "PUT", f"{API}/{number}/labels", "-f", f"labels[]={name}")
 
 
-def set_title(number, text):
+def clean_title(text):
     text = " ".join(text.split())
     if not 0 < len(text) <= TITLE:
         sys.exit(f"Titre de {len(text)} caractères : il en faut entre 1 et {TITLE}.")
+    return text
+
+
+def open_talk(text):
+    """Discussion ouverte par Claude, sans message : ``reply`` y écrit la question. Elle est déjà
+    « répondue », pour qu'aucune session ne la prenne."""
+    number = gh("-X", "POST", API, "-f", f"title={clean_title(text)}", "-f", "body=<!-- claude -->",
+                "-f", f"labels[]={ANSWERED}")["number"]
+    print(f"Discussion {number} ouverte.")
+    return number
+
+
+def set_title(number, text):
+    text = clean_title(text)
     named = gh(f"{API}/{number}")["milestone"]
     others = [m for m in pages(f"{REPO}/milestones?state=all") if not named or m["number"] != named["number"]]
     if any(m["title"].casefold() == text.casefold() for m in others):
@@ -169,7 +185,7 @@ def reply(number, text, working, link, pictures=(), choices=()):
     gh("-X", "POST", f"{API}/{number}/comments", "-f", f"body=<!-- claude{' ' + link if link else ''} -->\n{text}")
     set_label(number, TAKEN if working else ANSWERED)
     print(f"Réponse envoyée dans la discussion {number}.")
-    if not issue["milestone"]:
+    if not issue["milestone"] and not CLAUDE.match(issue["body"] or ""):
         print(f'Discussion sans titre : lui en donner un avec --title {number} "...".')
     print("Messages de Maxime depuis la réponse d'avant, à couvrir tous :")
     for message in late:
@@ -183,16 +199,21 @@ def main():
     parser.add_argument("--take", type=int, metavar="N")
     parser.add_argument("--close", type=int, metavar="N")
     parser.add_argument("--reply", nargs=2, metavar=("N", "TEXTE"))
+    parser.add_argument("--open", nargs=2, metavar=("TITRE", "TEXTE"))
     parser.add_argument("--title", nargs=2, metavar=("N", "TITRE"))
     parser.add_argument("--working", action="store_true")
     parser.add_argument("--link", default="")
     parser.add_argument("--image", action="append", default=[], metavar="FICHIER")
     parser.add_argument("--choice", nargs=2, action="append", default=[], metavar=("TEXTE", "CONSÉQUENCE"))
     args = parser.parse_args()
-    if (args.image or args.choice) and not args.reply:
-        parser.error("--image et --choice vont avec --reply")
+    if (args.image or args.choice) and not (args.reply or args.open):
+        parser.error("--image et --choice vont avec --reply ou --open")
     if args.choice and not 2 <= len(args.choice) <= 4:
         parser.error("2 à 4 choix")
+    if args.open:
+        for path in args.image:
+            picture(path)  # une image refusée ne doit pas laisser une discussion vide
+        args.reply = open_talk(args.open[0]), args.open[1]
     if args.title:  # avant la réponse : renommer ensuite la ferait passer pour non lue
         set_title(int(args.title[0]), args.title[1])
         if not args.reply:

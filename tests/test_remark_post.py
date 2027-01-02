@@ -142,3 +142,23 @@ def test_only_the_phone_can_press_a_button(change, ok):
     assert reader.pressed(written(3, "Fusionner"), [asked]) == ""
     asked["updated_at"] = "plus tard"  # question réécrite après coup
     assert "NON" in reader.pressed(answer, [asked, answer])
+
+
+def test_claude_asks_in_a_new_conversation(monkeypatch, capsys):
+    sent = []
+
+    def gh(*args):
+        if "-X" in args:
+            sent.append(args)
+        return [] if "per_page" in args[0] else {
+            "number": 9, "body": "<!-- claude -->", "created_at": "", "milestone": None}
+
+    monkeypatch.setattr(reader, "gh", gh)
+    monkeypatch.setattr("sys.argv", ["remarques.py", "--open", "Fusion du zoom", "On y va ?",
+                                     "--choice", "Fusionner", "a", "--choice", "Attendre", "b"])
+    reader.main()
+    opened, asked, _label = sent
+    assert "title=Fusion du zoom" in opened and f"labels[]={talks.ANSWERED}" in opened
+    assert asked[2].endswith("/9/comments")
+    assert talks.read_message(asked[-1].removeprefix("body="), "")["choices"] == [["Fusionner", "a"], ["Attendre", "b"]]
+    assert "sans titre" not in capsys.readouterr().out

@@ -434,7 +434,8 @@ suite sans attendre : les messages partent l'un après l'autre, et reviennent da
 - **Images et choix de Claude** : ses maquettes s'affichent dans la discussion (les toucher les agrandit,
   deux doigts ou un double appui zooment) et ses questions ont des boutons. Seul le dernier message de
   Claude attend un choix. `tools/remarques.py` les envoie avec `--image` et `--choice`, et vérifie qu'un
-  choix vient bien de la clé du téléphone.
+  choix vient bien de la clé du téléphone. Claude peut aussi ouvrir une discussion (`--open`), par exemple
+  pour demander une fusion ; la pastille la signale en deux minutes environ.
 - **Sans clé** : partage vers l'appli Claude (Android 10 ou plus), sans réponse dans l'appli. Les
   captures passent par l'album « Pianauta » de la galerie, vidé au message suivant.
 

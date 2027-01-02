@@ -29,6 +29,7 @@ SETTING = "feedback_button"
 PLACE = "feedback_place"  # [part de la largeur, part de la hauteur]
 HOLD = 0.5  # secondes d'appui pour capturer
 SLOW_SYNC = 30  # secondes entre deux lectures, quand une réponse est attendue
+IDLE_SYNC = 120  # sinon : Claude peut poser une question sans attendre de message
 
 
 class FeedbackButton(Widget):
@@ -139,7 +140,8 @@ class FeedbackTool:
         if self.button is not None and self.view is None and Window.children[0] is not self.button:
             Window.remove_widget(self.button)
             Window.add_widget(self.button)
-        if self.view is None and self.talks.pending and time.monotonic() - self._last_sync > SLOW_SYNC:
+        wait = SLOW_SYNC if self.talks.pending else IDLE_SYNC
+        if self.view is None and time.monotonic() - self._last_sync > wait:
             self.sync()
 
     def redraw(self):
