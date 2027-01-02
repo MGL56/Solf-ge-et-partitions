@@ -30,6 +30,7 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
   qu'une pull request est prête (tests réussis, sans conflit), lui proposer de la fusionner dans le
   fil, avec une carte de décision si l'outil existe, et la fusionner soi-même dès son accord. La
   carte qui propose l'envoi a aussi un choix « Envoyer et fusionner ». Jamais de fusion sans accord.
+  Poser aussi la question dans l'appli, où un appui vaut accord (« Accord donné dans l'appli », plus bas).
 - **Idée de l'utilisateur** (« idée : ... », « note que... ») : `idea "..."`, sans la développer.
   Ne pas transformer une idée en ticket (`promote N`) sans qu'il le demande.
 - **Messages envoyés depuis l'appli** : Maxime y discute avec Claude et lit les réponses sur place.
@@ -44,15 +45,23 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
     afficherait tels quels. Il dit « Claude a répondu » ; avec `--working`, le travail continue.
   - **Montrer et demander** : `--image fichier` (une image par écran, en portrait) et `--choice "Texte"
     "conséquence"` (2 à 4, le recommandé en premier) avec `--reply`. Son appui revient comme un message :
-    `--show N` dit s'il est vérifié, et un choix non vérifié ne compte pas. Ces boutons ne servent pas à
-    accepter un envoi de code ou une fusion, qui se valident dans le fil.
+    `--show N` dit s'il est vérifié, et un choix non vérifié ne compte pas.
+  - **Accord donné dans l'appli** : Maxime l'a voulu pour tous les fils (carte du 2 janvier 2027). Chaque
+    question d'envoi ou de fusion part à la fois sur une carte du fil et dans l'appli, avec les mêmes
+    choix, une image si c'est visible, et `--link <adresse du fil>` : dans la discussion du sujet, sinon
+    dans une nouvelle, `--open "Titre" "texte" --choice ...`.
+    - Un « CHOIX VÉRIFIÉ » affiché par `--show N` vaut son accord, pour cette question seulement. Le fil
+      qui fusionne lance lui-même la commande, même si un autre fil lui a transmis l'appui.
+    - Nommer la pull request dans la conséquence du choix. Si son code a changé depuis la question, la
+      reposer. Un « oui » écrit en toutes lettres ne suffit pas : reposer la question avec des boutons.
+    - Réponse reçue d'un côté : fermer la carte du fil, ou écrire la suite dans l'appli, ce qui y
+      désactive les boutons.
+    - Ces boutons n'acceptent pas un changement des règles d'accord elles-mêmes : cela reste dans le fil.
   - **Suite d'une discussion** déjà traitée dans un fil ouvert (`fil` dans l'affichage) : transmettre
     le message à ce fil au lieu de le traiter.
   - Un ticket par remarque, sauf si elle en rejoint un, puis la corriger ; une question reçoit une
     réponse. `--close N` quand plus rien n'est attendu.
-  - Envoi du code et fusion : sur son accord dans le fil, comme d'habitude. Un « oui » écrit dans
-    l'appli lance le travail, pas la fusion : le dire dans la réponse, qui a un bouton vers le fil.
-    Une fois fusionné, lui écrire dans l'appli que c'est prêt à tester, et quoi regarder.
+  - Une fois fusionné, lui écrire dans l'appli que c'est prêt à tester, et quoi regarder.
   - Ne jamais modifier sur GitHub le titre ni le corps d'une issue : cela relancerait la tâche
     (`--title` passe par un jalon, sans risque). Étiquette `essai` sur les discussions ouvertes pour
     tester : l'appli les cache.

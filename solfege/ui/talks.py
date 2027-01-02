@@ -866,7 +866,8 @@ class TalksView(ModalView):
         self.title.text = shown_title(talk) if talk else tr("Nouvelle discussion") if pending \
             else tr("Discussions avec Claude")
         self._set_note("" if talk or pending else tr("Chargement…"))
-        messages = talk["messages"] if talk else []
+        # Une discussion ouverte par Claude commence par un message vide : sa question est le suivant.
+        messages = [m for m in talk["messages"] if not m["claude"] or m["text"] or m["captures"]] if talk else []
         date = None
         for message in messages:
             if day(message["time"]) != date:
