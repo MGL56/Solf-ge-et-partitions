@@ -27,6 +27,8 @@ from ..platform import dev_mode, keyboard, native_text
 from . import theme
 from .captures import draw_badge
 from .screens.base import label
+from .screens.library import DotsButton
+from .screens.pieces import choose as choose_action
 from .text_field import TextField
 from .widgets import MODE_ICONS, Card, ModeIcon, app, confirm, draw_mode_icon, primary, secondary
 
@@ -288,9 +290,9 @@ def one_line(text, size, color, halign="left", **kw):
 
 
 class TalkRow(ButtonBehavior, BoxLayout):
-    """Discussion dans la liste : son état en icône, son titre, puis son dernier message."""
+    """Discussion dans la liste : son état en icône, son titre, puis son dernier message et son menu."""
 
-    def __init__(self, talk, unread, last=False, **kw):
+    def __init__(self, talk, unread, on_menu, last=False, **kw):
         super().__init__(size_hint_y=None, height=dp(72), padding=(dp(12), dp(12)), spacing=dp(12), **kw)
         self.icon, color, soft = STATUS_LOOK[talk["status"]]
         self.color, self.soft = theme.named(color), theme.named(soft)
@@ -318,6 +320,9 @@ class TalkRow(ButtonBehavior, BoxLayout):
         self.dot = Widget(size_hint_x=None, width=dp(10)) if unread else None
         if unread:
             bottom.add_widget(self.dot)
+        menu = DotsButton(width=dp(36))
+        menu.bind(on_release=lambda *_: on_menu())
+        bottom.add_widget(menu)
         texts.add_widget(bottom)
         self.add_widget(texts)
         self._redraw = Clock.create_trigger(self._draw, -1)
@@ -665,6 +670,9 @@ class TalksView(ModalView):
             if widget is not self.title:
                 widget.pos_hint = {"center_y": 0.5}
             bar.add_widget(widget)
+        self.bar = bar
+        self.menu = DotsButton()
+        self.menu.bind(on_release=lambda *_: self._menu(self.number))
         root.add_widget(bar)
         self.update_box = BoxLayout(orientation="vertical", size_hint_y=None, height=0, spacing=dp(4),
                                     padding=(dp(16), 0))
@@ -756,6 +764,7 @@ class TalksView(ModalView):
         if self.reply is not None:
             self.reply.close()
         self.number, self._shown = number, None
+        self._show_menu()
         self.footer.clear_widgets()
         self.reply = ReplyBar(self.tool, number, self._send)
         self.footer.add_widget(self.reply)
@@ -836,8 +845,41 @@ class TalksView(ModalView):
         suite est peut-être en train de s'écrire."""
         if self.number == page:
             self.number = number
+            self._show_menu()
         self.refresh()
         self.sync()
+
+    def _show_menu(self):
+        """Menu en haut d'une discussion. Pas dans la liste, ni avant que la discussion soit créée."""
+        wanted = (self.number or 0) > 0
+        if wanted and self.menu.parent is None:
+            self.bar.add_widget(self.menu, index=1)
+        elif not wanted and self.menu.parent is not None:
+            self.bar.remove_widget(self.menu)
+
+    def _menu(self, number):
+        talk = self.tool.talks.get(number)
+        if talk is None or self.tool.outbox.of(number):  # un message en route la rouvrirait
+            return
+        choices = [("delete", tr("Supprimer"), tr("La retirer de l'appli, avec ses captures"),
+                    lambda: self._ask_delete(talk))]
+        if talk["status"] != DONE:
+            choices.insert(0, ("check", tr("Terminer"), tr("Un nouveau message la rouvrira"),
+                               lambda: self.tool.finish(number)))
+        choose_action(shown_title(talk), choices)
+
+    def _ask_delete(self, talk):
+        confirm(tr("Supprimer la discussion ?"),
+                tr("« {title} » disparaîtra de l'appli. Une copie restera sur GitHub.", title=shown_title(talk)),
+                [(tr("Supprimer"), lambda: self.tool.finish(talk["number"], delete=True), True, "delete"),
+                 (tr("Annuler"), None, False)])
+
+    def finished(self, number, deleted):
+        """La discussion vient d'être terminée ou supprimée."""
+        if deleted and self.number == number:
+            self.show(None)
+        else:
+            self.refresh()
 
     def not_sent(self):
         """Ce qui n'est pas parti est revenu dans les messages en préparation."""
@@ -855,7 +897,7 @@ class TalksView(ModalView):
                                              theme.MUTED, bold=True, size_hint_y=None, height=dp(40),
                                              padding=(dp(12), 0)))
             for talk in group:
-                row = TalkRow(talk, talks.is_unread(talk), talk is group[-1])
+                row = TalkRow(talk, talks.is_unread(talk), lambda n=talk["number"]: self._menu(n), talk is group[-1])
                 row.bind(on_release=lambda _w, n=talk["number"]: self.show(n))
                 self.content.add_widget(row)
         self.scroll.scroll_y = 1

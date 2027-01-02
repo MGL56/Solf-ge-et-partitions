@@ -117,6 +117,7 @@ class FeedbackTool:
             Logger.warning(f"Remarque : envoi interrompu, pas repris ({exc})")
         self._watch = None
         self._syncing = False
+        self._changes = 0  # discussions terminées ou supprimées ici
         self._last_sync = 0
 
     def apply(self):
@@ -282,6 +283,7 @@ class FeedbackTool:
             return
         self._syncing, self._last_sync = True, time.monotonic()
         since = (self.talks.get(number) or {}).get("since", "")
+        changes = self._changes
 
         def run():
             issues, comments, failure = [], [], None
@@ -298,7 +300,7 @@ class FeedbackTool:
 
         def finish(issues, comments, failure):
             self._syncing = False
-            if failure is None:
+            if failure is None and changes == self._changes:  # sinon demandé avant : déjà dépassé
                 self.talks.update(issues)
                 # Un message en train de partir est peut-être déjà dans la réponse de GitHub : il
                 # s'afficherait en double. Tout sera relu une fois l'envoi fini.
@@ -307,6 +309,39 @@ class FeedbackTool:
             self.redraw()
             if then:
                 then(failure)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def finish(self, number, delete=False):
+        """Termine une discussion, ou la supprime, sur GitHub puis sur le téléphone."""
+        key = github_key.read()
+
+        def run():
+            updated, failure = "", None
+            try:
+                updated = remark_post.finish(key, number, delete)
+            except remark_post.PostError as exc:
+                failure = str(exc)
+            except Exception as exc:
+                Logger.exception("Discussions : échec du changement")
+                failure = tr("Erreur inattendue ({exc}).", exc=exc)
+            Clock.schedule_once(lambda *_: done(updated, failure), 0)
+
+        def done(updated, failure):
+            if failure is not None:
+                confirm(tr("Discussion non supprimée") if delete else tr("Discussion non terminée"), failure,
+                        [(tr("Fermer"), None, True)])
+                return
+            self._changes += 1
+            if delete:
+                self.talks.delete(number)
+            else:
+                self.talks.finish(number, updated)
+            self.redraw()
+            if self.view is not None:
+                self.view.finished(number, delete)
+            if delete:  # après la page, qui garde le message commencé en se fermant
+                self.reply_draft(number).clear()
 
         threading.Thread(target=run, daemon=True).start()
 

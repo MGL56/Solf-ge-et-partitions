@@ -14,7 +14,7 @@ from urllib import error, request
 from .attachment import extension as extension_of
 from .i18n import tr
 from .omr_client import _ssl_context
-from .talks import FIRST_REPLY, SENDING, captures_mark
+from .talks import DELETED, FIRST_REPLY, SENDING, captures_mark
 
 REPO = "MGL56/Pianauta-remarques"
 API = f"https://api.github.com/repos/{REPO}/issues"
@@ -109,8 +109,15 @@ def reply(key: str, number: int, message: str, images: list[tuple]):
         "body": SENDS.sub("", body) + f"\n\n<!-- envoi {count} -->", "labels": [], "state": "open"})
 
 
+def finish(key: str, number: int, delete=False) -> str:
+    """Termine une discussion, ou la supprime : fermée et étiquetée, l'appli ne la montre plus. Ni le
+    titre ni le corps ne changent, ce qui réveillerait Claude. Renvoie l'heure du changement."""
+    change = {"state": "closed", **({"labels": [DELETED]} if delete else {})}
+    return _call("PATCH", f"{API}/{number}", key, change)["updated_at"]
+
+
 def fetch_talks(key: str) -> list[dict]:
-    return _call("GET", f"{API}?state=all&sort=updated&per_page=50", key)
+    return _call("GET", f"{API}?state=all&sort=updated&per_page=100", key)
 
 
 def fetch_comments(key: str, number: int, since: str = "") -> list[dict]:
