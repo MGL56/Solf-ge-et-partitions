@@ -27,7 +27,8 @@ from .pieces import (
     TapCard, by_hand, chevron, hands_legend, open_book, passage_title, progress_bars, text_column,
 )
 
-PERIODS = Options([(7, "7 j"), (30, "30 j"), (90, "90 j"), (0, "Tout")])
+PERIODS = Options([(7, "7 j"), (30, "30 j"), (90, "90 j"), (0, "Tout")])  # choisie dans les Réglages
+PERIOD_SETTING, DEFAULT_PERIOD = "stats_days", 30
 TABS = Options([(SOLFEGE, "Solfège"), (PIECE, "Morceaux")])
 EXERCISES = Table({READ: "Lecture de notes", WRITE: "Écriture de notes", INTERVALS: "Intervalles",
                    CHORDS: "Accords", EAR: "À l'oreille", "rhythm": "Lecture rythmique"})
@@ -77,8 +78,7 @@ class StatsScreen(ScrollScreen):
         self.tab = Segmented(options=TABS, icons=SUBJECT_ICONS, value=SOLFEGE)
         self.tab.bind(value=self._tab_changed)
         self.content.add_widget(self.tab)
-        self.period = Segmented(options=PERIODS, value=30, height=dp(36))
-        self.period.bind(value=lambda *_: self.refresh())
+        self.period = label("", size="13sp", color=theme.MUTED, halign="center")
         self.content.add_widget(self.period)
         self.panel = None
         self.history = FoldPanel(tr("Historique des séances"), self.scroll, self._fill_history,
@@ -176,6 +176,8 @@ class StatsScreen(ScrollScreen):
         self.scroll.scroll_y = 1
 
     def refresh(self):
+        days = self.days
+        self.period.text = tr("Sur les {n} derniers jours", n=days) if days else tr("Depuis le début")
         panel = self.panels[self.tab.value]
         if panel is not self.panel:
             if self.panel is not None:
@@ -188,7 +190,8 @@ class StatsScreen(ScrollScreen):
 
     @property
     def days(self):
-        return self.period.value or None
+        """Période choisie dans les Réglages ; ``None`` : depuis le début."""
+        return app().settings_get(PERIOD_SETTING, DEFAULT_PERIOD) or None
 
     def _chart_data(self, values, fmt, empty=None):
         """Un point par jour de la période ; ``values`` : ``{jour ISO: valeur}``."""
@@ -365,7 +368,7 @@ class StatsScreen(ScrollScreen):
     def _refresh_confusions(self):
         a = app()
         task = self.task_choice.value
-        rows = a.storage.answer_rows(task=task, days=self.period.value or None)
+        rows = a.storage.answer_rows(task=task, days=self.days)
         card = self.confusion_card
         card.clear_widgets()
         card.add_widget(section(tr("Confusions fréquentes") + " · " + TASK_TITLES[task],

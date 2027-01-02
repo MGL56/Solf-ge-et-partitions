@@ -4,12 +4,12 @@ type: evolution
 statut: fait
 session: cac198cc-ee76-5da6-8569-b66824133676
 fichiers: solfege/ui/screens/stats.py solfege/ui/widgets.py solfege/core/storage.py solfege/lang tests/test_core.py
-maj: 2027-01-02 07:56
+maj: 2027-01-02 08:02
 ---
 
-# 172 · Progrès : garder la place entre Lecture et Écriture, moyenne par clé
+# 173 · Progrès : garder la place entre Lecture et Écriture, moyenne par clé
 
-**Fait** · évolution · mis à jour le 2027-01-02 07:56
+**Fait** · évolution · mis à jour le 2027-01-02 08:02
 
 ## Description
 
@@ -19,6 +19,10 @@ Discussion 33 de l'appli : l'écran Progrès remonte quand on passe d'Écriture 
 - Un pourcentage moyen à côté de « Clé de sol » et de « Clé de fa »
 
 ## Journal
+
+### 2027-01-02 08:02 · Note
+
+Ticket d'abord numéroté 172, comme deux autres créés en même temps : renuméroté à la fusion. Code inchangé.
 
 ### 2027-01-02 07:56 · Fait
 

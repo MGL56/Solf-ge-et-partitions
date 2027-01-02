@@ -114,7 +114,7 @@ def test_whole_piece_with_repeats(tmp_path):
     clock = pieces.PassageClock(score, measure_order(score))
     assert clock.order == [0, 0, 1] and clock.total == 12
     assert [clock.locate(q)[0] for q in (0, 5, 9)] == [0, 0, 1]
-    assert sum(accent for _q, accent in clock.clicks) == 3
+    assert sum(accent for _q, accent in clock.clicks()) == 3
     j = PlayJudge(score, clock.starts, clock.order)
     first, second = (n.id for n in score.notes())
     assert [n.q for n in j.notes] == [0, 4, 8]

@@ -1624,6 +1624,9 @@ MODE_ICONS = {
     "clefs": ("", "", "BLUE"),
     "sharp": ("", "", "BLUE"),  # dièse et bémol, même police
     "flat": ("", "", "BLUE"),
+    "half": ("", "", "BLUE"),  # blanche, noire et croche, même police
+    "quarter": ("", "", "BLUE"),
+    "eighth": ("", "", "BLUE"),
     "question": ("\ue3e8", "\ue3eb", "BLUE"),  # point d'interrogation
     # Actions
     "play": ("\ue3d0", "\ue3d1", "BLUE"),  # commencer, continuer
@@ -1679,10 +1682,12 @@ MODE_ICONS = {
 SUBJECT_ICONS = {"solfege": "notes", "piano": "piano", "piece": "piano"}
 
 
-# Clés et altérations : signe de la police de gravure, son milieu (en corps, depuis la ligne de
+# Clés, altérations et figures de note : signe de la police de gravure, son milieu (en corps, depuis la ligne de
 # base) et son corps pour une icône de côté 1.
 MUSIC_SIGNS = {"treble": ("\ue050", 0.22, 0.5), "bass": ("\ue062", -0.187, 0.66),
-               "sharp": ("\ue262", 0, 1.1), "flat": ("\ue260", 0.13, 1.1)}
+               "sharp": ("\ue262", 0, 1.1), "flat": ("\ue260", 0.13, 1.1),
+               "half": ("\ue1d3", 0.37, 0.95), "quarter": ("\ue1d5", 0.37, 0.95),
+               "eighth": ("\ue1d7", 0.37, 0.95)}
 
 
 def _draw_sign(kind, cx, cy, size):

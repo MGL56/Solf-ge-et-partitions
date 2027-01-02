@@ -504,7 +504,7 @@ class LibraryScreen(ScrollScreen):
             ask_source()
             return
         choose(tr("Réglages des morceaux"), [
-            ("piano", tr("Écouter mon piano"), tr("Au micro ou par un câble MIDI"), ask_source),
+            ("piano", tr("Quand je joue au piano"), tr("Notes vérifiées ou non, métronome"), ask_source),
             ("score", tr("Lecture des partitions"), tr("Conversion des photos et des PDF"),
              lambda: open_server_settings(self.refresh)),
         ])

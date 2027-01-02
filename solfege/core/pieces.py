@@ -106,6 +106,12 @@ COUNT_IN = 3  # compte à rebours : 3, 2, 1
 COUNT_S = 1.0  # secondes par chiffre, quel que soit le tempo
 
 
+# Battement du métronome pendant qu'on joue au piano (réglage « piece_metronome »).
+CLICK_OFF, CLICK_AUTO, CLICK_HALF, CLICK_QUARTER, CLICK_EIGHTH = (
+    "off", "auto", "half", "quarter", "eighth")
+CLICK_UNITS = {CLICK_HALF: Fraction(2), CLICK_QUARTER: Fraction(1), CLICK_EIGHTH: Fraction(1, 2)}
+
+
 class PassageClock:
     """Positions d'une musique jouée une fois, comptées en noires depuis le début. Pendant le
     compte à rebours, qui ne suit pas le tempo, la position est négative.
@@ -117,21 +123,35 @@ class PassageClock:
         measures = score.parts[0].measures if score.parts else []
         self.lengths = [score.measure_length(i) for i in range(score.measure_count)]
         self.order = list(range(len(self.lengths))) if order is None else order
-        beats, time = [], None
+        self._times, time = [], None  # mesure (chiffrage) en vigueur à chaque mesure
         for i in range(len(self.lengths)):
             time = (measures[i].time if i < len(measures) else None) or time
-            beats.append(_beat(time))
-        self.starts, self.clicks = [], []  # clicks : [(position, accent)]
+            self._times.append(time or (4, 4))
+        self.starts = []
         q = Fraction(0)
         for i in self.order:
-            beat, length = beats[i], self.lengths[i]
             self.starts.append(q)
-            k = 0
-            while k * beat < length:
-                self.clicks.append((q + k * beat, k == 0))
-                k += 1
-            q += length
+            q += self.lengths[i]
         self.total = q
+
+    def clicks(self, beat: str = CLICK_AUTO) -> list[tuple[Fraction, bool]]:
+        """Coups du métronome : ``[(position, accent)]``, accent au début de chaque mesure.
+
+        ``CLICK_AUTO`` suit les temps de la mesure. Une durée choisie qui n'y tombe pas juste (la
+        blanche à trois temps) laisse la place aux temps : le battement reste régulier."""
+        if beat == CLICK_OFF:
+            return []
+        out = []
+        for start, i in zip(self.starts, self.order):
+            count, unit = self._times[i]
+            step = CLICK_UNITS.get(beat)
+            if step is None or Fraction(4 * count, unit) % step:
+                step = _beat(self._times[i])
+            k = 0
+            while k * step < self.lengths[i]:
+                out.append((start + k * step, k == 0))
+                k += 1
+        return out
 
     def locate(self, q: float) -> tuple[int, float]:
         """``(mesure, position dans la mesure)``."""
