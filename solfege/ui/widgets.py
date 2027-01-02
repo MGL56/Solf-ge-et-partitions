@@ -1470,10 +1470,12 @@ def keep_place(scroll, anchor, change, then=None):
 
     def end(*_):
         content.unbind(height=hold)
+        anchor.unbind(pos=hold)
         hold()
         if then:
             then()
     content.bind(height=hold)
+    anchor.bind(pos=hold)  # placé après la page : sinon, deux images montreraient un saut
     change()
     # Les textes donnent leur hauteur avant l'image suivante.
     Clock.schedule_once(lambda *_: Clock.schedule_once(end, 0), 0)

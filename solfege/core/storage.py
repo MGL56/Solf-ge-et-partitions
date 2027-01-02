@@ -131,6 +131,12 @@ CREATE INDEX IF NOT EXISTS piece_log_score ON piece_log(score_id, day);
 """
 
 
+def average_accuracy(rows):
+    """Précision sur toutes les réponses de ``note_stats`` ; ``None`` sans réponse."""
+    total = sum(n for _, _, n, _, _ in rows)
+    return sum(n * acc for _, _, n, acc, _ in rows) / total if total else None
+
+
 class Storage:
     def __init__(self, path: str = ":memory:"):
         self.path = path

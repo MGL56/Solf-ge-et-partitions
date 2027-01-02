@@ -19,7 +19,7 @@ from solfege.core.planning import (
     DONE, EXTRA, MISSED as P_MISSED, PENDING, REST, PracticePlan, compliance, streak,
     week_statuses,
 )
-from solfege.core.storage import Storage
+from solfege.core.storage import Storage, average_accuracy
 
 
 # ------------------------------------------------------------------ notes
@@ -287,6 +287,7 @@ def test_storage_roundtrip():
     assert series[0]["day"] == "2026-12-20" and series[0]["accuracy"] == 0.75
     stats = st.note_stats()
     assert sum(n for _, _, n, _, _ in stats) == 4
+    assert average_accuracy(stats) == 0.75 and average_accuracy([]) is None
     st.set("naming", "english")
     assert st.get("naming") == "english" and st.get("missing", 3) == 3
     assert st.best_score(COUNT) == 4
