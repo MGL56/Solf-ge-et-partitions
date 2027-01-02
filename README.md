@@ -168,7 +168,7 @@ premières notes.
 - **Confusions** : les erreurs les plus fréquentes (« Fa3 → répondu Ré ») et des conseils
   ciblés quand elles trahissent une lecture dans la mauvaise clé ou une confusion
   ligne / interligne (statistiques et fin de séance).
-- **Progrès**, en deux onglets, sur 7, 30 ou 90 jours ou depuis le début :
+- **Progrès**, en deux onglets, sur 7, 30 ou 90 jours ou depuis le début (à choisir dans les Réglages) :
   - *Solfège* : précision par jour et par type d'exercice, temps de réponse, leçons de théorie
     acquises, maîtrise note par note sur les deux portées (sol et fa), confusions.
   - *Morceaux* : passages au tempo, part de notes justes (quand le piano est écouté), minutes

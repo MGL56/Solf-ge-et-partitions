@@ -15,6 +15,7 @@ from ..answer_input import InputChoice
 from ..widgets import FLAG, Card, Segmented, SwitchRow, app, confirm, secondary
 from .base import ScrollScreen, label, section
 from .exercise import MANUAL, write_delay_setting
+from .stats import DEFAULT_PERIOD, PERIOD_SETTING, PERIODS
 
 
 def naming_options(chosen):
@@ -92,6 +93,14 @@ class SettingsScreen(ScrollScreen):
                           value=write_delay_setting(a))
         delay.bind(value=lambda _w, v: a.settings_set("write_delay", v))
         card.add_widget(delay)
+        c.add_widget(card)
+
+        card = Card()
+        card.add_widget(section(tr("Statistiques"), "stats"))
+        card.add_widget(label(tr("Période affichée dans Progrès."), size="13sp", color=theme.MUTED))
+        period = Segmented(options=PERIODS, value=a.settings_get(PERIOD_SETTING, DEFAULT_PERIOD))
+        period.bind(value=lambda _w, v: a.settings_set(PERIOD_SETTING, v))
+        card.add_widget(period)
         c.add_widget(card)
 
         card = Card()
