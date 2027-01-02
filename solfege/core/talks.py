@@ -6,6 +6,7 @@ l'issue : il arrive avec la liste, et l'ajouter ne relance pas la tâche, contra
 from __future__ import annotations
 
 import base64
+import glob
 import json
 import os
 import re
@@ -18,6 +19,7 @@ from .feedback import DETAILS
 
 TAKEN = "pris en charge"  # Claude y travaille
 ANSWERED = "répondu"
+DELETED = "supprimé"  # par Maxime : l'appli la cache (une issue ne s'efface pas par l'API)
 TRIAL = "essai"  # discussion ouverte par Claude pour tester : l'appli la cache
 SENDING = "Envoi en cours"  # titre remplacé à la fin : il signale un envoi interrompu
 FIRST_REPLY = 1_000_000  # les captures du premier message ont un numéro plus petit
@@ -146,7 +148,8 @@ class Talks:
         """Liste relue sur GitHub. Ce qui est déjà lu d'une discussion est gardé."""
         items = []
         for issue in issues:
-            if issue["title"] == SENDING or TRIAL in [label["name"] for label in issue["labels"]]:
+            if issue["title"] == SENDING or {TRIAL, DELETED} & {label["name"] for label in issue["labels"]}:
+                self._forget_files(issue["number"])
                 continue
             talk = self.get(issue["number"]) or {
                 "number": issue["number"], "messages": [], "since": "", "ids": [], "seen": ""}
@@ -164,6 +167,27 @@ class Talks:
         items += [t for t in self.items if t.get("new") and t["number"] not in found]
         self.items = sorted(items, key=lambda t: t["updated"], reverse=True)
         self.save()
+
+    def finish(self, number: int, updated: str):
+        """Discussion terminée depuis l'appli : il n'y a rien de nouveau à y lire."""
+        talk = self.get(number)
+        if talk:
+            talk.update(status=DONE, updated=updated, seen=updated)
+            self.items.sort(key=lambda t: t["updated"], reverse=True)
+            self.save()
+
+    def delete(self, number: int):
+        """Retire une discussion du téléphone, avec ses captures."""
+        self.items = [t for t in self.items if t["number"] != number]
+        self._forget_files(number)
+        self.save()
+
+    def _forget_files(self, number: int):
+        for path in glob.glob(os.path.join(glob.escape(self.folder), f"{number}-*")):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
     def add_comments(self, number: int, comments: list[dict]):
         """Ajoute les messages reçus depuis ``since`` et enregistre leurs captures."""

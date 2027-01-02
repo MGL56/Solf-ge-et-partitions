@@ -421,7 +421,10 @@ discussions, avec leur état ; le nouveau message s'écrit en bas de la liste. *
 capture l'écran sans le quitter, et garde l'image dans une réserve. Le « + » à gauche du
 message joint une photo ou un fichier du téléphone (3 Mo au plus par message), ou des captures de cette
 réserve, qu'on peut aussi y supprimer ; son nombre dit combien il en reste. Une capture envoyée quitte la réserve, une capture retirée du message y retourne. Toucher une discussion montre les réponses de Claude et permet d'y
-répondre ; la pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume. La pastille
+répondre ; la pastille compte celles à lire. Claude donne à chaque discussion un titre qui la résume.
+Le menu « ••• » d'une discussion, dans la liste ou en haut de ses messages, la termine ou la supprime : un nouveau
+message rouvre une discussion terminée, et une discussion supprimée disparaît de l'appli mais reste sur GitHub
+(fermée, étiquette `supprimé`). La pastille
 s'efface dans les discussions, pour ne cacher aucun message : l'ampoule en haut à droite capture alors l'écran. Un
 message envoyé s'affiche aussitôt dans sa discussion, avec ses captures en grand. On peut écrire la
 suite sans attendre : les messages partent l'un après l'autre, et reviennent dans la barre si l'envoi

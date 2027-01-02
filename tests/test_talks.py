@@ -182,3 +182,23 @@ def test_claude_opens_a_conversation(tmp_path):
     empty, question = found.get(3)["messages"]
     assert (empty["claude"], empty["text"], empty["captures"]) == (True, "", [])
     assert found.unread == 1 and found.can_choose(3, question)
+
+
+def test_a_conversation_finished_here_has_nothing_to_read(tmp_path):
+    found = Talks(str(tmp_path))
+    found.update([issue(2, updated="2027-01-01T11:00:00Z"), issue(3, labels=[talks.ANSWERED])])
+    assert found.unread == 1
+    found.finish(3, "2027-01-01T12:00:00Z")
+    again = Talks(str(tmp_path))
+    assert [(t["number"], t["status"]) for t in again.items] == [(3, DONE), (2, SENT)] and again.unread == 0
+
+
+def test_a_deleted_conversation_leaves_nothing(tmp_path):
+    found = Talks(str(tmp_path))
+    found.update([issue(3), issue(33)])
+    for number in (3, 33):
+        found.add_comments(number, [comment(1, remark_post.comments(1, "png", b"i")[0])])
+    found.delete(3)
+    assert [p.name for p in tmp_path.glob("*.png")] == ["33-1.png"]
+    found.update([issue(3, labels=[talks.DELETED], state="closed"), issue(33, labels=[talks.DELETED])])
+    assert not Talks(str(tmp_path)).items and not list(tmp_path.glob("*.png"))

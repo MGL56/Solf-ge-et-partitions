@@ -27,7 +27,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from solfege.core import remark_post  # noqa: E402
-from solfege.core.talks import (ANSWERED, CLAUDE, SENDING, TAKEN, TRIAL, captures_mark, choices_mark,  # noqa: E402
+from solfege.core.talks import (ANSWERED, CLAUDE, DELETED, SENDING, TAKEN, TRIAL, captures_mark, choices_mark,  # noqa: E402
                                 images, read_message, title)
 
 OWNER = "MGL56"
@@ -87,7 +87,8 @@ def conversation(issue, comments):
 
 def show(issue, out):
     number = issue["number"]
-    print(f"=== Discussion {number} · {title(issue)} · {issue['user']['login']}")
+    print(f"=== Discussion {number} · {title(issue)} · {issue['user']['login']}"
+          + (" · terminée" if issue["state"] == "closed" else ""))
     folder = os.path.join(out, str(number))
     os.makedirs(folder, exist_ok=True)
     comments = pages(f"{API}/{number}/comments")
@@ -176,6 +177,8 @@ def picture(path):
 def reply(number, text, working, link, pictures=(), choices=()):
     pictures = [picture(path) for path in pictures]  # avant tout envoi : une image peut être refusée
     issue = gh(f"{API}/{number}")
+    if DELETED in [label["name"] for label in issue["labels"]]:
+        sys.exit(f"Maxime a supprimé la discussion {number} : il ne verrait pas la réponse. Poursuivre dans le fil.")
     late = unanswered(conversation(issue, pages(f"{API}/{number}/comments")))
     first = remark_post.next_capture()
     for n, (extension, data) in enumerate(pictures, first):

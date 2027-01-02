@@ -59,6 +59,8 @@ Le corps d'un ticket (description, critères) peut être édité à la main.
     - Ces boutons n'acceptent pas un changement des règles d'accord elles-mêmes : cela reste dans le fil.
   - **Suite d'une discussion** déjà traitée dans un fil ouvert (`fil` dans l'affichage) : transmettre
     le message à ce fil au lieu de le traiter.
+  - **Terminée ou supprimée par Maxime** dans l'appli (`--show N` affiche « terminée », `--reply` refuse une
+    discussion supprimée) : ne plus rien y demander, et poser dans le fil une question encore utile.
   - Un ticket par remarque, sauf si elle en rejoint un, puis la corriger ; une question reçoit une
     réponse. `--close N` quand plus rien n'est attendu.
   - Une fois fusionné, lui écrire dans l'appli que c'est prêt à tester, et quoi regarder.

@@ -51,7 +51,7 @@ def test_claude_receives_files_with_their_names(calls, monkeypatch, tmp_path, ca
     found = [{"id": i, "body": data["body"], "created_at": "", "user": {"login": "MGL56"}}
              for i, (_, url, data) in enumerate(calls[1:-1])]
     monkeypatch.setattr(reader, "pages", lambda _path: found)
-    reader.show({"number": 7, "title": "t", "milestone": None, "user": {"login": "MGL56"}, "created_at": "",
+    reader.show({"number": 7, "title": "t", "milestone": None, "state": "open", "user": {"login": "MGL56"}, "created_at": "",
                  "body": calls[0][2]["body"]}, str(tmp_path / "out"))
     assert (tmp_path / "out/7/2.pdf").read_bytes() == b"%PDF-1"
     assert (tmp_path / "out/7/1.jpg").read_bytes() == b"reduite"
@@ -72,6 +72,28 @@ def test_a_reply_wakes_claude_by_changing_the_issue(calls, monkeypatch):
     assert wake == ("PATCH", "/7", {"body": "texte\n\n<!-- envoi 2 -->", "labels": [], "state": "open"})
     remark_post.reply("k", 7, "fin", [])
     assert calls[-1][2]["body"] == "texte\n\n<!-- envoi 3 -->"
+
+
+def test_finishing_or_deleting_does_not_wake_claude(monkeypatch):
+    calls = []
+    monkeypatch.setattr(remark_post, "_call", lambda *a: calls.append(a) or {"updated_at": "t"})
+    assert remark_post.finish("k", 7) == "t"
+    remark_post.finish("k", 7, delete=True)
+    assert [c[3] for c in calls] == [{"state": "closed"}, {"state": "closed", "labels": [talks.DELETED]}]
+
+
+def test_claude_does_not_answer_in_a_deleted_conversation(monkeypatch):
+    sent = []
+
+    def gh(*args):
+        sent.extend(a for a in args if a == "-X")
+        return {"labels": [{"name": talks.DELETED}]}
+
+    monkeypatch.setattr(reader, "gh", gh)
+    monkeypatch.setattr("sys.argv", ["remarques.py", "--reply", "7", "Voilà"])
+    with pytest.raises(SystemExit):
+        reader.main()
+    assert not sent
 
 
 def test_a_remark_is_taken_only_once(monkeypatch, capsys):
@@ -117,7 +139,7 @@ def test_claude_sends_pictures_and_choices(monkeypatch, tmp_path, capsys):
         if "POST" in args:
             sent.append(args[-1].removeprefix("body="))
         return [] if "per_page" in args[0] else {
-            "body": "Bonjour", "created_at": "", "milestone": {"title": "a"}}
+            "body": "Bonjour", "created_at": "", "labels": [], "milestone": {"title": "a"}}
 
     monkeypatch.setattr(reader, "gh", gh)
     monkeypatch.setattr("sys.argv", ["remarques.py", "--reply", "7", "Voilà", "--image", str(shot),
@@ -151,7 +173,7 @@ def test_claude_asks_in_a_new_conversation(monkeypatch, capsys):
         if "-X" in args:
             sent.append(args)
         return [] if "per_page" in args[0] else {
-            "number": 9, "body": "<!-- claude -->", "created_at": "", "milestone": None}
+            "number": 9, "body": "<!-- claude -->", "created_at": "", "labels": [], "milestone": None}
 
     monkeypatch.setattr(reader, "gh", gh)
     monkeypatch.setattr("sys.argv", ["remarques.py", "--open", "Fusion du zoom", "On y va ?",
