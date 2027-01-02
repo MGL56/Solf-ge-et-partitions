@@ -1014,12 +1014,14 @@ class DotRow(Widget):
 
 
 class StatTile(Card):
-    """Chiffre et légende. ``icon`` : en haut à droite."""
+    """Chiffre et légende. ``icon`` : en haut à droite. ``footer`` : sous la légende (courbe)."""
 
-    def __init__(self, value="", label="", icon="", **kw):
+    def __init__(self, value="", label="", icon="", footer=None, **kw):
         super().__init__(**kw)
         self.icon = icon
-        self.bind(pos=self._draw_icon, size=self._draw_icon)
+        # Une fois la case en place : pendant le placement, ``right`` peut être en retard.
+        draw = Clock.create_trigger(self._draw_icon, -1)
+        self.bind(pos=draw, size=draw)
         self.padding = (dp(14), dp(12))
         self.spacing = dp(2)
         self.value_label = Label(text=value, color=theme.INK, font_size="22sp", bold=True,
@@ -1030,6 +1032,8 @@ class StatTile(Card):
         self.caption.bind(size=lambda w, s: setattr(w, "text_size", s))
         self.add_widget(self.value_label)
         self.add_widget(self.caption)
+        if footer:
+            self.add_widget(footer)
 
     def _draw_icon(self, *_):
         self.canvas.after.clear()

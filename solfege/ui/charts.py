@@ -6,11 +6,12 @@ toucher sur le point / la barre le plus proche.
 """
 from kivy.clock import Clock
 from kivy.core.text import Label as CoreLabel
-from kivy.graphics import Color, Ellipse, Line, Rectangle, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Line, Mesh, Rectangle, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import ListProperty, NumericProperty, ObjectProperty, StringProperty
 from kivy.uix.widget import Widget
 
+from ..core import trend
 from ..core.i18n import tr
 from . import theme
 
@@ -197,3 +198,35 @@ class BarChart(_Chart):
             if 0 <= self.selected < n and self.data[self.selected][1]:
                 _, v, tip = self.data[self.selected]
                 self._draw_tooltip(self._x_of(self.selected), self._y_of(v, lo, hi), tip)
+
+
+class Sparkline(Widget):
+    """Petite courbe sans axes : la tendance d'un chiffre, du plus ancien au plus récent (le gros
+    point). ``better`` : sens dans lequel il s'améliore (voir ``trend``), pour la couleur."""
+
+    def __init__(self, values, better=0, **kw):
+        kw.setdefault("size_hint_y", None)
+        kw.setdefault("height", dp(26))
+        super().__init__(**kw)
+        self.values = list(values)
+        self.color = {1: theme.GOOD, 0: theme.BLUE, -1: theme.WARN}[trend.verdict(self.values, better)]
+        self._trigger = Clock.create_trigger(self._draw, -1)
+        self.bind(pos=self._trigger, size=self._trigger)
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        known = [(i, v) for i, v in enumerate(self.values) if v is not None]
+        if len(known) < 2:
+            return
+        r = dp(3)
+        step = (self.width - 2 * r) / (len(self.values) - 1)
+        points = [(self.x + r + i * step, self.y + r + h * (self.height - 2 * r))
+                  for (i, _), h in zip(known, trend.heights([v for _, v in known]))]
+        with self.canvas:
+            Color(*theme.with_alpha(self.color, 0.14))  # sous la courbe
+            vertices = [c for x, y in points for c in (x, y, 0, 0, x, self.y, 0, 0)]
+            Mesh(vertices=vertices, indices=list(range(2 * len(points))), mode="triangle_strip")
+            Color(*self.color)
+            Line(points=[c for p in points for c in p], width=dp(1.1), joint="round", cap="round")
+            x, y = points[-1]
+            Ellipse(pos=(x - r, y - r), size=(2 * r, 2 * r))

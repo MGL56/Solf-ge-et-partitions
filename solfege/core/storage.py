@@ -388,7 +388,8 @@ class Storage:
         """Résultats des séances de ces modes, dans l'ordre."""
         marks = ",".join("?" * len(modes))
         return [{**dict(r), "config": json.loads(r["config"])} for r in self.db.execute(
-            "SELECT mode, config, duration_s, answered, correct, score FROM sessions "
+            "SELECT mode, config, duration_s, answered, correct, errors, score, avg_response_ms, "
+            "end_reason FROM sessions "
             f"WHERE mode IN ({marks}) ORDER BY id", modes)]
 
     def best_score(self, mode: str, **config_filters) -> Optional[int]:
