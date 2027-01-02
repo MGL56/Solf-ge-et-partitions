@@ -162,3 +162,12 @@ def test_a_copy_left_beside_the_real_message_goes_away_at_the_next_start(tmp_pat
     again = Talks(found.folder)
     assert [m["text"] for m in again.get(3)["messages"]] == ["Bonjour", "Merci", "Pas encore relu"]
     assert not list((tmp_path / "talks").glob("*local*"))
+
+
+def test_finished_conversations_are_listed_apart(tmp_path):
+    found = Talks(str(tmp_path))
+    assert found.groups == []
+    found.update([issue(1, state="closed", updated="2027-01-01T12:00:00Z"),
+                  issue(2, labels=["répondu"], updated="2027-01-01T10:00:00Z"),
+                  issue(3, updated="2027-01-01T11:00:00Z")])
+    assert [(done, [t["number"] for t in group]) for done, group in found.groups] == [(False, [3, 2]), (True, [1])]

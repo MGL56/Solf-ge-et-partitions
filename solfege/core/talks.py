@@ -269,6 +269,12 @@ class Talks:
             talk["status"] == REPLIED or talk["status"] == DONE and bool(talk["seen"]))
 
     @property
+    def groups(self) -> list[tuple[bool, list[dict]]]:
+        """``(terminées, discussions)`` : celles en cours d'abord, sans groupe vide."""
+        groups = [(done, [t for t in self.items if (t["status"] == DONE) == done]) for done in (False, True)]
+        return [(done, found) for done, found in groups if found]
+
+    @property
     def unread(self) -> int:
         return sum(map(self.is_unread, self.items))
 
