@@ -57,7 +57,7 @@ from ..widgets import (
 )
 from .base import fmt_clock
 from ..practice import MIN_SAVED, modal
-from .pieces import print_score
+from .pieces import ask_delete, print_score
 
 ALTERS = {-2: "bb", -1: "b", 0: "", 1: "#", 2: "##"}  # la police n'a pas les signes ♯ et ♭
 MAX_PER_LINE = 8
@@ -1246,12 +1246,7 @@ class ScoreScreen(PlayAlong, Screen):
             app().library.delete(row["id"])
             app().go_back()
 
-        text = tr("« {title} » sera retirée de ce téléphone.", title=row['title'])
-        if (row["origin"] or "").startswith(lib.PIECE):
-            text = (tr("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
-                       "le catalogue."))
-        confirm(tr("Supprimer la partition ?"), text,
-                [(tr("Supprimer"), do, True, "delete"), (tr("Annuler"), None, False)])
+        ask_delete(row, do)
 
 
 def _safe_filename(title: str) -> str:

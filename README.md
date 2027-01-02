@@ -218,6 +218,8 @@ premières notes.
 - **Impression** (« Imprimer », en touchant un morceau ou dans le menu ••• d'une partition) : pages A4
   en noir sur blanc, même en mode sombre, par la fenêtre d'impression d'Android (imprimantes
   Wi-Fi ou « Enregistrer en PDF »). Sur ordinateur, dans le navigateur.
+- **Suppression** : « Supprimer », dans le menu ••• d'un morceau déplié ou d'une partition ouverte, après
+  confirmation. Un morceau du catalogue peut y être repris ensuite.
 
 - **Catalogue** (en bas de « Morceaux ») : 193 morceaux libres de droits, livrés
   avec l'appli, de « Frère Jacques » à « Clair de lune ». Ils sont rangés par type (chansons,

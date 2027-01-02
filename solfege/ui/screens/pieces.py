@@ -1,16 +1,19 @@
 """Apprendre un morceau : grille de ses passages, réglages, travail d'un passage. La liste des
 morceaux est dans library.py."""
 
+from kivy.core.window import Window
 from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import BooleanProperty
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
+from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 
 from ...core import practice
 from ...core.i18n import Table, lower_first, tr, trn
+from ...core.library import PIECE
 from ...core.pieces import (
     BOTH, HAND_SHORT, HAND_TITLES, LEFT, RIGHT, Notebook, hand_measures, progress,
 )
@@ -306,7 +309,33 @@ def choose(title, choices):
     for icon, name, detail, action in choices:
         card.add_widget(ChoiceCard(icon, name, detail, lambda action=action: pick(action)))
     card.add_widget(secondary(tr("Annuler"), view.dismiss))
+    # Trop haute pour l'écran (téléphone en paysage), la fenêtre défile.
+    view.remove_widget(card)
+    scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
+    scroll.add_widget(card)
+    view.add_widget(scroll)
+
+    def fit(*_):
+        view.height = min(card.minimum_height, Window.height * 0.94)
+
+    card.bind(minimum_height=fit)
+    Window.bind(size=fit)
+    view.bind(on_dismiss=lambda *_: Window.unbind(size=fit))
+    fit()
     view.open()
+
+
+def ask_delete(row, delete):
+    """Demande confirmation, en disant ce qui sera perdu, avant d'appeler ``delete``."""
+    if (row["origin"] or "").startswith(PIECE):
+        text = tr("Vos corrections éventuelles seront perdues. Le morceau d'origine restera dans "
+                  "le catalogue.")
+    else:
+        text = tr("« {title} » sera retirée de ce téléphone.", title=row["title"])
+    if Notebook(app().storage).piece(row["id"]):
+        text += " " + tr("Son avancement sera perdu.")
+    confirm(tr("Supprimer la partition ?"), text,
+            [(tr("Supprimer"), delete, True, "delete"), (tr("Annuler"), None, False)])
 
 
 def print_score(score_id):
