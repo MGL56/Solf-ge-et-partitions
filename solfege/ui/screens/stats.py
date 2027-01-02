@@ -15,12 +15,12 @@ from ...core.theory import THEORY
 from ...core.mastery import CLEF_NAMES, confusions, diagnose
 from ...core.notes import BASS, TREBLE, letter_names, note_range, position_range, staff_position
 from ...core.pieces import AT_TEMPO, HAND_TITLES, progress
-from ...core.storage import SOLFEGE
+from ...core.storage import SOLFEGE, average_accuracy
 from .. import theme
 from ..charts import BarChart, LineChart
 from ..staff import StaffItem, StaffView
 from ..widgets import (
-    SUBJECT_ICONS, Card, DotRow, FoldPanel, LevelBar, Segmented, StatTile, app, primary,
+    SUBJECT_ICONS, Card, DotRow, FoldPanel, LevelBar, Segmented, StatTile, app, keep_place, primary,
 )
 from .base import ScrollScreen, fmt_duration, label, section
 from .pieces import (
@@ -121,12 +121,20 @@ class StatsScreen(ScrollScreen):
         card = Card()
         card.add_widget(section(tr("Maîtrise par note"), "note"))
         self.task_choice = Segmented(options=[(READ, tr("Lecture")), (WRITE, tr("Écriture"))], value=READ)
-        self.task_choice.bind(value=lambda *_: self._refresh_mastery())
+        # Les confusions, plus bas, changent de hauteur : sans cela, la page glisserait.
+        self.task_choice.bind(
+            value=lambda *_: keep_place(self.scroll, self.task_choice, self._refresh_mastery))
         card.add_widget(self.task_choice)
         self.mastery = {}  # clé → portée
+        self.averages = {}  # clé → pourcentage moyen, en face du nom
         for clef, title in ((TREBLE, tr("Clé de sol")), (BASS, tr("Clé de fa"))):
             # Le nom reste en place quand la portée, clé comprise, défile.
-            card.add_widget(label(title, size="13sp", bold=True))
+            head = BoxLayout(size_hint_y=None, height=dp(24))
+            head.add_widget(label(title, size="13sp", bold=True, height=dp(24)))
+            average = self.averages[clef] = label("", size="13sp", bold=True, halign="right",
+                                                  height=dp(24))
+            head.add_widget(average)
+            card.add_widget(head)
             hs = ScrollView(do_scroll_y=False, size_hint_y=None, height=dp(180), bar_width=dp(3))
             view = self.mastery[clef] = StaffView(
                 mode=clef, size_hint=(None, None), height=dp(176), width=dp(760),
@@ -339,8 +347,12 @@ class StatsScreen(ScrollScreen):
     # ------------------------------------------------------ maîtrise (solfège)
     def _refresh_mastery(self):
         for clef, view in self.mastery.items():
-            stats = {step: acc for c, step, _, acc, _ in app().storage.note_stats(
-                clef, self.days, task=self.task_choice.value)}
+            rows = app().storage.note_stats(clef, self.days, task=self.task_choice.value)
+            stats = {step: acc for _, step, _, acc, _ in rows}
+            mean = average_accuracy(rows)
+            self.averages[clef].text = (tr("{share} en moyenne", share=percent(mean))
+                                        if mean is not None else "")
+            self.averages[clef].color = mastery_color(mean)
             notes = note_range(clef, 3)
             items = []
             for note in notes:
