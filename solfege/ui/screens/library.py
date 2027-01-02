@@ -38,7 +38,7 @@ from ..widgets import (
 from .base import ScrollScreen, label
 from .catalogue import LevelMark
 from .pieces import (
-    WHOLE, PassageGrid, TapCard, ask_source, ask_split, chevron, choose, open_book,
+    WHOLE, PassageGrid, TapCard, ask_delete, ask_source, ask_split, chevron, choose, open_book,
     passage_title, print_score, text_column,
 )
 
@@ -382,6 +382,8 @@ class LibraryScreen(ScrollScreen):
         else:
             choices.append(("options", tr("Découper en passages"), tr("Choisir leur longueur"),
                             lambda: ask_split(score_id, self.refresh)))
+        choices.append(("delete", tr("Supprimer"), tr("La retirer de ce téléphone"),
+                        lambda: self._delete(row)))
         choose(row["title"], choices)
 
     @staticmethod
@@ -539,10 +541,7 @@ class LibraryScreen(ScrollScreen):
         self._when_ready(start)
 
     def _delete(self, row):
-        confirm(tr("Supprimer la partition ?"), tr("« {title} » sera retirée de ce téléphone.", title=row['title']), [
-            (tr("Supprimer"), lambda: (app().library.delete(row["id"]), self.refresh()), True, "delete"),
-            (tr("Annuler"), None, False),
-        ])
+        ask_delete(row, lambda: (app().library.delete(row["id"]), self.refresh()))
 
     def import_score(self):
         """Écrire, prendre une photo (si l'appareil a un scanner) ou choisir un fichier."""
