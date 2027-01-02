@@ -318,13 +318,32 @@ def test_daily_passages_are_grouped_by_piece_and_hand():
     assert daily.piece_groups([]) == []
 
 
+def test_metronome_follows_the_time_signature():
+    def clicks(time, length, beat):
+        clock = pieces.PassageClock(pieces.excerpt(load(EXAMPLE), 0, 1))
+        clock.lengths, clock._times = [Fraction(length)] * 2, [time] * 2
+        clock.starts = [Fraction(0), Fraction(length)]
+        return [float(q) for q, _ in clock.clicks(beat) if q < length]
+
+    assert clicks((3, 4), 3, "half") == [0, 1, 2]  # la blanche n'y tombe pas juste : les temps
+    assert clicks((6, 8), 3, "auto") == [0, 1.5]
+    assert clicks((6, 8), 3, "quarter") == [0, 1, 2]
+    assert clicks((6, 8), 3, "eighth") == [0, 0.5, 1, 1.5, 2, 2.5]
+    assert clicks((2, 2), 4, "auto") == [0, 2]
+
+
 def test_passage_clock():
     score = load(EXAMPLE)
     clock = pieces.PassageClock(pieces.excerpt(score, 4, 7))
     assert clock.total == 16
-    assert [(float(q), a) for q, a in clock.clicks[:2]] == [
+    assert [(float(q), a) for q, a in clock.clicks()[:2]] == [
         (0, True), (1, False)]
-    assert len(clock.clicks) == 16
+    assert len(clock.clicks()) == 16
+    assert clock.clicks("quarter") == clock.clicks()
+    assert clock.clicks("off") == []
+    assert [float(q) for q, _ in clock.clicks("half")[:3]] == [0, 2, 4]
+    assert clock.clicks("eighth")[:2] == [(0, True), (Fraction(1, 2), False)]
+    assert sum(accent for _q, accent in clock.clicks("eighth")) == 4
     assert clock.locate(5.5) == (1, 1.5)
     assert pieces._beat((6, 8)) == Fraction(3, 2)
     assert pieces._beat((2, 2)) == 2 and pieces._beat((3, 8)) == Fraction(1, 2)

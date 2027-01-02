@@ -9,7 +9,7 @@ from kivy.metrics import dp
 
 from ..core.i18n import N_, tr
 from ..core.listening import DEFAULT_DELAY, PlayJudge, match_window
-from ..core.pieces import COUNT_IN, COUNT_S
+from ..core.pieces import CLICK_AUTO, COUNT_IN, COUNT_S
 from ..platform.note_input import MIC, MIDI, SCREEN
 from . import theme
 from .widgets import app
@@ -23,7 +23,7 @@ class PlayAlong:
     ``countdown``.
 
     Pendant que la barre avance, le piano est écouté (micro ou MIDI) : chaque note passe en vert
-    si elle est juste et en rythme, en rouge sinon."""
+    si elle est juste et en rythme, en rouge sinon. Sans écoute, la barre avance seule."""
 
     FOLLOW_TOP = False  # la ligne jouée monte en haut, pour lire d'avance la suivante
     DONE = N_("Morceau terminé.")
@@ -83,7 +83,8 @@ class PlayAlong:
         return PlayJudge(self.view.score, self.clock.starts, self.clock.order, self._start_q)
 
     def _clicks_left(self):
-        return [c for c in self.clock.clicks if c[0] >= self._start_q - 1e-6]
+        beat = app().settings_get("piece_metronome", CLICK_AUTO)
+        return [c for c in self.clock.clicks(beat) if c[0] >= self._start_q - 1e-6]
 
     def _move_run(self):
         """La barre, déplacée à ``_start_q`` pendant qu'elle avance, repart de là."""
@@ -105,6 +106,7 @@ class PlayAlong:
         self._clicks = self._clicks_left()
         self._time = time.monotonic()
         self._follow_bounds = None
+        self._told_bpm = None  # tempo affiché
         self._run = Clock.schedule_interval(self._advance, 0)
 
     def stop_run(self):
@@ -148,8 +150,9 @@ class PlayAlong:
             self._bar(*self.clock.locate(self._start_q))
             return
         self.countdown.go()
-        if due:
-            self._say(tr("À vous · {n} bpm", n=int(self.tempo.value)), theme.ACCENT)
+        if self._told_bpm != int(self.tempo.value):
+            self._told_bpm = int(self.tempo.value)
+            self._say(tr("À vous · {n} bpm", n=self._told_bpm), theme.ACCENT)
         self._bar(*self.clock.locate(self._q))
 
     def _hear(self):

@@ -118,7 +118,6 @@
  "Au hasard": "Zufällig",
  "Au lieu de toucher l'écran, répondez sur votre piano : l'appli l'écoute au micro, ou par un câble USB s'il est numérique.": "Statt den Bildschirm zu berühren, antworten Sie auf Ihrem Klavier: Die App hört es über das Mikrofon oder über ein USB-Kabel, wenn es digital ist.",
  "Au micro ou par câble, sans toucher l'écran. ": "Per Mikrofon oder Kabel, ohne den Bildschirm zu berühren. ",
- "Au micro ou par un câble MIDI": "Per Mikrofon oder MIDI-Kabel",
  "Au piano": "Am Klavier",
  "Au piano, elle sert surtout à la main gauche.": "Am Klavier dient er vor allem der linken Hand.",
  "Au piano, l'accord de trois notes se joue souvent avec les doigts 1, 3 et 5.": "Am Klavier spielt man den Dreiklang oft mit den Fingern 1, 3 und 5.",
@@ -1872,7 +1871,6 @@
  "Échec de la conversion": "Umwandlung fehlgeschlagen",
  "Écouter": "Anhören",
  "Écouter et terminer": "Anhören und beenden",
- "Écouter mon piano": "Meinem Klavier zuhören",
  "Écouter ou jouer": "Anhören oder spielen",
  "Écouter, jouer ou apprendre": "Anhören, spielen oder lernen",
  "Écoutez cet accord. Est-il majeur ou mineur ?": "Hören Sie diesen Akkord. Ist er Dur oder Moll?",
@@ -2156,5 +2154,16 @@
  "Un fichier ne part qu'avec une clé GitHub.": "Eine Datei lässt sich nur mit einem GitHub-Schlüssel senden.",
  "Fichier joint": "Angehängte Datei",
  "La retirer de ce téléphone": "Von diesem Handy entfernen",
- "Courbes : vos {n} derniers exercices du même type": "Kurven: Ihre letzten {n} Übungen derselben Art"
+ "Courbes : vos {n} derniers exercices du même type": "Kurven: Ihre letzten {n} Übungen derselben Art",
+ "Quand je joue au piano": "Wenn ich Klavier spiele",
+ "Notes vérifiées ou non, métronome": "Noten prüfen oder nicht, Metronom",
+ "Coupé": "Aus",
+ "Rien ne bat : la barre seule donne le tempo.": "Nichts schlägt: Nur der Balken gibt das Tempo vor.",
+ "Il bat les temps de la mesure.": "Es schlägt die Zählzeiten des Taktes.",
+ "Un coup par blanche. Si la mesure ne s'y prête pas, comme à trois temps, il bat les temps.": "Ein Schlag pro halber Note. Passt das nicht in den Takt, wie beim Dreiertakt, schlägt es die Zählzeiten.",
+ "Un coup par noire.": "Ein Schlag pro Viertelnote.",
+ "Un coup par croche.": "Ein Schlag pro Achtelnote.",
+ "Le micro l'entendrait : pour l'avoir, choisissez « Sans écoute » ou « Clavier MIDI ».": "Das Mikrofon würde es hören: Wählen Sie dafür „Ohne Zuhören“ oder „MIDI-Keyboard“.",
+ "Vérifier mes notes": "Meine Noten prüfen",
+ "Métronome": "Metronom"
 }

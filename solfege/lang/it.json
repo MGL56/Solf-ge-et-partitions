@@ -118,7 +118,6 @@
  "Au hasard": "A caso",
  "Au lieu de toucher l'écran, répondez sur votre piano : l'appli l'écoute au micro, ou par un câble USB s'il est numérique.": "Invece di toccare lo schermo, rispondi sul tuo pianoforte: l'app lo ascolta con il microfono, o con un cavo USB se è digitale.",
  "Au micro ou par câble, sans toucher l'écran. ": "Con il microfono o via cavo, senza toccare lo schermo. ",
- "Au micro ou par un câble MIDI": "Con il microfono o un cavo MIDI",
  "Au piano": "Al pianoforte",
  "Au piano, elle sert surtout à la main gauche.": "Al pianoforte serve soprattutto alla mano sinistra.",
  "Au piano, l'accord de trois notes se joue souvent avec les doigts 1, 3 et 5.": "Al pianoforte, l'accordo di tre note si suona spesso con le dita 1, 3 e 5.",
@@ -1872,7 +1871,6 @@
  "Échec de la conversion": "Conversione non riuscita",
  "Écouter": "Ascolta",
  "Écouter et terminer": "Ascoltare e terminare",
- "Écouter mon piano": "Ascolta il mio pianoforte",
  "Écouter ou jouer": "Ascoltare o suonare",
  "Écouter, jouer ou apprendre": "Ascoltare, suonare o imparare",
  "Écoutez cet accord. Est-il majeur ou mineur ?": "Ascolta questo accordo. È maggiore o minore?",
@@ -2156,5 +2154,16 @@
  "Un fichier ne part qu'avec une clé GitHub.": "Un file si può inviare solo con una chiave GitHub.",
  "Fichier joint": "File allegato",
  "La retirer de ce téléphone": "Toglila da questo telefono",
- "Courbes : vos {n} derniers exercices du même type": "Curve: i tuoi ultimi {n} esercizi dello stesso tipo"
+ "Courbes : vos {n} derniers exercices du même type": "Curve: i tuoi ultimi {n} esercizi dello stesso tipo",
+ "Quand je joue au piano": "Quando suono il pianoforte",
+ "Notes vérifiées ou non, métronome": "Note verificate o no, metronomo",
+ "Coupé": "Spento",
+ "Rien ne bat : la barre seule donne le tempo.": "Non batte nulla: solo la barra dà il tempo.",
+ "Il bat les temps de la mesure.": "Batte i tempi della battuta.",
+ "Un coup par blanche. Si la mesure ne s'y prête pas, comme à trois temps, il bat les temps.": "Un colpo per minima. Se la battuta non lo permette, come in tre tempi, batte i tempi.",
+ "Un coup par noire.": "Un colpo per semiminima.",
+ "Un coup par croche.": "Un colpo per croma.",
+ "Le micro l'entendrait : pour l'avoir, choisissez « Sans écoute » ou « Clavier MIDI ».": "Il microfono lo sentirebbe: per averlo, scegli «Senza ascolto» o «Tastiera MIDI».",
+ "Vérifier mes notes": "Verifica le mie note",
+ "Métronome": "Metronomo"
 }

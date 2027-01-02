@@ -53,11 +53,11 @@ from ..player import AudioTrackPlayer, phone_player, phone_renderer
 from ..score_view import ScoreScroll, ScoreView, glyph_texture
 from ..widgets import (
     AppButton, ChevronButton, FullscreenButton, PencilButton, RunButton, SeekBar, Segmented, Stepper,
-    TopBar, app, confirm, primary, secondary,
+    TopBar, app, confirm, draw_mode_icon, primary, secondary,
 )
 from .base import fmt_clock
 from ..practice import MIN_SAVED, modal
-from .pieces import ask_delete, print_score
+from .pieces import ask_delete, ask_source, print_score
 
 ALTERS = {-2: "bb", -1: "b", 0: "", 1: "#", 2: "##"}  # la police n'a pas les signes ♯ et ♭
 MAX_PER_LINE = 8
@@ -72,7 +72,7 @@ def _icon_button(text, size, on_release):
 
 class IconButton(AppButton):
     """Bouton dessiné. ``icon`` : ``play``, ``pause``, ``stop`` ou ``restart`` (lecteur audio),
-    ``undo``, ``up`` ou ``down`` (note et flèche), ou un signe de la police de gravure :
+    ``metronome``, ``undo``, ``up`` ou ``down`` (note et flèche), ou un signe de la police de gravure :
     altération, figure de note, silence ou pédale (``SIGNS``)."""
 
     icon = StringProperty("")
@@ -110,6 +110,9 @@ class IconButton(AppButton):
                 char, shift = self.SIGNS[self.icon]
                 px = dp(26) if self.icon == "pedal" else dp(34)
                 self._glyph(char, cx, cy + shift * px, px)
+                return
+            if self.icon == "metronome":
+                draw_mode_icon("rhythm", cx, cy, dp(28), self.fg)
                 return
             h = dp(9)
             if self.icon == "play":  # un peu à droite : le triangle paraît centré
@@ -246,6 +249,9 @@ class ScoreScreen(PlayAlong, Screen):
         self.pedal_button = IconButton("pedal", self._toggle_pedal, size_hint=(None, None),
                                        size=(dp(52), dp(52)), radius=dp(26))
         self.controls.add_widget(self.pedal_button)
+        self.controls.add_widget(IconButton("metronome", self._play_settings, size_hint=(None, None),
+                                            size=(dp(52), dp(52)), radius=dp(26)))
+        self.controls.bind(width=self._fit_controls)
         # L'appli joue, ou c'est à vous : mêmes boutons que pour un passage.
         self.actions = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         self.listen_button = secondary(tr("Écouter"), self._toggle, size_hint_x=0.75, icon="sound")
@@ -286,6 +292,15 @@ class ScoreScreen(PlayAlong, Screen):
         root.add_widget(self.bar)
         self._layout_bar()
         self.add_widget(root)
+
+    @staticmethod
+    def _fit_controls(row, width):
+        """Écran étroit : boutons ronds plus petits, pour lire le tempo en entier."""
+        side = dp(52) if width >= dp(360) else dp(42)
+        for button in row.children:
+            if isinstance(button, IconButton):
+                button.size, button.radius = (side, side), side / 2
+                button.pos_hint = {"center_y": 0.5}
 
     def _show_tempo(self, _w, value):
         self.compact_tempo.text = f"{int(value)} bpm"
@@ -939,6 +954,14 @@ class ScoreScreen(PlayAlong, Screen):
             threading.Thread(target=app().prepare_sounds, args=([],), daemon=True).start()  # clics
             self._show_message("")
         super().toggle_run()
+
+    def _play_settings(self):
+        """Écoute du piano et métronome : pris en compte au prochain « Commencer »."""
+        if self._asking:
+            return
+        self.stop_run()
+        self._stop_listening()
+        ask_source()
 
     def _start_bar(self):
         super()._start_bar()

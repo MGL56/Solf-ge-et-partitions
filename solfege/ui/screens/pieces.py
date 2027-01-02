@@ -15,7 +15,7 @@ from ...core import practice
 from ...core.i18n import Table, lower_first, tr, trn
 from ...core.library import PIECE
 from ...core.pieces import (
-    BOTH, HAND_SHORT, HAND_TITLES, LEFT, RIGHT, Notebook, hand_measures, progress,
+    BOTH, CLICK_AUTO, CLICK_EIGHTH, CLICK_HALF, CLICK_OFF, CLICK_QUARTER, HAND_SHORT, HAND_TITLES, LEFT, RIGHT, Notebook, hand_measures, progress,
 )
 from ...core.print_score import READY_TITLE, to_html
 from ...platform import printing
@@ -33,12 +33,25 @@ BAR_GAP = dp(10)  # entre les barres des mains
 PASSAGE_WIDTH = dp(70)  # colonne des mesures, dans un morceau déplié
 SIZES = (4, 8, 16)
 LISTEN_TITLES = Table({MIC: "Micro", MIDI: "Clavier MIDI", SCREEN: "Sans écoute"})
+LISTEN_ICONS = {MIC: "mic", MIDI: "cable", SCREEN: "play"}
 LISTEN_HELP = Table({
     MIC: "Posez le téléphone près du piano. Le métronome se tait pendant que vous jouez, "
          "pour ne pas être entendu avec le piano.",
     MIDI: "Reliez le piano au téléphone par un câble USB. Les notes sont reconnues exactement, "
           "accords compris.",
     SCREEN: "La barre avance au tempo, sans vérifier les notes.",
+})
+CLICK_TITLES = Table({CLICK_OFF: "Coupé", CLICK_AUTO: "Auto", CLICK_HALF: "Blanche",
+                      CLICK_QUARTER: "Noire", CLICK_EIGHTH: "Croche"})
+CLICK_ICONS = {CLICK_OFF: "error", CLICK_AUTO: "rhythm", CLICK_HALF: "half",
+               CLICK_QUARTER: "quarter", CLICK_EIGHTH: "eighth"}
+CLICK_HELP = Table({
+    CLICK_OFF: "Rien ne bat : la barre seule donne le tempo.",
+    CLICK_AUTO: "Il bat les temps de la mesure.",
+    CLICK_HALF: "Un coup par blanche. Si la mesure ne s'y prête pas, comme à trois temps, il bat "
+                "les temps.",
+    CLICK_QUARTER: "Un coup par noire.",
+    CLICK_EIGHTH: "Un coup par croche.",
 })
 
 
@@ -257,19 +270,30 @@ def ask_split(score_id, on_done):
 
 
 def ask_source():
-    """Choix de l'écoute du piano pendant le travail d'un passage."""
+    """Pendant qu'on joue un morceau ou un passage : écoute du piano, et battement du métronome."""
     a = app()
-    view, card = modal(tr("Écouter mon piano"))
-    choice = Segmented(options=list(LISTEN_TITLES.items()), value=a.settings_get("piece_input", MIC))
-    info = label(LISTEN_HELP[choice.value], size="14sp", color=theme.MUTED)
+    view, card = modal(tr("Quand je joue au piano"))
+    listen = Segmented(options=list(LISTEN_TITLES.items()), icons=LISTEN_ICONS, above=True,
+                       value=a.settings_get("piece_input", MIC))
+    click = Segmented(options=list(CLICK_TITLES.items()), icons=CLICK_ICONS, above=True,
+                      value=a.settings_get("piece_metronome", CLICK_AUTO))
+    listen_info, click_info = (label("", size="14sp", color=theme.MUTED) for _ in range(2))
 
-    def choose(_w, value):
-        a.settings_set("piece_input", value)
-        info.text = LISTEN_HELP[value]
+    def show(*_):
+        listen_info.text = LISTEN_HELP[listen.value]
+        silent = listen.value == MIC and a.note_input.available
+        click_info.text = (tr("Le micro l'entendrait : pour l'avoir, choisissez « Sans écoute » ou « Clavier MIDI ».") if silent
+                           else CLICK_HELP[click.value])
+        click.opacity = 0.4 if silent else 1
 
-    choice.bind(value=choose)
-    card.add_widget(choice)
-    card.add_widget(info)
+    for title, icon, choice, info, key in (
+            (tr("Vérifier mes notes"), "ear", listen, listen_info, "piece_input"),
+            (tr("Métronome"), "rhythm", click, click_info, "piece_metronome")):
+        choice.bind(value=lambda _w, value, key=key: (a.settings_set(key, value), show()))
+        card.add_widget(section(title, icon))
+        card.add_widget(choice)
+        card.add_widget(info)
+    show()
     card.add_widget(primary("OK", view.dismiss))
     view.open()
 
